@@ -1,0 +1,255 @@
+{
+ "situacao": "ok",
+ "cargos_candidatos": [],
+ "idioma": "pt-BR",
+ "orgao": {
+  "valor": "Instituto de Exemplo (IEX)",
+  "pagina": 1,
+  "trecho": "INSTITUTO DE EXEMPLO (IEX)"
+ },
+ "banca": {
+  "valor": "",
+  "pagina": 0,
+  "trecho": ""
+ },
+ "numero_edital": {
+  "valor": "Edital nº 1",
+  "pagina": 1,
+  "trecho": ""
+ },
+ "cargo": {
+  "valor": "Analista de Sistemas",
+  "pagina": 2,
+  "trecho": "CARGO 1: ANALISTA DE SISTEMAS"
+ },
+ "data_prova": {
+  "valor": "2027-06-13",
+  "certeza": "provavel",
+  "pagina": 1,
+  "trecho": "aplicada em 13/6/2027"
+ },
+ "duracao_objetivas": {
+  "valor": "4 horas",
+  "pagina": 1,
+  "trecho": ""
+ },
+ "minimo_conjunto_pontos": {
+  "valor": "",
+  "pagina": 0,
+  "trecho": ""
+ },
+ "minimo_discursivas": {
+  "valor": "",
+  "pagina": 0,
+  "trecho": ""
+ },
+ "provas": [
+  {
+   "id": "P1",
+   "nome": "P1",
+   "tipo": "objetiva",
+   "formato": {
+    "valor": "certo_errado",
+    "pagina": 1,
+    "trecho": ""
+   },
+   "alternativas": {
+    "valor": "",
+    "pagina": 0,
+    "trecho": ""
+   },
+   "questoes": {
+    "valor": "40 itens",
+    "pagina": 1,
+    "trecho": ""
+   },
+   "pontos_por_acerto": {
+    "valor": "1,00 ponto",
+    "pagina": 1,
+    "trecho": ""
+   },
+   "pontos_por_erro": {
+    "valor": "0,50 ponto negativo",
+    "pagina": 1,
+    "trecho": ""
+   },
+   "pontos_por_branco": {
+    "valor": "",
+    "pagina": 0,
+    "trecho": ""
+   },
+   "minimo_pontos": {
+    "valor": "",
+    "pagina": 0,
+    "trecho": ""
+   }
+  }
+ ],
+ "discursivas": [],
+ "avisos": [
+  {
+   "texto": "A data da prova é só provável.",
+   "pagina": 1,
+   "trecho": ""
+  }
+ ],
+ "disciplinas": [
+  {
+   "nome": "Língua Portuguesa",
+   "pagina": 1,
+   "trecho": "LÍNGUA PORTUGUESA (10)",
+   "prova_id": "P1",
+   "cobrada_em": "objetiva",
+   "questoes": {
+    "valor": "10",
+    "pagina": 1,
+    "trecho": ""
+   },
+   "peso": {
+    "valor": "",
+    "pagina": 0,
+    "trecho": ""
+   },
+   "itens": [
+    {
+     "numero": "1",
+     "nivel": 1,
+     "trecho": "Compreensão de textos.",
+     "pagina": 1,
+     "assuntos": [
+      {
+       "nome": "Compreensão de textos",
+       "tamanho": "longo"
+      }
+     ]
+    },
+    {
+     "numero": "2",
+     "nivel": 1,
+     "trecho": "Emprego do sinal indicativo de crase.",
+     "pagina": 1,
+     "assuntos": [
+      {
+       "nome": "Crase",
+       "tamanho": "curto"
+      }
+     ]
+    },
+    {
+     "numero": "3",
+     "nivel": 1,
+     "trecho": "Concordância verbal e nominal.",
+     "pagina": 1,
+     "assuntos": [
+      {
+       "nome": "Concordância verbal e nominal",
+       "tamanho": "normal"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "nome": "Direito Administrativo",
+   "pagina": 2,
+   "trecho": "DIREITO ADMINISTRATIVO (5)",
+   "prova_id": "P1",
+   "cobrada_em": "objetiva",
+   "questoes": {
+    "valor": "5",
+    "pagina": 2,
+    "trecho": ""
+   },
+   "peso": {
+    "valor": "",
+    "pagina": 0,
+    "trecho": ""
+   },
+   "itens": [
+    {
+     "numero": "1",
+     "nivel": 1,
+     "trecho": "Atos administrativos.",
+     "pagina": 2,
+     "assuntos": [
+      {
+       "nome": "Atos administrativos",
+       "tamanho": "normal"
+      }
+     ]
+    },
+    {
+     "numero": "2",
+     "nivel": 1,
+     "trecho": "Licitações e contratos administrativos.",
+     "pagina": 2,
+     "assuntos": [
+      {
+       "nome": "Licitações e contratos",
+       "tamanho": "normal"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "nome": "Engenharia de Software",
+   "pagina": 2,
+   "trecho": "ENGENHARIA DE SOFTWARE (25)",
+   "prova_id": "P1",
+   "cobrada_em": "objetiva",
+   "questoes": {
+    "valor": "25",
+    "pagina": 2,
+    "trecho": ""
+   },
+   "peso": {
+    "valor": "",
+    "pagina": 0,
+    "trecho": ""
+   },
+   "itens": [
+    {
+     "numero": "1",
+     "nivel": 1,
+     "trecho": "Docker, Kubernetes.",
+     "pagina": 2,
+     "assuntos": [
+      {
+       "nome": "Contêineres com Docker",
+       "tamanho": "normal"
+      },
+      {
+       "nome": "Orquestração com Kubernetes",
+       "tamanho": "longo"
+      }
+     ]
+    },
+    {
+     "numero": "2",
+     "nivel": 1,
+     "trecho": "Testes de software.",
+     "pagina": 2,
+     "assuntos": [
+      {
+       "nome": "Testes de software",
+       "tamanho": "normal"
+      }
+     ]
+    },
+    {
+     "numero": "4",
+     "nivel": 1,
+     "trecho": "Git.",
+     "pagina": 2,
+     "assuntos": [
+      {
+       "nome": "Git",
+       "tamanho": "curto"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

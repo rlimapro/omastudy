@@ -73,6 +73,7 @@ Item {
                 Layout.topMargin: Ui.px(8)
                 spacing: Ui.px(10)
                 AppButton { objectName: "forward"; primary: true; key: "Ctrl+Enter"; text: page.step === 3 ? qsTr("Create the plan") : qsTr("Continue"); onClicked: page.forward() }
+                AppButton { visible: page.step === 3; text: qsTr("Import a PDF"); onClicked: page.app.push("import") }
                 AppButton { visible: page.step > 1; key: "Esc"; text: qsTr("Back"); onClicked: page.back() }
             }
             AppText { text: qsTr("Step %1 of 3").arg(page.step); muted: true; small: true }

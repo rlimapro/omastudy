@@ -1,0 +1,70 @@
+#pragma once
+
+#include "documenttext.h"
+
+#include <QDate>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QStringList>
+#include <QVariant>
+#include <optional>
+
+// What an agent read in a syllabus, checked against the document and open to
+// the user's corrections until it becomes a plan. Values stay as the document
+// has them until here; only the app turns them into numbers.
+struct Proposal {
+    struct Topic {
+        QString name, size = "normal";
+    };
+    struct Item {
+        QString number, quote;
+        int page = 0, pageEnd = 0;
+        // verified, missing (not in the document), left (in the document, with
+        // no item), accepted, manual or removed
+        QString status = "verified";
+        QList<Topic> topics;
+        bool pending() const { return status == "missing" || status == "left"; }
+    };
+    struct Subject {
+        QString name, part, scope = "objective";
+        int questions = 0;
+        QList<Item> items;
+        QList<Topic> topics() const;  // each once, in order, without the removed
+    };
+    struct Part {
+        QString id, name, kind = "objective";
+        int questions = 0, options = 0;  // 0: the document doesn't say
+        double right = 1, wrong = 0, blank = 0;
+        std::optional<double> least;
+        QJsonObject essay;
+    };
+
+    QString role, organization, board, number;
+    QString exam;  // ISO
+    bool tentative = false;
+    int minutes = 0;
+    std::optional<double> least, leastEssay;
+    QList<Part> parts;
+    QList<Subject> subjects;
+    QStringList warnings;
+
+    static Proposal read(const QJsonObject &answer, const DocumentText &document);
+    static Proposal fromJson(const QJsonObject &json);
+    QJsonObject toJson() const;
+
+    int pending() const;
+    int options() const;  // of the first objective part; 0 when unknown
+
+    void editSubject(int subject, const QString &name, int questions);
+    // A name that is already there makes the two one.
+    void editTopic(int subject, const QString &topic, const QString &name, const QString &size);
+    void removeTopic(int subject, const QString &topic);
+    void addTopic(int subject, const QString &name, const QString &size);
+    void settle(int subject, int item, bool keep);
+
+    // "0,50 ponto negativo" is 0.5; how it counts is the caller's to know.
+    static std::optional<double> amount(const QString &text);
+    static int minutesIn(const QString &text);
+};

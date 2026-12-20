@@ -1,0 +1,12 @@
+REGRAS:
+- Leia as provas e o conteúdo só do CARGO informado. Identifique-o pelo nome da área, não pelo número, que pode variar no documento. Havendo mais de um possível, devolva situacao "cargo_ambiguo" e só os candidatos; se não existir, "cargo_nao_encontrado".
+- Inclua os conhecimentos básicos comuns e os específicos do cargo. Não inclua os de outros cargos.
+- Disciplinas: o nome como no conteúdo programático, sem a quantidade de questões e sem a palavra "conhecimentos", em maiúsculas e minúsculas comuns ("Língua Portuguesa"). Em "trecho", copie o título como aparece.
+- Itens: cada menor unidade numerada do conteúdo é um item, na ordem do documento. Um número com subitens só vira item se tiver texto que os subitens não repetem. Sem numeração, cada frase terminada por ponto ou ponto e vírgula é um item. "trecho" é a cópia literal e completa do item, sem o número.
+- Não deixe de fora nenhum trecho do conteúdo programático do cargo.
+- Assuntos de cada item: o que você procuraria em um site de questões, com primeiro estudo de 1h a 2h30. O padrão é um item, um assunto. Divida em até 4 quando o item enumera temas independentes. Quando itens vizinhos forem partes pequenas do mesmo tema, dê a todos o mesmo assunto, com o nome idêntico. Exemplos e siglas entre parênteses não viram assunto.
+- Nome do assunto: até 60 caracteres, claro fora do contexto, sem número do edital, com a sigla entre parênteses quando houver. "tamanho": curto (até 1h), normal ou longo (mais de 2h30).
+- Copie os valores como no original, sem calcular. Data em AAAA-MM-DD. Desconto por erro em pontos_por_erro, como no texto.
+- Uma prova é o menor grupo com quantidade de questões ou regra própria. Inclua as regras das discursivas.
+- Contradições dentro do documento vão em avisos, com uma frase simples para o candidato.
+- "pagina" é o número em [[PÁGINA n]], não o impresso no documento.

@@ -15,6 +15,8 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "demo.h"
+#include "importer.h"
 #include "languagechoice.h"
 #include "reminders.h"
 #include "roles.h"
@@ -489,6 +491,11 @@ private slots:
         FixedClock clock(QDateTime(QDate(2026, 12, 21), QTime(19, 0)));
         Backend backend(dir.path() + "/data", &clock);
         backend.open();
+        ScriptedAgent agent(QFINDTESTDATA("data/import"));
+        struct : FilePicker {
+            void openPdf() override {}
+        } picker;
+        Importer importer(&backend, &agent, &picker, dir.path() + "/data", &clock);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -501,6 +508,7 @@ private slots:
         for (const auto &[name, object] : std::initializer_list<std::pair<const char *, QObject *>>{
                  {"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}})
             engine.rootContext()->setContextProperty(name, object);
+        engine.rootContext()->setContextProperty("importer", &importer);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -621,6 +629,40 @@ private slots:
         type("c");
         QCOMPARE(screen(), QString("setup"));
         key(Qt::Key_Escape);
+        // A syllabus, from the pasted text to a plan.
+        type("i");
+        QCOMPARE(screen(), QString("import"));
+        QFile syllabus(QFINDTESTDATA("data/import/edital.txt"));
+        QVERIFY(syllabus.open(QIODevice::ReadOnly));
+        QVERIFY(importer.openText(QString::fromUtf8(syllabus.readAll())));
+        key(Qt::Key_Return);
+        QTRY_COMPARE(importer.step(), QString("role"));
+        type("2");  // leaves; the import waits
+        QCOMPARE(screen(), QString("trail"));
+        type("i");
+        key(Qt::Key_Return);
+        QTRY_COMPARE(importer.step(), QString("draft"));
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(!panel("importPlanPanel")->property("visible").toBool());  // three things to settle
+        for (int i = 0; i < 3; ++i) {
+            type("u");
+            key(i ? Qt::Key_Return : Qt::Key_Delete);
+        }
+        QCOMPARE(importer.view()["pending"].toInt(), 0);
+        type("n");
+        QTRY_VERIFY(isOpen("itemPanel"));
+        type("Kafka");
+        key(Qt::Key_Return);
+        QTRY_VERIFY(!panel("itemPanel")->property("visible").toBool());
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(isOpen("importPlanPanel"));
+        key(Qt::Key_Return);
+        QTRY_VERIFY(!panel("importPlanPanel")->property("visible").toBool());
+        QCOMPARE(screen(), QString("syllabus"));
+        QCOMPARE(importer.step(), QString("idle"));
+        QCOMPARE(backend.subjectRows()->count(), 3);
+        type("1");
+        QVERIFY(backend.todayRows()->count() > 0);
         for (const QSize &size : {QSize(700, 600), QSize(500, 520), QSize(1400, 900)}) {
             window->resize(size);
             for (const char *name : {"1", "2", "3", "4"}) {

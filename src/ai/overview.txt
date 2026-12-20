@@ -1,0 +1,6 @@
+REGRAS:
+- Descreva o concurso e liste todos os cargos com prova própria. Se o edital divide um cargo em áreas com provas diferentes, cada área é um cargo.
+- Sugira em sugerido_id o cargo mais próximo da ÁREA PREFERIDA. Se ela for de tecnologia, prefira um cargo específico dessa área e, na falta, tecnologia da informação em geral. Se nenhum servir, deixe vazio. Explique em uma frase curta em motivo_sugestao.
+- Copie os valores como no original, sem somar nem calcular.
+- Datas em AAAA-MM-DD. "trecho" é uma cópia literal e curta do documento, com até 200 caracteres.
+- "pagina" é o número em [[PÁGINA n]], não o impresso no documento.

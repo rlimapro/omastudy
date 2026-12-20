@@ -1081,6 +1081,97 @@ int Backend::createPlan(const QString &name, int options, const QString &start, 
     return id;
 }
 
+bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, const QVariantMap &values, int document, int import) {
+    const QString name = values["name"].toString().simplified();
+    const int options = values["options"].toInt();
+    const QDate start = QDate::fromString(values["start"].toString(), Qt::ISODate), exam = QDate::fromString(values["exam"].toString(), Qt::ISODate);
+    if (!m_db || name.isEmpty() || options < 2 || options > 10 || !start.isValid() || (exam.isValid() && exam < start) || proposal.pending())
+        return false;
+    if (m_timer.active()) {
+        emit toast(tr("Finish the current task first."), false);
+        return false;
+    }
+    auto known = [](const std::optional<double> &value) { return value ? QVariant(*value) : QVariant(); };
+    auto text = [](const QString &value) { return value.isEmpty() ? QVariant() : QVariant(value); };
+    needRestart("first");
+    int first = 0;
+    const bool ok = perform(tr("import the syllabus"), [&] {
+        m_db->run("DELETE FROM tasks WHERE status = 'planned' AND planned_on = ?", {Store::iso(todayNumber())});
+        m_db->run("UPDATE plans SET is_active = 0 WHERE is_active = 1");
+        m_plan = m_db->insert("plans", {{"name", name}, {"role_name", text(proposal.role)}, {"organization_name", text(proposal.organization)},
+                                        {"board_name", text(proposal.board)}, {"start_on", start.toString(Qt::ISODate)},
+                                        {"exam_on", exam.isValid() ? QVariant(exam.toString(Qt::ISODate)) : QVariant()},
+                                        {"exam_is_tentative", exam.isValid() && proposal.tentative},
+                                        {"exam_minutes", proposal.minutes ? QVariant(proposal.minutes) : QVariant()},
+                                        {"min_total_points", known(proposal.least)}, {"min_essay_points", known(proposal.leastEssay)},
+                                        {"overview", toJson(overview.toVariantMap())}, {"is_active", 1}, {"created_at", m_clock->secs()}});
+        m_db->insert("plan_documents", {{"plan_id", m_plan}, {"document_id", document}, {"kind", "syllabus"}, {"number_label", text(proposal.number)},
+                                        {"added_at", m_clock->secs()}});
+        for (const QJsonValue &value : overview["datas"].toArray()) {
+            static const QMap<QString, QString> kinds{{"inscricao", "registration"}, {"pagamento", "payment"}, {"prova_objetiva", "exam"},
+                                                      {"prova_discursiva", "essay"}, {"outra_fase", "phase"}, {"resultado", "result"}};
+            const QJsonObject one = value.toObject();
+            const QDate from = QDate::fromString(one["inicio"].toString(), Qt::ISODate), to = QDate::fromString(one["fim"].toString(), Qt::ISODate);
+            if (from.isValid() && !one["nome"].toString().trimmed().isEmpty())
+                m_db->insert("plan_dates", {{"plan_id", m_plan}, {"document_id", document}, {"kind", kinds.value(one["evento"].toString(), "other")},
+                                            {"name", one["nome"].toString().simplified()}, {"starts_on", from.toString(Qt::ISODate)},
+                                            {"ends_on", to.isValid() && to >= from ? QVariant(to.toString(Qt::ISODate)) : QVariant()},
+                                            {"is_tentative", one["certeza"] != "confirmada"}, {"quote", text(one["trecho"].toString())},
+                                            {"page", one["pagina"].toInt() > 0 ? QVariant(one["pagina"].toInt()) : QVariant()}});
+        }
+        QHash<QString, int> parts;
+        int position = 0;
+        bool objective = false;
+        for (const Proposal::Part &part : proposal.parts) {
+            const bool counts = part.kind == "objective";
+            objective = objective || counts;
+            // The form speaks for the first one, and for any the document is silent on.
+            const int choices = !part.options || part.options == proposal.options() ? options : part.options;
+            parts[part.id] = m_db->insert("exam_parts", {{"plan_id", m_plan}, {"position", ++position}, {"name", part.name.isEmpty() ? "P" + QString::number(position) : part.name},
+                                                         {"kind", part.kind}, {"question_count", part.questions ? QVariant(part.questions) : QVariant()},
+                                                         {"option_count", counts ? QVariant(choices) : QVariant()}, {"points_right", part.right},
+                                                         {"points_wrong", part.wrong}, {"points_blank", part.blank}, {"min_points", known(part.least)},
+                                                         {"essay_rule", part.essay.isEmpty() ? QVariant() : QVariant(toJson(part.essay.toVariantMap()))}});
+        }
+        if (!objective)
+            m_db->insert("exam_parts", {{"plan_id", m_plan}, {"position", ++position}, {"name", "P1"}, {"kind", "objective"}, {"option_count", options}});
+
+        for (const Proposal::Subject &from : proposal.subjects) {
+            const int subject = addPlanSubject(from.name);
+            if (!first)
+                first = subject;
+            Row row{{"scope", from.scope}, {"question_count", from.questions ? QVariant(from.questions) : QVariant()}};
+            if (parts.contains(from.part))
+                row["exam_part_id"] = parts[from.part];
+            m_db->update("plan_subjects", subject, row);
+            int order = m_db->value("SELECT COALESCE(MAX(position), 0) FROM syllabus_items WHERE plan_subject_id = ?", {subject}).toInt();
+            for (const Proposal::Item &item : from.items) {
+                if (item.status == "removed" || item.topics.isEmpty())
+                    continue;
+                const bool own = item.status == "manual";
+                const int id = m_db->insert("syllabus_items", {{"plan_subject_id", subject}, {"position", ++order}, {"number_label", text(item.number)},
+                                                               {"text", item.quote}, {"document_id", own ? QVariant() : QVariant(document)},
+                                                               {"page_start", !own && item.page > 0 ? QVariant(item.page) : QVariant()},
+                                                               {"page_end", !own && item.page > 0 ? QVariant(qMax(item.page, item.pageEnd)) : QVariant()},
+                                                               {"check_status", item.status}});
+                QSet<int> linked;
+                for (const Proposal::Topic &topic : item.topics)
+                    if (const int found = topicFor(subject, topic.name, topic.size, false); !linked.contains(found)) {
+                        linked << found;
+                        m_db->insert("syllabus_item_topics", {{"item_id", id}, {"topic_id", found}});
+                    }
+            }
+        }
+        m_db->update("imports", import, {{"status", "confirmed"}, {"plan_id", m_plan}});
+    }, tr("Plan created. Now set your level in each subject."));
+    if (!ok)
+        return false;
+    selectSubject(first);
+    if (!m_visiting)
+        restartIfNeeded();
+    return true;
+}
+
 bool Backend::updatePlan(const QVariantMap &values) {
     const QDate start = QDate::fromString(values["start"].toString(), Qt::ISODate), exam = QDate::fromString(values["exam"].toString(), Qt::ISODate);
     const int options = values["options"].toInt();

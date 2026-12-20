@@ -55,11 +55,12 @@ Item {
         width: Math.min(parent.width - 2 * Ui.margin, Ui.px(460))
         spacing: Ui.px(14)
         AppText { width: parent.width; text: qsTr("What does the exam ask for?"); font.pixelSize: Ui.title; font.bold: true; wrapMode: Text.Wrap }
-        AppText { width: parent.width; text: qsTr("Paste the syllabus as text, with # before each subject and one topic per line, or add the subjects by hand."); muted: true; wrapMode: Text.Wrap }
+        AppText { width: parent.width; text: qsTr("Import the PDF and Claude lists the subjects and topics for you. Or paste a list, with # before each subject and one topic per line, or add the subjects by hand."); muted: true; wrapMode: Text.Wrap }
         Flow {
             width: parent.width
             spacing: Ui.px(10)
-            AppButton { primary: true; text: qsTr("Paste the syllabus"); key: "Ctrl+V"; onClicked: page.app.openPaste() }
+            AppButton { primary: true; text: qsTr("Import a PDF"); key: "I"; onClicked: page.app.push("import") }
+            AppButton { text: qsTr("Paste the syllabus"); key: "Ctrl+V"; onClicked: page.app.openPaste() }
             AppButton { text: qsTr("New subject"); key: "Shift+N"; onClicked: page.app.newSubject() }
         }
     }

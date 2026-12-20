@@ -16,5 +16,6 @@ Panel {
         }
     }
     PlanForm { id: form; Layout.fillWidth: true }
-    buttons: [AppButton { primary: true; text: qsTr("Create the plan"); key: "Enter"; onClicked: panel.accepted() }]
+    buttons: [AppButton { primary: true; text: qsTr("Create the plan"); key: "Enter"; onClicked: panel.accepted() },
+              AppButton { text: qsTr("Import a PDF"); onClicked: { panel.close(); panel.app.push("import") } }]
 }

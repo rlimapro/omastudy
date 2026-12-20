@@ -22,6 +22,8 @@
 #include "demo.h"
 #include "languagechoice.h"
 #include "notifier.h"
+#include "importer.h"
+#include "portalfilepicker.h"
 #include "reminders.h"
 #include "roles.h"
 #include "singleinstance.h"
@@ -141,6 +143,15 @@ int main(int argc, char *argv[]) {
         fillDemo(backend, still, qgetenv("OMASTUDY_DEMO").constData());
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::refresh);
 
+    const QString scripted = look ? qEnvironmentVariable("OMASTUDY_IMPORT") : QString();
+    Agent claude;
+    ScriptedAgent script(scripted);
+    PortalFilePicker picker;
+    Importer importer(&backend, look ? &script : &claude, &picker, look ? demoFolder.path() : dataFolder(), clock);
+    if (!scripted.isEmpty())
+        fillDemoImport(importer, scripted, !qEnvironmentVariableIsSet("OMASTUDY_IMPORT_ROLE"));
+    QObject::connect(&translator, &Translator::changed, &importer, &Importer::refresh);
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
@@ -148,6 +159,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("roles", &roles);
     engine.rootContext()->setContextProperty("language", &language);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("importer", &importer);
     engine.rootContext()->setContextProperty("soundAvailable", !Notifier::soundFile().isEmpty());
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
@@ -168,6 +180,10 @@ int main(int argc, char *argv[]) {
         QObject::connect(&instance, &SingleInstance::activated, window, raise);
         QObject::connect(&notifier, &Notifier::clicked, window, raise);
         QObject::connect(&backend, &Backend::notify, &notifier, &Notifier::send);
+        QObject::connect(&importer, &Importer::notify, &notifier, [window, &notifier](const QString &title, const QString &body, bool sound) {
+            if (!window->isActive())
+                notifier.send(title, body, sound);
+        });
         QObject::connect(&sleep, &SleepWatch::sleeping, &backend, [&] { backend.timer()->pause(); });
         QObject::connect(&sleep, &SleepWatch::woke, &backend, &Backend::dayMayHaveTurned);
         QObject::connect(&instance, &SingleInstance::reminded, &backend, [&] {

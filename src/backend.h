@@ -9,6 +9,7 @@
 #include "backups.h"
 #include "clock.h"
 #include "database.h"
+#include "proposal.h"
 #include "rowsmodel.h"
 #include "settings.h"
 #include "store.h"
@@ -98,6 +99,9 @@ public:
     // --- plans
     Q_INVOKABLE QVariantList plans() const;
     Q_INVOKABLE int createPlan(const QString &name, int options, const QString &start, const QString &exam);
+    // What was read in a syllabus and checked by the user. Values as in
+    // createPlan: name, options, start and exam.
+    bool importPlan(const Proposal &proposal, const QJsonObject &overview, const QVariantMap &values, int document, int import);
     Q_INVOKABLE bool updatePlan(const QVariantMap &values);
     Q_INVOKABLE bool activatePlan(int plan);
     Q_INVOKABLE bool archivePlan(int plan, bool archived);

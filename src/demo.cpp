@@ -3,6 +3,7 @@
 #include <QRandomGenerator>
 
 #include "backend.h"
+#include "importer.h"
 
 namespace {
 
@@ -128,4 +129,36 @@ void fillDemo(Backend &app, FixedClock &clock, const char *name) {
         }
     clock.advance(8 * 60 + 18);
     app.timer()->poll();
+}
+
+void ScriptedAgent::ask(const Request &request) {
+    asked << request;
+    const int turn = ++m_turn;
+    QTimer::singleShot(0, this, [this, turn, overview = request.prompt.startsWith("TAREFA: overview")] {
+        if (turn != m_turn)
+            return;
+        if (!trouble.isEmpty())
+            return emit failed(trouble, 0, {});
+        QFile file(m_folder + (overview ? "/overview.json" : "/syllabus.json"));
+        if (!file.open(QIODevice::ReadOnly))
+            return emit failed("answer", 0, {});
+        emit answered(QJsonDocument::fromJson(file.readAll()).object());
+    });
+}
+
+void fillDemoImport(Importer &importer, const QString &folder, bool check) {
+    QObject::connect(&importer, &Importer::changed, &importer, [&importer, check] {
+        // Not from inside the change itself.
+        QTimer::singleShot(0, &importer, [&importer, check] {
+            if (importer.step() == "consent")
+                importer.agree();
+            else if (check && importer.step() == "role" && !importer.roles().isEmpty())
+                importer.pickRole(importer.roles().constFirst().toMap()["name"].toString());
+        });
+    });
+    QFile text(folder + "/edital.txt");
+    if (text.open(QIODevice::ReadOnly))
+        importer.openText(QString::fromUtf8(text.readAll()));
+    else
+        importer.openFile(folder + "/edital.pdf");
 }

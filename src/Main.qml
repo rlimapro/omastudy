@@ -25,16 +25,16 @@ ApplicationWindow {
     // Between the backend and the screen, so that a change elsewhere in the backend isn't one of screen.
     readonly property bool failed: !!backend.failure
     readonly property bool planned: backend.hasPlan
-    readonly property string screen_: failed ? "failure" : !planned ? "welcome" : over || page
+    readonly property string screen_: failed ? "failure" : !planned ? (over === "import" ? "import" : "welcome") : over || page
     readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, pagePanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
     // Single keys belong to the page only while nothing else wants them.
     readonly property bool free: !panelOpen && !typing && !onControl
 
-    readonly property bool visiting: ready && (screen_ === "syllabus" || screen_ === "topic" || screen_ === "setup" || screen_ === "settings")
+    readonly property bool visiting: ready && (screen_ === "syllabus" || screen_ === "topic" || screen_ === "setup" || screen_ === "settings" || screen_ === "import")
     onVisitingChanged: backend.setVisiting(visiting)
     onScreen_Changed: {
         ground.forceActiveFocus()
@@ -42,6 +42,8 @@ ApplicationWindow {
             setupPage.load()
         else if (screen_ === "settings")
             settingsPage.load()
+        else if (screen_ === "import")
+            importPage.load()
         else if (screen_ === "today")
             todayPage.toNext()
     }
@@ -118,6 +120,8 @@ ApplicationWindow {
                 openTopic(syllabusPage.topic.topic)
             else
                 syllabusPage.enterTopics()
+        } else if (screen_ === "import") {
+            importPage.enter()
         } else if (screen_ === "topic" && topicPage.session) {
             logPanel.openFor(backend.logFormForSession(topicPage.session.session), false)
         }
@@ -129,12 +133,18 @@ ApplicationWindow {
     function openHours(date) { hoursPanel.openFor(date) }
     function openPaste() { pastePanel.open() }
     function openNewPlan() { newPlanPanel.open() }
+    function editImported(mode, values) { itemPanel.openFor(mode, values.subject, values) }
+    function confirmDiscardImport() {
+        confirmPanel.ask(qsTr("Give up this import?"), qsTr("What was read is thrown away. The PDF itself isn't touched."), qsTr("Give up"), () => importer.discard())
+    }
     function newSubject() { itemPanel.openFor("subject", 0, {}) }
     function saveForm() {
         if (screen_ === "welcome")
             welcomePage.forward()
         else if (screen_ === "setup" && setupPage.save())
             back()
+        else if (screen_ === "import" && importer.step === "draft" && !importer.view.pending)
+            importPlanPanel.open()
     }
     function logHere() {
         if (screen_ === "topic")
@@ -171,7 +181,7 @@ ApplicationWindow {
         what(row)
     }
     function move(by) {
-        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage })[screen_]?.move(by)
+        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage })[screen_]?.move(by)
     }
     function sideways(by) {
         if (screen_ === "trail")
@@ -198,6 +208,11 @@ ApplicationWindow {
         target: backend
         function onToast(text, undoable) { win.show(text, undoable) }
     }
+    Connections {
+        target: importer
+        function onToast(text) { win.show(text, false) }
+        function onPageReady(image, page) { pagePanel.openFor(image, page) }
+    }
     Timer { id: toastTimer; interval: 6000; onTriggered: win.notice = "" }
 
     // --- keys. Every one also has a button or an item to click.
@@ -220,14 +235,15 @@ ApplicationWindow {
     Key { sequence: "Left"; onActivated: win.sideways(Qt.application.layoutDirection === Qt.RightToLeft ? 1 : -1) }
     Key { sequence: "Right"; onActivated: win.sideways(Qt.application.layoutDirection === Qt.RightToLeft ? -1 : 1) }
     Key { sequence: "?"; onActivated: shortcutsPanel.open() }
-    Key { sequence: "Ctrl+Z"; onActivated: backend.undo() }
+    Key { sequence: "I"; onActivated: win.push("import") }
+    Key { sequence: "Ctrl+Z"; onActivated: win.screen_ === "import" ? importer.undo() : backend.undo() }
     Key { sequence: "Ctrl+Shift+Z"; onActivated: backend.redo() }
     Shortcut { sequence: "F1"; enabled: win.ready && !win.panelOpen; onActivated: shortcutsPanel.open() }
     Shortcut { sequence: "Escape"; enabled: !win.panelOpen; onActivated: win.back() }
     Shortcut { sequence: "Q"; enabled: win.free; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+Return"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup"); onActivated: win.saveForm() }
-    Shortcut { sequence: "Ctrl+Enter"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup"); onActivated: win.saveForm() }
+    Shortcut { sequence: "Ctrl+Return"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import"); onActivated: win.saveForm() }
+    Shortcut { sequence: "Ctrl+Enter"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import"); onActivated: win.saveForm() }
 
     TodayKey { sequence: "D"; onActivated: if (todayPage.row && todayPage.row.task) taskPanel.openFor(todayPage.row.task, 0) }
     Key { sequence: "R"; enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "topic"); onActivated: win.logHere() }
@@ -253,6 +269,13 @@ ApplicationWindow {
     TrailKey { sequence: "Shift+Left"; onActivated: if (trailPage.row) backend.pin(trailPage.row.turn, -1) }
     TrailKey { sequence: "Shift+Right"; onActivated: if (trailPage.row) backend.pin(trailPage.row.turn, 1) }
     TrailKey { sequence: "Home"; onActivated: trailPage.home() }
+
+    readonly property bool checking: ready && free && screen_ === "import" && importer.step === "draft"
+    Shortcut { sequence: "U"; enabled: win.checking; onActivated: importPage.pending() }
+    Shortcut { sequence: "E"; enabled: win.checking; onActivated: importPage.edit() }
+    Shortcut { sequence: "N"; enabled: win.checking; onActivated: importPage.add() }
+    Shortcut { sequence: "Delete"; enabled: win.checking; onActivated: importPage.remove() }
+    Shortcut { sequence: "O"; enabled: win.ready && win.free && win.screen_ === "import"; onActivated: importPage.original() }
 
     readonly property bool levels: ready && free && (screen_ === "syllabus" || screen_ === "topic")
     Shortcut { sequence: "+"; enabled: win.levels; onActivated: win.level(1) }
@@ -290,6 +313,7 @@ ApplicationWindow {
             { key: "Enter", text: qsTr("Open"), run: () => enter() },
             { key: "+ -", text: qsTr("Level"), run: () => level(1) },
             { key: "N", text: qsTr("New topic"), run: () => syllabusPage.subject ? itemPanel.openFor("topic", syllabusPage.subject.subject, {}) : newSubject() },
+            { key: "I", text: qsTr("Import a PDF"), run: () => push("import") },
             { key: "Ctrl+V", text: qsTr("Paste the syllabus"), run: () => openPaste() },
             { key: "C", text: qsTr("Plan settings"), run: () => push("setup") },
             { key: "Shift+N", text: qsTr("New subject"), run: () => newSubject() },
@@ -305,6 +329,16 @@ ApplicationWindow {
             { key: "Enter", text: qsTr("Edit the session"), run: () => enter() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],
+        import: importer.step === "draft" ? [
+            { key: "Enter", text: qsTr("Edit or keep"), run: () => enter() },
+            { key: "Del", text: qsTr("Remove"), run: () => importPage.remove() },
+            { key: "U", text: qsTr("Next to settle"), run: () => importPage.pending() },
+            { key: "O", text: qsTr("See the page"), run: () => importPage.original() },
+            { key: "Ctrl+Enter", text: qsTr("Create the plan"), run: () => saveForm() },
+            { key: "N", text: qsTr("New topic"), run: () => importPage.add() },
+            { key: "Ctrl+Z", text: qsTr("Undo"), run: () => importer.undo() },
+            { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ] : [{ key: "Enter", text: qsTr("Continue"), run: () => enter() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
         setup: [{ key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
         settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
     })
@@ -313,6 +347,7 @@ ApplicationWindow {
         { key: "Space", text: qsTr("Start, pause or resume") },
         { key: "Enter", text: qsTr("In Today, log the session") },
         { key: "P", text: qsTr("Plans") },
+        { key: "I", text: qsTr("Import a PDF") },
         { key: ",", text: qsTr("Settings") },
         { key: "Ctrl+Z", text: qsTr("Undo") },
         { key: "Ctrl+Shift+Z", text: qsTr("Redo") },
@@ -443,6 +478,7 @@ ApplicationWindow {
             TopicPage { id: topicPage; app: win; anchors.fill: parent; visible: win.screen_ === "topic" }
             PlanSetupPage { id: setupPage; app: win; anchors.fill: parent; visible: win.screen_ === "setup" }
             SettingsPage { id: settingsPage; app: win; anchors.fill: parent; visible: win.screen_ === "settings" }
+            ImportPage { id: importPage; app: win; anchors.fill: parent; visible: win.screen_ === "import" }
             WelcomePage { id: welcomePage; app: win; anchors.fill: parent; visible: win.screen_ === "welcome" }
             FailurePage { app: win; anchors.fill: parent; visible: win.screen_ === "failure" }
         }
@@ -511,5 +547,7 @@ ApplicationWindow {
     PastePanel { id: pastePanel; objectName: "pastePanel"; app: win }
     SearchPanel { id: searchPanel; objectName: "searchPanel"; app: win }
     ConfirmPanel { id: confirmPanel; objectName: "confirmPanel" }
+    ImportPlanPanel { id: importPlanPanel; objectName: "importPlanPanel"; app: win }
+    PagePanel { id: pagePanel; objectName: "pagePanel" }
     ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.screen_] || []; everywhere: win.globalKeys }
 }

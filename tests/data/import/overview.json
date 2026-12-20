@@ -1,0 +1,77 @@
+{
+ "situacao": "ok",
+ "tipo_concurso": {
+  "valor": "concurso público",
+  "pagina": 1,
+  "trecho": ""
+ },
+ "orgao": {
+  "valor": "Instituto de Exemplo (IEX)",
+  "pagina": 1,
+  "trecho": "INSTITUTO DE EXEMPLO (IEX)"
+ },
+ "banca": {
+  "valor": "",
+  "pagina": 0,
+  "trecho": ""
+ },
+ "numero_edital": {
+  "valor": "Edital nº 1",
+  "pagina": 1,
+  "trecho": ""
+ },
+ "vagas_total": {
+  "valor": "",
+  "pagina": 0,
+  "trecho": ""
+ },
+ "taxa_inscricao": {
+  "valor": "",
+  "pagina": 0,
+  "trecho": ""
+ },
+ "validade": {
+  "valor": "",
+  "pagina": 0,
+  "trecho": ""
+ },
+ "datas": [
+  {
+   "evento": "prova_objetiva",
+   "nome": "Prova objetiva",
+   "inicio": "2027-06-13",
+   "fim": "",
+   "certeza": "provavel",
+   "pagina": 1,
+   "trecho": "aplicada em 13/6/2027"
+  }
+ ],
+ "cargos": [
+  {
+   "id": "2",
+   "nome": "Contador",
+   "area": "Contabilidade",
+   "vagas": "5 vagas",
+   "escolaridade": "",
+   "remuneracao": "",
+   "tem_discursiva": "nao",
+   "area_software": "nao",
+   "pagina": 1,
+   "trecho": "Cargo 2: Contador"
+  },
+  {
+   "id": "1",
+   "nome": "Analista de Sistemas",
+   "area": "Tecnologia da Informação",
+   "vagas": "20 vagas",
+   "escolaridade": "Nível superior",
+   "remuneracao": "",
+   "tem_discursiva": "nao",
+   "area_software": "ti_geral",
+   "pagina": 1,
+   "trecho": "Cargo 1: Analista de Sistemas"
+  }
+ ],
+ "sugerido_id": "1",
+ "motivo_sugestao": "É o único cargo de tecnologia."
+}

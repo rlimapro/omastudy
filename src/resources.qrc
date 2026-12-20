@@ -12,6 +12,8 @@
         <file>FocusSquares.qml</file>
         <file>FormRow.qml</file>
         <file>HoursPanel.qml</file>
+        <file>ImportPage.qml</file>
+        <file>ImportPlanPanel.qml</file>
         <file>ItemPanel.qml</file>
         <file>KeyCap.qml</file>
         <file>KindMark.qml</file>
@@ -20,6 +22,7 @@
         <file>LogPanel.qml</file>
         <file>Main.qml</file>
         <file>NewPlanPanel.qml</file>
+        <file>PagePanel.qml</file>
         <file>Panel.qml</file>
         <file>PastePanel.qml</file>
         <file>PlanForm.qml</file>
@@ -42,6 +45,11 @@
         <file>Ui.qml</file>
         <file>WelcomePage.qml</file>
         <file alias="omastudy.svg">../share/omastudy.svg</file>
+        <file>ai/overview.json</file>
+        <file>ai/overview.txt</file>
+        <file>ai/syllabus.json</file>
+        <file>ai/syllabus.txt</file>
+        <file>ai/system.txt</file>
         <file>i18n/en.json</file>
         <file>i18n/pt.json</file>
         <file>schema/1.sql</file>

@@ -4,23 +4,27 @@ import QtQuick.Layouts
 // A subject or a topic, new or not.
 Panel {
     id: panel
-    property string mode: "topic"   // "subject", "topic", "editSubject" or "editTopic"
+    property string mode: "topic"   // "subject", "topic", "editSubject", "editTopic",
+                                    // or "importTopic", "importNewTopic", "importSubject" of a draft
     property int target: 0          // the subject it goes to, or what is edited
     property string size: "normal"
     property var needs: []          // [{ topic, name }]
     property var others: []
-    readonly property bool isSubject: mode === "subject" || mode === "editSubject"
+    readonly property bool isSubject: mode === "subject" || mode === "editSubject" || mode === "importSubject"
+    readonly property bool isNew: mode === "subject" || mode === "topic" || mode === "importNewTopic"
+    property string original
     readonly property var twin: opened && mode === "topic" && name.text.trim() ? backend.conflict(target, name.text) : ({})
     readonly property var matches: {
         const wanted = find.text.trim().toLowerCase()
         return wanted ? others.filter(o => o.name.toLowerCase().includes(wanted) && !needs.some(n => n.topic === o.topic)).slice(0, 4) : []
     }
-    title: mode === "subject" ? qsTr("New subject") : mode === "topic" ? qsTr("New topic") : mode === "editSubject" ? qsTr("Edit the subject") : qsTr("Edit the topic")
+    title: isNew ? (isSubject ? qsTr("New subject") : qsTr("New topic")) : isSubject ? qsTr("Edit the subject") : qsTr("Edit the topic")
     firstFocus: name
 
     function openFor(what, id, values) {
         mode = what
         target = id
+        original = values.name || ""
         name.text = values.name || ""
         size = values.size || "normal"
         needs = values.needs || []
@@ -40,6 +44,15 @@ Panel {
         const text = name.text
         if (!text.trim())
             return
+        if (mode.startsWith("import")) {
+            if (mode === "importSubject")
+                importer.editSubject(target, text, Number(questions.text) || 0)
+            else if (mode === "importTopic")
+                importer.editTopic(target, original, text, size)
+            else
+                importer.addTopic(target, text, size)
+            return close()
+        }
         const ok = mode === "subject" ? backend.addSubject(text)
                  : mode === "topic" ? backend.addItem(target, text, size, same.checked)
                  : mode === "editSubject" ? backend.editSubject(target, text, Number(questions.text) || 0)
@@ -59,7 +72,7 @@ Panel {
     FormRow { label: qsTr("Name"); labelWidth: Ui.px(100); AppField { id: name; objectName: "itemName"; Layout.fillWidth: true } }
     AppCheck { id: same; visible: panel.twin.name !== undefined; Layout.fillWidth: true; text: qsTr("It is the same topic already in %1, studied once for both").arg(panel.twin.subject || "") }
     FormRow {
-        visible: panel.mode === "editSubject"
+        visible: panel.isSubject && !panel.isNew
         label: qsTr("Questions")
         labelWidth: Ui.px(100)
         AppField { id: questions; implicitWidth: Ui.px(70); validator: IntValidator { bottom: 0; top: 500 } }
@@ -106,5 +119,5 @@ Panel {
             }
         }
     }
-    buttons: [AppButton { primary: true; text: panel.mode === "topic" ? qsTr("Add") : qsTr("Save"); key: "Enter"; onClicked: panel.accepted() }]
+    buttons: [AppButton { primary: true; text: panel.mode === "topic" || panel.mode === "importNewTopic" ? qsTr("Add") : qsTr("Save"); key: "Enter"; onClicked: panel.accepted() }]
 }

@@ -1,0 +1,17 @@
+CONCURSO PÚBLICO DO INSTITUTO DE EXEMPLO (IEX)
+EDITAL Nº 1 - IEX, DE 10 DE JANEIRO DE 2027
+Cargo 1: Analista de Sistemas, 20 vagas. Cargo 2: Contador, 5 vagas.
+A prova objetiva terá a duração de 4 horas e será aplicada em 13/6/2027.
+A prova P1 terá 40 itens de certo ou errado. Cada acerto vale 1,00 ponto e cada erro, 0,50 ponto negativo.
+CONTEÚDO PROGRAMÁTICO
+CONHECIMENTOS BÁSICOS
+LÍNGUA PORTUGUESA (10): 1 Compreensão de textos. 2 Emprego do sinal indicativo de cra-
+se. 3 Concordância verbal e nominal.
+7
+
+DIREITO ADMINISTRATIVO (5): 1 Atos administrativos. 2 Licitações e contratos.
+CARGO 1: ANALISTA DE SISTEMAS
+ENGENHARIA DE SOFTWARE (25): 1 Docker, Kubernetes. 2 Testes de software. 3 Padrões de projeto. 4 Git.
+CARGO 2: CONTADOR
+CONTABILIDADE (25): 1 Balanço patrimonial.
+8

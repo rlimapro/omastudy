@@ -51,13 +51,13 @@ ColumnLayout {
                 spacing: Ui.px(10)
                 Choice {
                     label: qsTr("Kind of day")
-                    options: [{ value: "normal", text: qsTr("Normal") }, { value: "light", text: qsTr("Light") }, { value: "off", text: qsTr("Off") }]
-                    value: line.kind === "mock" ? "normal" : line.kind
+                    options: [{ value: "normal", text: qsTr("Normal") }, { value: "mock", text: qsTr("Mock") }, { value: "light", text: qsTr("Light") }, { value: "off", text: qsTr("Off") }]
+                    value: line.kind
                     onPicked: v => backend.set("kind" + line.index, v)
                 }
                 AppText { visible: !Ui.narrow; Layout.fillWidth: true; text: { backend.settings; translator.language; return line.kind === "off" ? "" : backend.focusText(line.minutes) } muted: true; small: true }
             }
         }
     }
-    AppText { Layout.fillWidth: true; text: qsTr("A light day only has reviews. A day off doesn't break your streak."); muted: true; small: true; wrapMode: Text.Wrap }
+    AppText { Layout.fillWidth: true; text: qsTr("A mock day holds the mock exam when one is due, and is a normal day otherwise. A light day only has reviews. A day off doesn't break your streak."); muted: true; small: true; wrapMode: Text.Wrap }
 }

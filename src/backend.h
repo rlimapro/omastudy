@@ -36,6 +36,7 @@ class Backend : public QObject {
     Q_PROPERTY(RowsModel *queueRows READ queueRows CONSTANT)
     Q_PROPERTY(RowsModel *dayRows READ dayRows CONSTANT)
     Q_PROPERTY(RowsModel *trailRows READ trailRows CONSTANT)
+    Q_PROPERTY(RowsModel *lessonRows READ lessonRows CONSTANT)
     Q_PROPERTY(bool trailFar READ trailFar WRITE setTrailFar NOTIFY changed)
     Q_PROPERTY(RowsModel *subjectRows READ subjectRows CONSTANT)
     Q_PROPERTY(RowsModel *topicRows READ topicRows CONSTANT)
@@ -66,6 +67,7 @@ public:
     RowsModel *queueRows() { return &m_queueRows; }
     RowsModel *dayRows() { return &m_dayRows; }
     RowsModel *trailRows() { return &m_trailRows; }
+    RowsModel *lessonRows() { return &m_lessonRows; }
     bool trailFar() const { return m_trailFar; }
     void setTrailFar(bool far);
     RowsModel *subjectRows() { return &m_subjectRows; }
@@ -103,6 +105,22 @@ public:
     Q_INVOKABLE bool unpinTask(int task);
 
     Q_INVOKABLE void openTrailDay(const QString &date);  // one at a time; empty closes it
+
+    // --- mock exams
+    Q_INVOKABLE QVariantMap mockForm(int task) const;  // 0: one out of the plan
+    Q_INVOKABLE QString mockScore(const QVariantList &results) const;
+    Q_INVOKABLE bool saveMock(const QVariantMap &form);
+    Q_INVOKABLE bool removeMock(int mock);
+
+    // --- foundation lessons
+    Q_INVOKABLE QVariantList lessonSets() const;  // ready made ones not in use
+    Q_INVOKABLE bool addLessonSet(const QString &code);
+    Q_INVOKABLE bool addTrack(const QString &name);
+    Q_INVOKABLE bool editTrack(int track, const QString &name, bool enabled);
+    Q_INVOKABLE bool addLesson(int track, const QString &name, const QString &url);
+    Q_INVOKABLE bool editLesson(int topic, const QString &name, const QString &url, bool done);
+    Q_INVOKABLE bool removeLesson(const QVariantMap &row);
+    Q_INVOKABLE bool moveLesson(int topic, int by);
 
     // --- plans
     Q_INVOKABLE QVariantList plans() const;
@@ -185,6 +203,7 @@ private:
     void buildCycle();
     void buildTrail();
     void buildWeek();
+    void buildLessons();
     void buildSyllabus();
     void buildTopicRows();
     void buildProgress();
@@ -199,6 +218,10 @@ private:
     QSet<int> turnsInUse() const;
     int addTask(const planner::Task &task, planner::Day day, int position, const planner::State &state);
     void fillToday();
+    void addExtras(int &position);  // the mock exam and the lesson of the day
+    QVariantMap nextLesson() const;
+    void rebuildMock(int mock);
+    bool insertLesson(int track, const QString &name, const QString &url);
     void dropOrphans();
     int nextTurnOf(int subject) const;
     void consumeTurn(int turn, int focuses, bool skipped);
@@ -243,6 +266,6 @@ private:
     QString m_failure;
     QDate m_openedOn;
     QVariantMap m_planView, m_todayView, m_cycleView, m_weekView, m_syllabusView, m_progressView, m_sessionView, m_notice;
-    RowsModel m_todayRows, m_queueRows, m_dayRows, m_trailRows, m_subjectRows, m_topicRows;
+    RowsModel m_todayRows, m_queueRows, m_dayRows, m_trailRows, m_lessonRows, m_subjectRows, m_topicRows;
     QTimer m_turn, m_autosave;
 };

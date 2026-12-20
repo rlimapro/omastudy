@@ -61,6 +61,7 @@ const QMap<QString, Field> &fields() {
         f["reviewPercent"] = number([](Settings &s) -> int & { return s.study.reviewPercent; }, 20, 60);
         f["hardTheory"] = number([](Settings &s) -> int & { return s.study.hardTheoryMin; }, 25, 300);
         f["practice"] = number([](Settings &s) -> int & { return s.study.practiceMin; }, 25, 150);
+        f["baseMinutes"] = number([](Settings &s) -> int & { return s.study.baseMinutes; }, 0, 600);
         f["recallPercent"] = number([](Settings &s) -> int & { return s.study.recallPercent; }, 80, 95);
         f["pomodoro"] = flag(&Settings::pomodoro);
         f["autoBreak"] = flag(&Settings::autoBreak);
@@ -134,7 +135,7 @@ QVariantMap Settings::limits(const QString &key) {
 }
 
 QStringList Settings::planning() {
-    return {"subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "finalDays"};
+    return {"subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "baseMinutes", "finalDays"};
 }
 
 QVariantMap Settings::toMap() const {

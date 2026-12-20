@@ -8,22 +8,38 @@ Item {
     property bool muted: false
     property bool named: false
     property string name
-    readonly property color ink: muted ? roles.textMuted : kind === "theory" ? roles.kindTheory
+    readonly property color ink: muted ? roles.textMuted : kind === "theory" || kind === "lesson" ? roles.kindTheory
+                                 : kind === "mock" ? roles.kindMock
                                  : kind === "questions" ? roles.kindQuestions : roles.kindReview
     implicitWidth: Ui.px(10) + (named ? Ui.px(8) + label.implicitWidth : 0)
     implicitHeight: named ? Math.max(Ui.px(10), label.implicitHeight) : Ui.px(10)
 
+    Canvas {
+        visible: mark.kind === "mock"
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.left: parent.left
+        width: Ui.px(10)
+        height: Ui.px(9)
+        property color ink: mark.ink
+        onInkChanged: requestPaint()
+        onPaint: {
+            const c = getContext("2d")
+            c.reset()
+            c.fillStyle = ink
+            c.moveTo(width / 2, 0); c.lineTo(width, height); c.lineTo(0, height); c.closePath(); c.fill()
+        }
+    }
     Rectangle {
         id: shape
-        readonly property real side: mark.kind === "questions" ? Ui.px(8) : mark.kind === "theory" ? Ui.px(9) : Ui.px(10)
-        visible: mark.kind !== ""
+        readonly property real side: mark.kind === "questions" ? Ui.px(8) : mark.kind === "theory" || mark.kind === "lesson" ? Ui.px(9) : Ui.px(10)
+        visible: mark.kind !== "" && mark.kind !== "mock"
         anchors.verticalCenter: parent.verticalCenter
         anchors.left: parent.left
         anchors.leftMargin: (Ui.px(10) - side) / 2
         width: side
         height: side
         rotation: mark.kind === "questions" ? 45 : 0
-        radius: mark.kind === "review" ? side / 2 : 0
+        radius: mark.kind === "review" || mark.kind === "mock_fix" ? side / 2 : 0
         color: mark.ink
         antialiasing: true
     }

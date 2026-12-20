@@ -17,10 +17,13 @@
         <file>ItemPanel.qml</file>
         <file>KeyCap.qml</file>
         <file>KindMark.qml</file>
+        <file>LessonPanel.qml</file>
+        <file>LessonsPage.qml</file>
         <file>Level.qml</file>
         <file>LevelStepper.qml</file>
         <file>LogPanel.qml</file>
         <file>Main.qml</file>
+        <file>MockPage.qml</file>
         <file>NewPlanPanel.qml</file>
         <file>PagePanel.qml</file>
         <file>Panel.qml</file>

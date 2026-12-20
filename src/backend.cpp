@@ -347,7 +347,13 @@ void Backend::shutdown() {
 
 // --- the state behind the views
 
-void Backend::loadState() { m_loaded = m_store->load(m_plan, m_settings); }
+void Backend::loadState() {
+    m_loaded = m_store->load(m_plan, m_settings);
+    Foundation &base = m_loaded.state.base;
+    base.week = todayNumber() - todayNumber() % 7;
+    base.done = int(std::lround(m_db->value("SELECT COALESCE(SUM(focus_secs), 0) FROM sessions WHERE kind = 'lesson' AND study_on >= ?", {Store::iso(base.week)}).toInt()
+                                / 60. / m_settings.study.focusMin));
+}
 
 void Backend::refresh() {
     if (m_db)
@@ -372,6 +378,7 @@ void Backend::reload() {
     buildToday();
     buildWeek();
     buildSyllabus();
+    buildLessons();
     buildProgress();
     buildSession();
     emit changed();
@@ -394,6 +401,11 @@ State Backend::afterToday() const {
                task.kind == Activity::Theory ? 0 : task.kind == Activity::Review ? 7 : 14 * task.focuses,
                ahead.topics[topic].mastery(), 3);
     }
+    // Tomorrow on, what today holds of these has had its turn.
+    ahead.base.done += m_db->value("SELECT COALESCE(SUM(planned_focus_count), 0) FROM tasks WHERE kind = 'lesson' AND status = 'planned' AND planned_on = ?",
+                                   {Store::iso(now)}).toInt();
+    if (!m_db->value("SELECT 1 FROM tasks WHERE kind = 'mock' AND status = 'planned' AND planned_on = ? AND plan_id = ?", {Store::iso(now), m_plan}).isNull())
+        ahead.mocks.last = now;
     return ahead;
 }
 
@@ -405,6 +417,8 @@ Used Backend::usedToday(const State &ahead) const {
         const int turn = row["turn_id"].toInt(), topic = m_loaded.topicIndex.value(row["topic_id"].toInt(), -1);
         if (turn)
             used.turns << turn;
+        used.mock = used.mock || row["kind"] == "mock";
+        used.lesson = used.lesson || row["kind"] == "lesson";
         if (row["status"] == "skipped") {
             if (topic >= 0 && row["kind"] == "review")
                 used.topics << topic;  // postponed means not today
@@ -460,8 +474,11 @@ void Backend::fillToday() {
     // A pinned task was a promise of a day; now it becomes a real one.
     m_db->run("DELETE FROM tasks WHERE planned_on = ? AND status = 'planned' AND is_pinned = 1", {date});
     int position = m_db->value("SELECT COALESCE(MAX(position), 0) FROM tasks WHERE planned_on = ?", {date}).toInt();
+    addExtras(position);
     State ahead = afterToday();
-    for (const Task &task : buildDay(ahead, now, usedToday(ahead))) {
+    Used used = usedToday(ahead);
+    used.mock = used.lesson = true;  // decided just above
+    for (const Task &task : buildDay(ahead, now, used)) {
         addTask(task, now, ++position, ahead);
         if (task.kind == Activity::Theory)  // the next one on it continues, rather than starts
             ahead.topics[task.topic].theoryMin += task.focuses * ahead.config.focusMin;
@@ -470,7 +487,7 @@ void Backend::fillToday() {
 
 // Planned tasks of topics that left the plan have nothing to stand on.
 void Backend::dropOrphans() {
-    m_db->run("DELETE FROM tasks WHERE status = 'planned' AND plan_id = ? AND topic_id NOT IN (SELECT t.topic_id FROM "
+    m_db->run("DELETE FROM tasks WHERE status = 'planned' AND plan_id = ? AND kind <> 'lesson' AND topic_id NOT IN (SELECT t.topic_id FROM "
               "syllabus_item_topics t JOIN syllabus_items i ON i.id = t.item_id JOIN plan_subjects ps ON ps.id = i.plan_subject_id "
               "WHERE ps.plan_id = ? AND i.removed_at IS NULL)", {m_plan, m_plan});
 }
@@ -568,7 +585,8 @@ bool Backend::startTask(int id) {
     if (task["kind"] == "review")
         target = reviewFocuses(m_settings.study, m_db->value("SELECT COUNT(*) FROM tasks WHERE planned_on = ? AND kind = 'review' "
                                                              "AND status = 'planned'", {task["planned_on"]}).toInt());
-    m_timer.start(id, task["topic_id"].toInt(), task["kind"].toString(), target, m_settings.pomodoro);
+    // A mock exam runs like the exam: no breaks.
+    m_timer.start(id, task["topic_id"].toInt(), task["kind"].toString(), target, m_settings.pomodoro && task["kind"] != "mock");
     return true;
 }
 
@@ -599,7 +617,7 @@ void Backend::saveSession() {
                   "focus_secs = excluded.focus_secs, timer_mode = excluded.timer_mode, phase = excluded.phase, "
                   "phase_secs = excluded.phase_secs, phase_len_secs = excluded.phase_len_secs, "
                   "focus_number = excluded.focus_number, is_paused = excluded.is_paused",
-                  {s.task ? s.task : QVariant(), s.topic, s.kind, s.day.toString(Qt::ISODate), s.startedAt, m_clock->secs(), s.focusSecs,
+                  {s.task ? s.task : QVariant(), s.topic ? s.topic : QVariant(), s.kind, s.day.toString(Qt::ISODate), s.startedAt, m_clock->secs(), s.focusSecs,
                    s.pomodoro ? "pomodoro" : "free", m_timer.phaseName(), s.phaseSecs, s.phaseLength ? s.phaseLength : QVariant(),
                    s.focusNumber, s.paused});
     } catch (const DatabaseError &error) {
@@ -617,10 +635,11 @@ void Backend::endSession(bool log) {
     try {
         m_db->begin();
         m_db->insert("sessions", {{"task_id", s.task ? s.task : QVariant()}, {"plan_id", m_plan ? m_plan : QVariant()},
-                                  {"topic_id", s.topic}, {"kind", s.kind}, {"study_on", s.day.toString(Qt::ISODate)},
+                                  {"topic_id", s.topic ? s.topic : QVariant()}, {"kind", s.kind}, {"study_on", s.day.toString(Qt::ISODate)},
                                   {"started_at", s.startedAt}, {"ended_at", m_clock->secs()}, {"focus_secs", s.focusSecs},
                                   {"timer_mode", s.pomodoro ? "pomodoro" : "free"}});
-        m_store->rebuild(s.topic);
+        if (s.topic)
+            m_store->rebuild(s.topic);
         m_db->commit();
         setNotice("turned", tr("Yesterday's session was closed with %1 of focus.").arg(duration(s.focusSecs / 60)));
     } catch (const DatabaseError &error) {
@@ -647,10 +666,11 @@ QVariantMap Backend::formFor(int topicId, const QString &kind) const {
     const Row topic = m_db->row("SELECT t.name, t.theory_done_on, s.name AS subject, m.theory_done_min, m.practice_done_min, "
                                 "m.reinforce_min, m.stability, m.last_reviewed_on FROM topics t JOIN subjects s ON s.id = t.subject_id "
                                 "LEFT JOIN topic_memory m ON m.topic_id = t.id WHERE t.id = ?", {topicId});
-    return {{"task", 0}, {"session", 0}, {"topic", topicId}, {"title", topic["name"]}, {"subject", topic["subject"]},
+    const bool mock = kind.startsWith("mock");
+    return {{"task", 0}, {"session", 0}, {"topic", topicId}, {"title", mock ? kindName(kind) : topic["name"]}, {"subject", topic["subject"]},
             {"kind", kind}, {"kindName", kindName(kind)}, {"date", openDate().toString(Qt::ISODate)}, {"minutes", 0},
             {"secs", 0}, {"correct", 0}, {"wrong", 0}, {"blank", 0}, {"rating", 0},
-            {"reinforce", topic["reinforce_min"].toInt()}, {"theoryDone", false}, {"manual", true}};
+            {"reinforce", topic["reinforce_min"].toInt()}, {"theoryDone", kind == "lesson"}, {"manual", true}};
 }
 
 QVariantMap Backend::logForm(int id) {
@@ -719,7 +739,7 @@ QVariantMap Backend::ratingFor(const QVariantMap &form) const {
     QVariantMap none{{"needed", false}, {"suggested", 0}};
     const QString kind = form["kind"].toString();
     const int topic = form["topic"].toInt(), session = form["session"].toInt();
-    if (!m_db || kind == "theory")
+    if (!m_db || (kind != "questions" && kind != "review"))
         return none;
     const int n = form["correct"].toInt() + form["wrong"].toInt() + form["blank"].toInt();
     int suggested = 0;
@@ -756,6 +776,9 @@ bool Backend::save(const QVariantMap &form) {
     const int correct = form["correct"].toInt(), wrong = form["wrong"].toInt(), blank = form["blank"].toInt();
     const QString kind = form["kind"].toString(), date = form["date"].toString();
     const QDate day = QDate::fromString(date, Qt::ISODate);
+    if (kind == "mock" && !sessionId)
+        return false;  // saveMock does it, with the answers
+    const QVariant topicValue = topic ? QVariant(topic) : QVariant();
     if (minutes < 1 || minutes > 16 * 60 || correct < 0 || wrong < 0 || blank < 0 || !day.isValid() || day > openDate())
         return false;
     const QVariantMap rating = ratingFor(form);
@@ -780,9 +803,9 @@ bool Backend::save(const QVariantMap &form) {
                                    "AND id <> ? ORDER BY position LIMIT 1", {m_plan, topic, kind, date, m_timer.active() ? m_timer.taskId() : 0}).toInt();
             if (!task) {
                 // Study without a task takes the subject's next turn (A8, T38).
-                const int turn = index >= 0 && kind != "review" ? nextTurnOf(m_loaded.state.topics[index].subject) : 0;
+                const int turn = index >= 0 && (kind == "theory" || kind == "questions") ? nextTurnOf(m_loaded.state.topics[index].subject) : 0;
                 const int focuses = kind == "review" ? 0 : rounded(m_settings.study, minutes);
-                task = m_db->insert("tasks", {{"plan_id", m_plan ? m_plan : QVariant()}, {"topic_id", topic}, {"turn_id", turn ? turn : QVariant()},
+                task = m_db->insert("tasks", {{"plan_id", m_plan ? m_plan : QVariant()}, {"topic_id", topicValue}, {"turn_id", turn ? turn : QVariant()},
                                               {"kind", kind}, {"planned_on", date}, {"planned_min", minutes}, {"planned_focus_count", focuses},
                                               {"position", m_db->value("SELECT COALESCE(MAX(position), 0) + 1 FROM tasks WHERE planned_on = ?", {date})},
                                               {"status", "done"}, {"origin", "user"}, {"reason_code", "own"}, {"closed_at", m_clock->secs()}});
@@ -795,12 +818,12 @@ bool Backend::save(const QVariantMap &form) {
                 }
             }
             const qint64 ended = day == openDate() ? m_clock->secs() : QDateTime(day, QTime(22, 0)).toSecsSinceEpoch();
-            session = m_db->insert("sessions", {{"task_id", task}, {"plan_id", m_plan ? m_plan : QVariant()}, {"topic_id", topic}, {"kind", kind},
+            session = m_db->insert("sessions", {{"task_id", task}, {"plan_id", m_plan ? m_plan : QVariant()}, {"topic_id", topicValue}, {"kind", kind},
                                                 {"study_on", date}, {"started_at", timed ? timer.startedAt : ended - secs}, {"ended_at", ended},
                                                 {"focus_secs", secs},
                                                 {"timer_mode", !timed ? "manual" : timer.pomodoro ? "pomodoro" : "free"}});
         }
-        if (correct + wrong + blank > 0)
+        if (topic && correct + wrong + blank > 0)
             m_db->insert("question_results", {{"session_id", session}, {"topic_id", topic},
                                               {"subject_id", m_db->value("SELECT subject_id FROM topics WHERE id = ?", {topic})},
                                               {"answered_on", date}, {"option_count", options}, {"correct_count", correct},
@@ -826,7 +849,11 @@ bool Backend::save(const QVariantMap &form) {
             else
                 m_db->run("UPDATE tasks SET kind = 'theory', reason_code = 'continue'" + rest + "kind = 'questions' AND reason_code = 'fix'", which);
         }
-        m_store->rebuild(topic);
+        if (kind == "lesson")
+            m_db->run(form["theoryDone"].toBool() ? "UPDATE topics SET theory_done_on = COALESCE(theory_done_on, ?) WHERE id = ?"
+                                                  : "UPDATE topics SET theory_done_on = NULL WHERE ? <> '' AND id = ?", {date, topic});
+        if (topic)
+            m_store->rebuild(topic);
     });
     if (!ok)
         return false;
@@ -860,7 +887,7 @@ bool Backend::removeSession(int id) {
     return perform(tr("remove the session"), [&] {
         m_db->run("DELETE FROM sessions WHERE id = ?", {id});
         m_db->run("UPDATE topics SET theory_done_on = NULL WHERE id = ? AND theory_done_on = ? AND NOT EXISTS("
-                  "SELECT 1 FROM sessions WHERE topic_id = topics.id AND kind = 'theory' AND study_on = theory_done_on)",
+                  "SELECT 1 FROM sessions WHERE topic_id = topics.id AND kind IN ('theory','lesson') AND study_on = theory_done_on)",
                   {session["topic_id"], session["study_on"]});
         const Row task = m_db->row("SELECT * FROM tasks WHERE id = ?", {session["task_id"]});
         if (!task.isEmpty() && m_db->value("SELECT 1 FROM sessions WHERE task_id = ?", {task["id"]}).isNull()) {
@@ -873,7 +900,8 @@ bool Backend::removeSession(int id) {
                 m_db->update("tasks", task["id"].toInt(), {{"status", today ? "planned" : "missed"},
                                                            {"closed_at", today ? QVariant() : QVariant(m_clock->secs())}});
         }
-        m_store->rebuild(session["topic_id"].toInt());
+        if (session["topic_id"].toInt())
+            m_store->rebuild(session["topic_id"].toInt());
     }, tr("Session removed."));
 }
 
@@ -886,7 +914,8 @@ bool Backend::postpone(int id) {
     return perform(tr("postpone"), [&] {
         m_db->update("tasks", id, {{"status", "skipped"}, {"closed_at", m_clock->secs()}, {"is_pinned", 0}, {"reason_code", "postponed"}});
         toFront(task["turn_id"].toInt());
-    }, task["kind"] == "review" ? tr("Postponed. The review is still due.") : tr("Postponed. It comes first on your next day."));
+    }, task["kind"] == "review" ? tr("Postponed. The review is still due.")
+          : task["turn_id"].isNull() ? tr("Skipped. It comes back on another day.") : tr("Postponed. It comes first on your next day."));
 }
 
 bool Backend::skip(int id) {
@@ -900,13 +929,13 @@ bool Backend::skip(int id) {
     return perform(tr("skip"), [&] {
         m_db->update("tasks", id, {{"status", "skipped"}, {"closed_at", m_clock->secs()}, {"is_pinned", 0}, {"reason_code", "skipped"}});
         consumeTurn(task["turn_id"].toInt(), task["planned_focus_count"].toInt(), true);
-    }, tr("Skipped. The subject comes back on its next turn."));
+    }, task["turn_id"].isNull() ? tr("Skipped. It comes back on another day.") : tr("Skipped. The subject comes back on its next turn."));
 }
 
 QVariantList Backend::swapOptions(int id) const {
     QVariantList options;
     const Row task = m_db->row("SELECT * FROM tasks WHERE id = ? AND status = 'planned'", {id});
-    if (task.isEmpty() || task["kind"] == "review" || m_timer.taskId() == id)
+    if (task.isEmpty() || task["turn_id"].isNull() || m_timer.taskId() == id)
         return options;
     const State ahead = afterToday();
     const Used used = usedToday(ahead);
@@ -1023,8 +1052,11 @@ bool Backend::setDayMinutes(const QString &date, int minutes) {
             used = usedToday(m_loaded.state).focuses;
         }
         int position = m_db->value("SELECT COALESCE(MAX(position), 0) FROM tasks WHERE planned_on = ?", {date}).toInt();
+        addExtras(position);
         const State ahead = afterToday();
-        for (const Task &task : buildDay(ahead, now, usedToday(ahead)))
+        Used had = usedToday(ahead);
+        had.mock = had.lesson = true;
+        for (const Task &task : buildDay(ahead, now, had))
             addTask(task, now, ++position, ahead);
     }, tr("Hours changed."));
 }
@@ -1237,6 +1269,10 @@ bool Backend::updatePlan(const QVariantMap &values) {
         m_db->update("plans", m_plan, {{"name", values["name"].toString().trimmed()}, {"start_on", start.toString(Qt::ISODate)}, {"exam_on", examText},
                                        {"notice_out", values.value("notice", before["notice_out"]).toBool()}});
         m_db->run("UPDATE exam_parts SET option_count = ? WHERE plan_id = ? AND kind = 'objective'", {options, m_plan});
+        if (values.contains("minutes"))
+            m_db->update("plans", m_plan, {{"exam_minutes", values["minutes"].toInt() > 0 ? QVariant(qMin(values["minutes"].toInt(), 900)) : QVariant()}});
+        if (values.contains("penalty"))
+            m_db->run("UPDATE exam_parts SET points_wrong = ? WHERE plan_id = ? AND kind = 'objective'", {-qBound(0., values["penalty"].toDouble(), 10.), m_plan});
     });
     if (ok && dates) {
         needRestart("exam_changed");

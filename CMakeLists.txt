@@ -26,7 +26,7 @@ target_link_libraries(omastudy PRIVATE omastudy_core)
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
-foreach(name planner database backend importer edge edgewin days)
+foreach(name planner database backend importer mocks edge edgewin days)
   add_executable(${name}_tests tests/${name}_tests.cpp src/resources.qrc)
   target_link_libraries(${name}_tests PRIVATE omastudy_core Qt6::Test)
   add_test(NAME ${name}_tests COMMAND ${name}_tests)

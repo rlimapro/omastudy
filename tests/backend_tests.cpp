@@ -64,6 +64,18 @@ class BackendTests : public QObject {
         return {};
     }
     bool logIt(int task, int right = 7, int wrong = 3, int rating = 3) {
+        // A mock exam has a form of its own.
+        if (app->database()->value("SELECT kind FROM tasks WHERE id = ? AND status = 'planned'", {task}) == "mock") {
+            QVariantMap exam = app->mockForm(task);
+            QVariantList results;
+            for (const QVariant &value : exam["subjects"].toList()) {
+                QVariantMap one = value.toMap();
+                one["correct"] = one["count"];
+                results << one;
+            }
+            exam["results"] = results;
+            return app->saveMock(exam);
+        }
         QVariantMap form = app->logForm(task);
         if (form["kind"] != "theory") {
             form["correct"] = right;

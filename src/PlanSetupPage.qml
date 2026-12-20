@@ -9,6 +9,8 @@ Item {
 
     function load() {
         form.load(backend.plan)
+        length.text = backend.plan.minutes || ""
+        penalty.text = backend.plan.penalty ? String(backend.plan.penalty).replace(".", Qt.locale().decimalPoint) : ""
         table.reset()
     }
     function save() {
@@ -16,7 +18,7 @@ Item {
         if (!form.valid)
             return false
         const dates = form.values.start !== backend.plan.start || form.values.exam !== backend.plan.exam
-        if (!backend.updatePlan(form.values))
+        if (!backend.updatePlan(Object.assign({}, form.values, { minutes: Math.max(0, Ui.minutes(length.text)), penalty: Number(penalty.text.replace(",", ".")) || 0 })))
             return false
         for (let i = 0; i < rows.count; ++i) {
             const line = rows.itemAt(i)
@@ -46,6 +48,9 @@ Item {
             spacing: Ui.px(16)
             AppText { text: qsTr("Plan settings"); font.pixelSize: Ui.title; font.bold: true }
             PlanForm { id: form; Layout.fillWidth: true }
+
+            FormRow { label: qsTr("Length"); AppField { id: length; objectName: "examLength"; implicitWidth: Ui.px(80); placeholderText: "3h30" } AppText { Layout.fillWidth: true; text: qsTr("of the objective tests together; it paces the mock exams"); muted: true; small: true; wrapMode: Text.Wrap } }
+            FormRow { label: qsTr("Wrong answer"); AppField { id: penalty; objectName: "examPenalty"; implicitWidth: Ui.px(80); placeholderText: "0" } AppText { Layout.fillWidth: true; text: qsTr("points taken off"); muted: true; small: true } }
 
             AppText { Layout.topMargin: Ui.px(10); text: qsTr("Questions by subject"); font.bold: true }
             AppText { Layout.fillWidth: true; text: qsTr("How many questions the exam has of each one sets its weight. Blank means unknown: it gets the average."); muted: true; wrapMode: Text.Wrap }

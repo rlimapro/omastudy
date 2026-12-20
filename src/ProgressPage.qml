@@ -97,6 +97,84 @@ Item {
             }
 
             Column {
+                width: Math.min(parent.width, Ui.px(620))
+                spacing: Ui.px(12)
+                AppText { text: qsTr("Mock exams"); font.bold: true }
+                AppText { width: parent.width; visible: text !== ""; text: backend.progress.mockText || ""; muted: true; small: true; wrapMode: Text.Wrap }
+                Repeater {
+                    model: backend.progress.mocks || []
+                    delegate: Item {
+                        id: exam
+                        required property var modelData
+                        width: parent.width
+                        height: Ui.px(22)
+                        AppText { anchors.verticalCenter: parent.verticalCenter; width: parent.width * .4 - Ui.px(10); text: exam.modelData.date + ", " + exam.modelData.size }
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.leftMargin: parent.width * .4
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width * .25
+                            height: Ui.px(7)
+                            color: roles.track
+                            Rectangle { width: parent.width * exam.modelData.share; height: parent.height; color: roles.kindMock }
+                        }
+                        Row {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Ui.px(12)
+                            AppText { anchors.verticalCenter: parent.verticalCenter; text: exam.modelData.text; muted: true }
+                            AppButton { bare: true; text: qsTr("Delete"); onClicked: backend.removeMock(exam.modelData.mock) }
+                        }
+                    }
+                }
+                AppButton { text: qsTr("Log a mock exam"); key: "S"; onClicked: page.app.openMock(0) }
+            }
+
+            Column {
+                visible: (backend.progress.right || []).length > 0
+                width: Math.min(parent.width, Ui.px(620))
+                spacing: Ui.px(12)
+                AppText { text: qsTr("Right answers by subject"); font.bold: true }
+                Repeater {
+                    model: backend.progress.right || []
+                    delegate: Item {
+                        id: score
+                        required property var modelData
+                        width: parent.width
+                        height: scoreName.implicitHeight
+                        AppText { id: scoreName; width: parent.width * .4 - Ui.px(10); text: score.modelData.name }
+                        Rectangle {
+                            visible: score.modelData.enough
+                            anchors.left: parent.left
+                            anchors.leftMargin: parent.width * .4
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width * .4
+                            height: Ui.px(7)
+                            color: roles.track
+                            Rectangle { width: parent.width * score.modelData.share; height: parent.height; color: roles.kindQuestions }
+                        }
+                        AppText { anchors.right: parent.right; text: score.modelData.text; muted: true }
+                    }
+                }
+            }
+
+            Column {
+                visible: (backend.progress.weak || []).length > 0
+                width: Math.min(parent.width, Ui.px(620))
+                spacing: Ui.px(8)
+                AppText { text: qsTr("Topics to strengthen"); font.bold: true }
+                Repeater {
+                    model: backend.progress.weak || []
+                    delegate: AppButton {
+                        required property var modelData
+                        bare: true
+                        text: modelData.name + ", " + modelData.subject + ". " + modelData.mastery
+                        onClicked: page.app.openTopic(modelData.topic)
+                    }
+                }
+            }
+
+            Column {
                 visible: (backend.progress.subjects || []).length > 0
                 width: Math.min(parent.width, Ui.px(620))
                 spacing: Ui.px(12)

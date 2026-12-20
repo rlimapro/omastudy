@@ -40,7 +40,7 @@ Item {
         readonly property var limits: backend.settingLimits(key)
         note: qsTr("%1 to %2, usually %3").arg(limits.low).arg(limits.high).arg(limits.standard)
     }
-    readonly property bool adjusted: ["subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "finalDays"]
+    readonly property bool adjusted: ["subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "baseMinutes", "finalDays"]
                                          .some(key => backend.settings[key] !== backend.settingLimits(key).standard)
 
     Flickable {
@@ -70,7 +70,7 @@ Item {
 
         ColumnLayout {
             id: column
-            width: Math.min(scroll.width, Ui.px(740))
+            width: Math.min(scroll.width, Ui.px(800))
             spacing: Ui.px(12)
             AppText { text: qsTr("Settings"); font.pixelSize: Ui.title; font.bold: true }
 
@@ -94,6 +94,7 @@ Item {
             Limited { label: qsTr("Theory"); key: "hardTheory"; unit: qsTr("min for a hard topic, half for a middling one") }
             Limited { label: qsTr("Practice"); key: "practice"; unit: qsTr("min of questions before a topic's first review") }
             Limited { label: qsTr("Recall"); key: "recallPercent"; unit: qsTr("% to remember at each review. More means more reviews") }
+            Limited { label: qsTr("Foundation"); key: "baseMinutes"; unit: qsTr("min of lessons a week, when you have a track") }
             Limited { label: qsTr("Final stretch"); key: "finalDays"; unit: qsTr("days without new topics before the exam, at most a quarter of the plan") }
             AppButton { visible: page.adjusted; text: qsTr("Back to the usual values"); onClicked: backend.resetPlanning() }
 

@@ -37,7 +37,7 @@ Item {
         ColumnLayout {
             id: column
             anchors.centerIn: parent
-            width: Math.min(scroll.width - 2 * Ui.margin, Ui.px(page.step === 2 ? 740 : 540))
+            width: Math.min(scroll.width - 2 * Ui.margin, Ui.px(page.step === 2 ? 800 : 540))
             spacing: Ui.px(16)
 
             AppText { text: "omastudy"; font.bold: true; muted: true }

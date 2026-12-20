@@ -36,7 +36,7 @@ Panel {
         return Object.assign({}, form, { kind: kind, minutes: spent, correct: right, wrong: wrongs, blank: blanks, rating: chosen, theoryDone: finished.checked, date: date })
     }
     function openFor(values, session) {
-        if (!values || !values.topic)
+        if (!values || !values.kind || (!values.topic && values.kind !== "mock_fix"))
             return
         form = values
         kind = values.kind
@@ -105,8 +105,8 @@ Panel {
 
     AppCheck {
         id: finished
-        visible: panel.kind === "theory" && !panel.form.reinforce
-        text: checked ? qsTr("Theory finished: questions come next") : qsTr("Theory finished. Unchecked, the topic goes on next time.")
+        visible: panel.kind === "lesson" || panel.kind === "theory" && !panel.form.reinforce
+        text: panel.kind === "lesson" ? (checked ? qsTr("Lesson finished: the next one comes next time") : qsTr("Lesson finished. Unchecked, it goes on next time.")) : checked ? qsTr("Theory finished: questions come next") : qsTr("Theory finished. Unchecked, the topic goes on next time.")
         Layout.fillWidth: true
     }
     AppText {
@@ -124,7 +124,7 @@ Panel {
         onClicked: { panel.askQuestions = true; correct.forceActiveFocus() }
     }
     FormRow {
-        visible: panel.kind !== "theory" || panel.askQuestions
+        visible: panel.kind === "questions" || panel.kind === "review" || panel.kind === "theory" && panel.askQuestions
         label: panel.kind === "questions" ? qsTr("Questions") : qsTr("Questions, if any")
         AppField { id: correct; objectName: "correct"; implicitWidth: Ui.px(74); placeholderText: qsTr("right"); validator: IntValidator { bottom: 0; top: 999 } }
         AppField { id: wrong; objectName: "wrong"; implicitWidth: Ui.px(74); placeholderText: qsTr("wrong"); validator: IntValidator { bottom: 0; top: 999 } }

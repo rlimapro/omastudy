@@ -663,6 +663,40 @@ private slots:
         QCOMPARE(backend.subjectRows()->count(), 3);
         type("1");
         QVERIFY(backend.todayRows()->count() > 0);
+        // A mock exam and a lesson, from the keyboard.
+        type("4s");
+        QCOMPARE(screen(), QString("mock"));
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(screen(), QString("mock"));  // nothing typed yet
+        for (int i = 0; i < 12 && (!window->activeFocusItem() || window->activeFocusItem()->objectName() != "mock-correct"); ++i)
+            key(Qt::Key_Tab);
+        QCOMPARE(window->activeFocusItem()->objectName(), QString("mock-correct"));
+        type("9");
+        key(Qt::Key_Tab);
+        type("1");
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(screen(), QString("progress"));
+        QCOMPARE(backend.progress()["mocks"].toList().size(), 1);
+        type("3b");
+        QCOMPARE(screen(), QString("lessons"));
+        type("n");
+        QTRY_VERIFY(isOpen("lessonPanel"));
+        type("Basics");
+        key(Qt::Key_Return);
+        QTRY_VERIFY(!panel("lessonPanel")->property("visible").toBool());
+        type("n");
+        QTRY_VERIFY(isOpen("lessonPanel"));
+        type("Fractions");
+        key(Qt::Key_Return);
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!panel("lessonPanel")->property("visible").toBool());
+        QCOMPARE(backend.lessonRows()->count(), 2);
+        key(Qt::Key_Down);
+        key(Qt::Key_Return);
+        QTRY_VERIFY(isOpen("lessonPanel"));
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!panel("lessonPanel")->property("visible").toBool());
+        key(Qt::Key_Escape);
         for (const QSize &size : {QSize(700, 600), QSize(500, 520), QSize(1400, 900)}) {
             window->resize(size);
             for (const char *name : {"1", "2", "3", "4"}) {

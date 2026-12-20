@@ -27,7 +27,7 @@ ApplicationWindow {
     readonly property bool planned: backend.hasPlan
     readonly property string screen_: failed ? "failure" : !planned ? (over === "import" || over === "settings" ? over : "welcome") : over || page
     readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, pagePanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, pagePanel, lessonPanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -44,6 +44,8 @@ ApplicationWindow {
             settingsPage.load()
         else if (screen_ === "import")
             importPage.load()
+        else if (screen_ === "lessons")
+            lessonsPage.load()
         else if (screen_ === "today")
             todayPage.toNext()
     }
@@ -97,7 +99,9 @@ ApplicationWindow {
         else if (backend.today.action)
             backend.studyMore()
     }
-    function logSession() { logPanel.openFor(backend.logForm(backend.timer.taskId), true) }
+    function openMock(task) { if (mockPage.openFor(task)) push("mock") }
+    function editLesson(mode, row) { lessonPanel.openFor(mode, row) }
+    function logSession() { backend.sessionTask.kind === "mock" ? openMock(backend.timer.taskId) : logPanel.openFor(backend.logForm(backend.timer.taskId), true) }
     function logged() {
         if (screen_ === "today")
             todayPage.toNext()
@@ -105,7 +109,11 @@ ApplicationWindow {
     function enter() {
         if (screen_ === "today") {
             const row = todayPage.row
-            if (row && row.done && row.task)
+            if (row && row.kind === "mock" && row.done)
+                go("progress")
+            else if (row && row.kind === "mock" && row.task && (!backend.timer.active || backend.timer.taskId === row.task))
+                openMock(row.task)
+            else if (row && row.done && row.task)
                 logPanel.openFor(backend.logForm(row.task), false)
             else if (backend.timer.active)
                 logSession()
@@ -118,6 +126,8 @@ ApplicationWindow {
                 openTopic(syllabusPage.topic.topic)
             else
                 syllabusPage.enterTopics()
+        } else if (screen_ === "lessons") {
+            lessonsPage.enter()
         } else if (screen_ === "import") {
             importPage.enter()
         } else if (screen_ === "topic" && topicPage.session) {
@@ -144,15 +154,19 @@ ApplicationWindow {
         if (screen_ === "welcome")
             welcomePage.forward()
         else if (screen_ === "setup" && setupPage.save())
-            back()
+            leave("setup")
         else if (screen_ === "syllabus")
             go("today")
+        else if (screen_ === "mock" && mockPage.save())
+            leave("mock")
         else if (screen_ === "import" && importer.step === "draft" && !importer.view.pending)
             importPlanPanel.open()
     }
     function logHere() {
         if (screen_ === "topic")
             logPanel.openFor(backend.logFormForTopic(topicPage.topic), false)
+        else if (todayPage.row && todayPage.row.kind === "mock")
+            enter()
         else if (todayPage.row && todayPage.row.task)
             logPanel.openFor(backend.logForm(todayPage.row.task), todayPage.row.task === backend.timer.taskId)
     }
@@ -185,7 +199,7 @@ ApplicationWindow {
         what(row)
     }
     function move(by) {
-        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage })[screen_]?.move(by)
+        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage })[screen_]?.move(by)
     }
     function sideways(by) {
         if (screen_ === "trail")
@@ -246,8 +260,8 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: !win.panelOpen; onActivated: win.back() }
     Shortcut { sequence: "Q"; enabled: win.free; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+Return"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import" || win.screen_ === "syllabus"); onActivated: win.saveForm() }
-    Shortcut { sequence: "Ctrl+Enter"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import" || win.screen_ === "syllabus"); onActivated: win.saveForm() }
+    Shortcut { sequence: "Ctrl+Return"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import" || win.screen_ === "syllabus" || win.screen_ === "mock"); onActivated: win.saveForm() }
+    Shortcut { sequence: "Ctrl+Enter"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import" || win.screen_ === "syllabus" || win.screen_ === "mock"); onActivated: win.saveForm() }
 
     TodayKey { sequence: "D"; onActivated: if (todayPage.row && todayPage.row.task) taskPanel.openFor(todayPage.row.task, 0) }
     Key { sequence: "R"; enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "topic"); onActivated: win.logHere() }
@@ -291,6 +305,18 @@ ApplicationWindow {
     SyllabusKey { sequence: "Delete"; onActivated: win.removeHere() }
     SyllabusKey { sequence: "Ctrl+V"; onActivated: win.openPaste() }
     SyllabusKey { sequence: "C"; onActivated: win.push("setup") }
+    SyllabusKey { sequence: "B"; onActivated: win.push("lessons") }
+    Key { sequence: "S"; enabled: win.ready && win.free && win.screen_ === "progress"; onActivated: win.openMock(0) }
+    Shortcut { sequence: "Ctrl+C"; enabled: win.ready && win.free && win.screen_ === "mock"; onActivated: mockPage.copy() }
+    component LessonKey: Key { enabled: win.ready && win.free && win.screen_ === "lessons" }
+    LessonKey { sequence: "B"; onActivated: win.back() }
+    LessonKey { sequence: "N"; onActivated: lessonsPage.add() }
+    LessonKey { sequence: "Shift+N"; onActivated: win.editLesson("newTrack", {}) }
+    LessonKey { sequence: "E"; onActivated: lessonsPage.enter() }
+    LessonKey { sequence: "O"; onActivated: lessonsPage.watch() }
+    LessonKey { sequence: "Delete"; onActivated: lessonsPage.remove() }
+    LessonKey { sequence: "Shift+Up"; onActivated: lessonsPage.shift(-1) }
+    LessonKey { sequence: "Shift+Down"; onActivated: lessonsPage.shift(1) }
     SyllabusKey { sequence: "/"; onActivated: searchPanel.open() }
 
     // What the footer and the list of shortcuts say about each screen.
@@ -319,13 +345,29 @@ ApplicationWindow {
             { key: "N", text: qsTr("New topic"), run: () => syllabusPage.subject ? itemPanel.openFor("topic", syllabusPage.subject.subject, {}) : newSubject() },
             { key: "I", text: qsTr("Import a PDF"), run: () => push("import") },
             { key: "Ctrl+V", text: qsTr("Paste the syllabus"), run: () => openPaste() },
+            { key: "B", text: qsTr("Foundation"), run: () => push("lessons") },
             { key: "C", text: qsTr("Plan settings"), run: () => push("setup") },
             { key: "Shift+N", text: qsTr("New subject"), run: () => newSubject() },
             { key: "E", text: qsTr("Edit"), run: () => edit() },
             { key: "Del", text: qsTr("Remove"), run: () => removeHere() },
             { key: "/", text: qsTr("Find a topic"), run: () => searchPanel.open() }
         ],
-        progress: [{ key: "←/→ ↑/↓", text: qsTr("Choose a day"), run: () => progressPage.move(-1) }],
+        progress: [{ key: "←/→ ↑/↓", text: qsTr("Choose a day"), run: () => progressPage.move(-1) }, { key: "S", text: qsTr("Log a mock exam"), run: () => openMock(0) }],
+        mock: [
+            { key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() },
+            { key: "Ctrl+C", text: qsTr("Copy the list"), run: () => mockPage.copy() },
+            { key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) },
+            { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ],
+        lessons: [
+            { key: "Enter", text: qsTr("Edit"), run: () => enter() },
+            { key: "N", text: qsTr("New lesson"), run: () => lessonsPage.add() },
+            { key: "O", text: qsTr("Open the link"), run: () => lessonsPage.watch() },
+            { key: "Shift+N", text: qsTr("New track"), run: () => editLesson("newTrack", {}) },
+            { key: "Del", text: qsTr("Remove"), run: () => lessonsPage.remove() },
+            { key: "Shift+↑/↓", text: qsTr("Change the order"), run: () => lessonsPage.shift(1) },
+            { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ],
         topic: [
             { key: "R", text: qsTr("Log"), run: () => logHere() },
             { key: "+ -", text: qsTr("Level"), run: () => level(1) },
@@ -484,6 +526,8 @@ ApplicationWindow {
             PlanSetupPage { id: setupPage; app: win; anchors.fill: parent; visible: win.screen_ === "setup" }
             SettingsPage { id: settingsPage; app: win; anchors.fill: parent; visible: win.screen_ === "settings" }
             ImportPage { id: importPage; app: win; anchors.fill: parent; visible: win.screen_ === "import" }
+            MockPage { id: mockPage; app: win; anchors.fill: parent; visible: win.screen_ === "mock" }
+            LessonsPage { id: lessonsPage; app: win; anchors.fill: parent; visible: win.screen_ === "lessons" }
             WelcomePage { id: welcomePage; app: win; anchors.fill: parent; visible: win.screen_ === "welcome" }
             FailurePage { app: win; anchors.fill: parent; visible: win.screen_ === "failure" }
         }
@@ -554,5 +598,6 @@ ApplicationWindow {
     ConfirmPanel { id: confirmPanel; objectName: "confirmPanel" }
     ImportPlanPanel { id: importPlanPanel; objectName: "importPlanPanel"; app: win }
     PagePanel { id: pagePanel; objectName: "pagePanel" }
+    LessonPanel { id: lessonPanel; objectName: "lessonPanel" }
     ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.screen_] || []; everywhere: win.globalKeys }
 }

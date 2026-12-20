@@ -12,7 +12,7 @@ Panel {
     enterAccepts: startable && !backend.timer.active
     function openFor(task, turn) {
         view = backend.taskDetail(task, turn)
-        if (view.topic)
+        if (view.kind)
             open()
     }
     onAccepted: { close(); backend.startTask(view.task) }
@@ -21,11 +21,12 @@ Panel {
     AppText { Layout.fillWidth: true; text: panel.view.reason || ""; wrapMode: Text.Wrap }
     FormRow { label: qsTr("When"); AppText { text: panel.view.when || "" } }
     FormRow { label: qsTr("Length"); AppText { text: panel.view.length || "" } }
-    FormRow { label: qsTr("Topic"); AppText { Layout.fillWidth: true; text: [panel.view.status, panel.view.mastery].filter(t => t).join(", "); wrapMode: Text.Wrap } }
+    FormRow { visible: view.topic > 0; label: qsTr("Topic"); AppText { Layout.fillWidth: true; text: [panel.view.status, panel.view.mastery].filter(t => t).join(", "); wrapMode: Text.Wrap } }
     AppText { visible: panel.startable && backend.timer.active; text: qsTr("Finish the current task first."); muted: true; small: true }
 
     buttons: [
         AppButton { id: startButton; visible: panel.startable; enabled: !backend.timer.active; primary: true; text: qsTr("Start"); key: "Enter"; onClicked: panel.accepted() },
-        AppButton { id: topicButton; text: qsTr("Open the topic"); onClicked: { panel.close(); panel.app.openTopic(panel.view.topic) } }
+        AppButton { id: topicButton; visible: panel.view.topic > 0; text: qsTr("Open the topic"); onClicked: { panel.close(); panel.app.openTopic(panel.view.topic) } },
+        AppButton { visible: (panel.view.url || "") !== ""; text: qsTr("Open the link"); onClicked: Qt.openUrlExternally(panel.view.url) }
     ]
 }

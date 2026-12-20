@@ -7,6 +7,8 @@ Turns an exam's syllabus into a list for each day: theory, questions and reviews
 - **The cycle.** Each subject gets turns by its weight in the exam and by how well you know it, from 0 to 5. Skipping a day never leaves a debt: the queue goes on from where it stopped.
 - **Reviews.** What you get right and how well you remember it decide when a topic comes back (FSRS).
 - **The timer.** Pomodoro or free. What you studied is saved as you go.
+- **Mock exams.** Every other week before the notice is out, every week after it. The app says what to ask for in your question bank, scores the result by the exam's rules, and brings back sooner what went badly.
+- **Foundation lessons.** Short tracks on the basics, a few each week beside the cycle, that topics can wait for.
 - **Reminders.** Time to study, the end of each focus and, if you want, a nudge in the evening. The first and the last work with the app closed, through a systemd user timer.
 - **The syllabus.** Import the PDF the exam published: Claude lists the roles, you pick yours, and each topic is checked against the document before the plan exists. Or paste a list, with `#` before each subject and one topic per line, or type it in.
 
@@ -33,6 +35,8 @@ Follows the Omarchy theme, text size and language, in English and Brazilian Port
 | `I` | Import a PDF |
 | `Ctrl+V` | Paste the syllabus |
 | `C` | Plan settings |
+| `B` | In Syllabus, foundation lessons |
+| `S` | In Progress, log a mock exam |
 | `/` | Find a topic |
 | `P` / `,` | Plans, settings |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo, redo |

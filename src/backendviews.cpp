@@ -21,7 +21,8 @@ constexpr int StreakMinutes = 15;
 } // namespace
 
 QString Backend::kindName(const QString &kind) const {
-    return kind == "theory" ? tr("Theory") : kind == "questions" ? tr("Questions") : kind == "review" ? tr("Review") : kind;
+    return kind == "theory" ? tr("Theory") : kind == "questions" ? tr("Questions") : kind == "review" ? tr("Review")
+           : kind == "mock" ? tr("Mock exam") : kind == "mock_fix" ? tr("Correction") : kind == "lesson" ? tr("Lesson") : kind;
 }
 
 QString Backend::reason(const QString &code, const QVariantMap &args) const {
@@ -44,6 +45,12 @@ QString Backend::reason(const QString &code, const QVariantMap &args) const {
         text = tr("You know this well: straight to questions");
     else if (code == "practice")
         text = tr("More practice, the subject's turn");
+    else if (code == "mock")
+        text = args["full"].toBool() ? tr("The whole exam") : tr("Only what you have in review");
+    else if (code == "mock_fix")
+        text = tr("Go over what you got wrong");
+    else if (code == "lesson")
+        text = tr("Foundation, beside the cycle");
     else if (code == "own")
         text = tr("Logged by you");
     return args["pinned"].toBool() ? tr("Pinned by you. %1").arg(text) : text;
@@ -82,8 +89,8 @@ void Backend::buildToday() {
     int planned = 0, done = 0, left = 0, reviewCount = 0, reviewsDone = 0;
     QStringList reviewNames;
 
-    for (const Row &row : m_plan ? m_db->rows("SELECT k.*, t.name, s.name AS subject, t.subject_id FROM tasks k JOIN topics t ON t.id = k.topic_id "
-                                              "JOIN subjects s ON s.id = t.subject_id WHERE k.planned_on = ? AND k.plan_id = ? "
+    for (const Row &row : m_plan ? m_db->rows("SELECT k.*, t.name, s.name AS subject, t.subject_id FROM tasks k LEFT JOIN topics t ON t.id = k.topic_id "
+                                              "LEFT JOIN subjects s ON s.id = t.subject_id WHERE k.planned_on = ? AND k.plan_id = ? "
                                               "AND k.status IN ('planned','done') ORDER BY k.is_pinned DESC, k.position, k.id", {Store::iso(now), m_plan})
                                  : Rows()) {
         const bool isDone = row["status"] == "done", review = row["kind"] == "review";
@@ -93,6 +100,11 @@ void Backend::buildToday() {
                          {"kind", row["kind"]}, {"kindName", kindName(row["kind"].toString())}, {"title", row["name"]},
                          {"detail", tr("%1. %2").arg(subject, reason(row["reason_code"].toString(), QJsonDocument::fromJson(row["reason_args"].toString().toUtf8()).object().toVariantMap()))},
                          {"done", isDone}, {"focuses", focuses}, {"pinned", row["is_pinned"].toBool()}, {"inBlock", review}};
+        if (row["topic_id"].isNull()) {
+            const QVariantMap args = QJsonDocument::fromJson(row["reason_args"].toString().toUtf8()).object().toVariantMap();
+            view["title"] = row["kind"] == "mock" ? tr("%Ln questions", "", args["questions"].toInt()) : kindName(row["kind"].toString());
+            view["detail"] = reason(row["reason_code"].toString(), args);
+        }
         if (review) {
             ++reviewCount;
             reviewsDone += isDone;
@@ -327,7 +339,8 @@ void Backend::buildCycle() {
     buildTrail();
 
     const Row plan = m_db->row("SELECT * FROM plans WHERE id = ?", {m_plan});
-    m_planView = {{"id", m_plan}, {"name", plan["name"]}, {"start", plan["start_on"]}, {"exam", plan["exam_on"].toString()}, {"hasExam", state.exam != NoDay}, {"notice", plan["notice_out"].toBool()},
+    m_planView = {{"id", m_plan}, {"name", plan["name"]}, {"start", plan["start_on"]}, {"exam", plan["exam_on"].toString()}, {"hasExam", state.exam != NoDay}, {"notice", plan["notice_out"].toBool()}, {"minutes", plan["exam_minutes"].toInt()},
+                  {"penalty", -m_db->value("SELECT points_wrong FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toDouble()},
                   {"options", m_db->value("SELECT option_count FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toInt()}};
     const bool out = plan["notice_out"].toBool();
     QString when = out ? tr("no exam date") : tr("pre-notice"), fase;
@@ -383,6 +396,18 @@ void Backend::buildTrail() {
                                   {"text", subject + ": " + m_loaded.topics[task.topic].name},
                                   {"count", task.pinned ? tr("pinned") : tr("%Ln focuses", "", task.focuses)}};
         }
+        QList<QVariantMap> first;
+        auto add = [&](const QString &kind, const QString &text, int focuses) {
+            first << QVariantMap{{"row", "turn"}, {"key", kind + date}, {"turn", 0}, {"date", date}, {"title", ""}, {"kind", kind}, {"text", text},
+                                 {"count", tr("%Ln focuses", "", focuses)}};
+        };
+        if (day.extras.lesson)
+            add("lesson", tr("Lesson"), day.extras.lesson);
+        if (day.extras.questions) {
+            subjects.prepend(tr("Mock exam"));
+            add("mock", tr("Mock exam") + ", " + tr("%Ln questions", "", day.extras.questions), day.extras.mock);
+            add("mock_fix", tr("Correction"), day.extras.fix);
+        }
         const QString reviewText = tr("%Ln reviews", "", reviews);
         QString text = day.day == state.exam ? tr("Exam day") : day.capacity == 0 ? tr("day off") : !subjects.isEmpty() ? subjects.join(", ") : reviews ? reviewText : tr("nothing planned");
         rows << QVariantMap{{"row", "day"}, {"key", "day" + date}, {"date", date}, {"open", open}, {"kind", ""}, {"turn", 0},
@@ -390,6 +415,7 @@ void Backend::buildTrail() {
                             {"text", text}, {"count", day.capacity && day.day != state.exam ? tr("%Ln focuses", "", day.capacity) : QString()}};
         if (!open)
             continue;
+        rows << first;
         if (reviews)
             rows << QVariantMap{{"row", "turn"}, {"key", "reviews" + date}, {"turn", 0}, {"date", date}, {"title", ""}, {"kind", "review"}, {"text", reviewText}, {"count", ""}};
         rows << inside;
@@ -566,9 +592,42 @@ void Backend::buildProgress() {
     for (const Row &row : bySubject)
         subjects << QVariantMap{{"name", row["name"]}, {"time", duration(row["m"].toInt())}, {"share", double(row["m"].toInt()) / most}};
 
+    // How much is right, by subject, and what is weakest among what was seen.
+    QVariantList right, weak, mocks;
+    for (const Row &row : m_db->rows("SELECT s.name, SUM(q.correct_count) AS c, SUM(q.correct_count + q.wrong_count + q.blank_count) AS n FROM question_results q "
+                                     "JOIN subjects s ON s.id = q.subject_id GROUP BY s.id ORDER BY n DESC")) {
+        const int n = row["n"].toInt(), c = row["c"].toInt();
+        right << QVariantMap{{"name", row["name"]}, {"share", double(c) / n}, {"enough", n >= 10},
+                             {"text", n >= 10 ? tr("%1% of %2").arg(qRound(100. * c / n)).arg(n) : tr("%Ln questions", "", n)}};
+    }
+    QList<int> order;
+    for (int t = 0; t < m_loaded.state.topics.size(); ++t)
+        if (const Topic &topic = m_loaded.state.topics[t]; topic.weight > 0 && topic.realQuestions >= 5 && topic.mastery() < .66)
+            order << t;
+    std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return m_loaded.state.topics[x].mastery() < m_loaded.state.topics[y].mastery(); });
+    for (int t : order.mid(0, 5))
+        weak << QVariantMap{{"topic", m_loaded.state.topics[t].id}, {"name", m_loaded.topics[t].name}, {"subject", subjectName(m_loaded.state.topics[t].subject)},
+                            {"mastery", tr("%1% estimated mastery").arg(qRound(100 * m_loaded.state.topics[t].mastery()))}};
+    for (const Row &row : m_db->rows("SELECT * FROM mock_exams WHERE plan_id = ? AND taken_on IS NOT NULL ORDER BY taken_on DESC, id DESC LIMIT 10", {m_plan}))
+        mocks << QVariantMap{{"mock", row["id"]}, {"date", QLocale().toString(QDate::fromString(row["taken_on"].toString(), Qt::ISODate), tr("MMM d")).remove('.')},
+                             {"size", tr("%Ln questions", "", row["question_count"].toInt())},
+                             {"share", row["max_points"].toDouble() > 0 ? qMax(0., row["score_points"].toDouble() / row["max_points"].toDouble()) : 0.},
+                             {"text", tr("%1 of %2 points").arg(QLocale().toString(row["score_points"].toDouble(), 'g', 4), QLocale().toString(row["max_points"].toDouble(), 'g', 4))}};
+    QString mockText;
+    if (m_plan && m_loaded.state.mocks.on) {
+        Day next = NoDay;
+        for (const auto &day : m_forecast.days)
+            if (next == NoDay && day.extras.questions)
+                next = day.day;
+        mockText = next != NoDay ? tr("Next one on %1.").arg(shortDay(next))
+                   : coverage(m_loaded.state) < .2 ? tr("They join the plan once 20% of the weight is in review. You can log one taken elsewhere at any time.")
+                                                   : tr("None foreseen. The days for them are set in the routine.");
+    }
+
     const int questions = m_db->value("SELECT COALESCE(SUM(correct_count + wrong_count + blank_count), 0) FROM question_results").toInt();
     m_progressView = {{"cells", cells}, {"months", months}, {"hours", hours < 60 ? duration(hours) : tr("%1h").arg(QLocale().toString(hours / 60))}, {"questions", QLocale().toString(questions)},
-                      {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"subjects", subjects}, {"empty", minutes.isEmpty()}};
+                      {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
+                      {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}};
 }
 
 QVariantMap Backend::activityOn(const QString &date) const {
@@ -585,8 +644,10 @@ void Backend::buildSession() {
     m_sessionView.clear();
     if (!m_db || !m_timer.active())
         return;
-    const Row row = m_db->row("SELECT t.name, s.name AS subject FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = ?", {m_timer.state().topic});
+    Row row = m_db->row("SELECT t.name, s.name AS subject FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = ?", {m_timer.state().topic});
     const QString kind = m_timer.state().kind;
+    if (row.isEmpty())
+        row = {{"name", kindName(kind)}, {"subject", ""}};
     m_sessionView = {{"title", row["name"]}, {"subject", row["subject"]}, {"kind", kind}, {"kindName", kindName(kind)}, {"task", m_timer.taskId()}};
 }
 
@@ -609,8 +670,15 @@ QVariantMap Backend::taskDetail(int task, int turn) const {
                             {"length", tr("%Ln focuses", "", t.focuses)}, {"planned", false}};
                 }
     }
-    if (topic < 0)
-        return {};
+    if (topic < 0) {
+        if (!task || view["kind"].toString().isEmpty())
+            return {};
+        const QVariantMap row = m_todayRows.at(m_todayRows.indexOf("task" + QString::number(task)));
+        view.insert({{"topic", 0}, {"title", row["title"]}, {"subject", ""}, {"kindName", kindName(view["kind"].toString())}, {"status", ""}, {"mastery", ""}});
+        if (view["kind"] == "lesson")
+            view["url"] = m_db->value("SELECT l.url FROM lessons l JOIN tasks k ON k.topic_id = l.topic_id WHERE k.id = ?", {task});
+        return view;
+    }
     const Topic &t = m_loaded.state.topics[topic];
     view["topic"] = t.id;
     view["title"] = m_loaded.topics[topic].name;
@@ -639,6 +707,9 @@ QVariantMap Backend::topicView(int id) const {
         sessions << QVariantMap{{"session", row["id"]}, {"kind", row["kind"]}, {"kindName", kindName(row["kind"].toString())},
                                 {"date", QLocale().toString(QDate::fromString(row["study_on"].toString(), Qt::ISODate), tr("MMM d")).remove('.')}, {"text", words.join(", ")}};
     }
+    for (const Row &row : m_db->rows("SELECT t.id, t.name FROM topic_prerequisites p JOIN topics t ON t.id = p.requires_id WHERE p.topic_id = ? ORDER BY p.id", {id}))
+        if (!m_loaded.topicIndex.contains(row["id"].toInt()))  // a lesson
+            needs << QVariantMap{{"topic", row["id"]}, {"name", row["name"]}};
     for (int r : t.requires_)
         needs << QVariantMap{{"topic", m_loaded.state.topics[r].id}, {"name", m_loaded.topics[r].name}};
     QString ahead;
@@ -662,6 +733,10 @@ QVariantList Backend::otherTopics(int id) const {
     for (int i = 0; i < m_loaded.topics.size(); ++i)
         if (m_loaded.state.topics[i].id != id)
             list << QVariantMap{{"topic", m_loaded.state.topics[i].id}, {"name", m_loaded.topics[i].name}, {"subject", subjectName(m_loaded.state.topics[i].subject)}};
+    for (const Row &row : m_db->rows("SELECT t.id, t.name, b.name AS track FROM lessons l JOIN topics t ON t.id = l.topic_id JOIN base_tracks b ON b.id = l.track_id "
+                                     "ORDER BY b.position, l.position"))
+        if (!m_loaded.topicIndex.contains(row["id"].toInt()) && row["id"].toInt() != id)
+            list << QVariantMap{{"topic", row["id"]}, {"name", row["name"]}, {"subject", row["track"]}};
     return list;
 }
 

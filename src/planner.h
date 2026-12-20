@@ -25,7 +25,7 @@ struct Config {
     int focusMin = 25, breakMin = 5, longBreakMin = 15, longEvery = 4;
     int weekMinutes[7] = {270, 270, 270, 270, 270, 300, 120};
     DayKind weekKind[7] = {DayKind::Normal, DayKind::Normal, DayKind::Normal, DayKind::Normal,
-                           DayKind::Normal, DayKind::Normal, DayKind::Light};
+                           DayKind::Normal, DayKind::Mock, DayKind::Light};
     int finalDays = 21;
     // Off only to compare with the simulation, which left such days short.
     bool fillShortDays = true;
@@ -34,6 +34,7 @@ struct Config {
     int reviewPercent = 40;                      // most of a day that reviews take
     int hardTheoryMin = 100, practiceMin = 50;   // T8, T9, for a topic of normal size
     int recallPercent = 90;                      // T22
+    int baseMinutes = 180;                       // of foundation lessons a week (T40)
 };
 
 // FSRS-6 with the default parameters (T21, T22).
@@ -86,6 +87,22 @@ struct Turn {
     Day pinnedOn = NoDay;
 };
 
+// Mock exams, on the days kept for them (T42 to T44).
+struct Mocks {
+    bool on = false;
+    int questions = 60;         // in the whole exam
+    double minutesEach = 1.75;
+    int every = 14;             // days; 7 once the notice is out
+    Day last = NoDay;           // taken, or foreseen
+};
+
+// Foundation lessons, which run beside the cycle.
+struct Foundation {
+    int lessons = 0;            // not finished yet
+    int weekly = 0, done = 0;   // focuses, and those of the week that starts on `week`
+    Day week = NoDay;
+};
+
 struct State {
     Config config;
     QList<Subject> subjects;
@@ -97,6 +114,8 @@ struct State {
     Phase lastPhase = Phase::Normal;
     int cycle = 0;
     int nextTurnId = -1;
+    Mocks mocks;
+    Foundation base;
 };
 
 struct Task {
@@ -115,6 +134,15 @@ struct Used {
     QHash<int, int> subjects;
     QSet<int> topics;
     QSet<int> turns;
+    bool mock = false, lesson = false;  // had their chance today
+};
+
+// What a day holds besides topics, in focuses.
+struct Extras {
+    int questions = 0;  // of the mock exam
+    bool full = false;
+    int mock = 0, fix = 0, lesson = 0;
+    int total() const { return mock + fix + lesson; }
 };
 
 struct Forecast {
@@ -123,6 +151,7 @@ struct Forecast {
         DayKind kind;
         int capacity;
         QList<Task> tasks;
+        Extras extras;
         int cycleEnded = 0;
     };
     QList<DayPlan> days;
@@ -154,6 +183,8 @@ QList<Turn> newCycle(State &state, Day day);         // T50; appends to the queu
 // low. Returns the dropped turn ids; added is true when a cycle began.
 QList<int> refill(State &state, Day day, bool *added);
 Task activity(const State &state, Day day, int subject, const QSet<int> &used, Phase phase);
+Extras extras(const State &state, Day day, const Used &used = {});
+int mockSize(const State &state, bool full);  // T42, before it is cut to fit a day
 QList<Task> buildDay(const State &state, Day day, const Used &used = {});
 Task nextTask(const State &state, Day day, const Used &used);  // "Study more"
 int reviewFocuses(const Config &config, int reviews);

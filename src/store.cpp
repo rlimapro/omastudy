@@ -2,6 +2,7 @@
 
 #include <QRegularExpression>
 #include <cmath>
+#include <limits>
 
 using namespace planner;
 
@@ -172,6 +173,30 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
         if (out.topicIndex.contains(row["topic_id"].toInt()) && out.topicIndex.contains(row["requires_id"].toInt()))
             state.topics[out.topicIndex[row["topic_id"].toInt()]].requires_ << out.topicIndex[row["requires_id"].toInt()];
 
+    // A lesson that a topic waits for isn't in the syllabus (T41).
+    for (const Row &row : m_db.rows("SELECT p.topic_id FROM topic_prerequisites p JOIN lessons l ON l.topic_id = p.requires_id "
+                                    "JOIN base_tracks b ON b.id = l.track_id JOIN topics t ON t.id = p.requires_id "
+                                    "WHERE b.is_enabled = 1 AND t.theory_done_on IS NULL"))
+        if (const int index = out.topicIndex.value(row["topic_id"].toInt(), -1); index >= 0)
+            state.topics[index].blockedOutside = true;
+
+    int questions = 0;
+    for (const SubjectInfo &info : std::as_const(out.subjects))
+        questions += info.essayOnly ? 0 : info.questions;
+    const int told = m_db.value("SELECT SUM(question_count) FROM exam_parts WHERE plan_id = ? AND kind = 'objective'", {plan}).toInt();
+    const int minutes = planRow["exam_minutes"].toInt();
+    state.mocks.on = !state.topics.isEmpty();
+    state.mocks.questions = std::max(questions, told) > 0 ? std::max(questions, told) : 60;
+    if (minutes > 0 && std::max(questions, told) > 0)
+        state.mocks.minutesEach = minutes / double(state.mocks.questions);
+    state.mocks.every = planRow["notice_out"].toBool() ? 7 : 14;
+    state.mocks.last = day(m_db.value("SELECT MAX(taken_on) FROM mock_exams WHERE plan_id = ?", {plan}));
+    state.base.weekly = rounded(state.config, state.config.baseMinutes);
+    if (state.config.baseMinutes <= 0)
+        state.base.weekly = 0;
+    state.base.lessons = m_db.value("SELECT COUNT(*) FROM lessons l JOIN base_tracks b ON b.id = l.track_id JOIN topics t ON t.id = l.topic_id "
+                                    "WHERE b.is_enabled = 1 AND t.theory_done_on IS NULL").toInt();
+
     for (const Row &row : m_db.rows("SELECT day_on, minutes FROM day_overrides"))
         state.dayMinutes[day(row["day_on"])] = row["minutes"].toInt();
 
@@ -216,13 +241,37 @@ void Store::rebuild(int topic) {
         "q.option_count, r.id AS review_id, r.user_rating, r.question_rating, r.rating, r.stability, r.difficulty "
         "FROM sessions s LEFT JOIN question_results q ON q.session_id = s.id LEFT JOIN reviews r ON r.session_id = s.id "
         "WHERE s.topic_id = ? ORDER BY s.study_on, s.started_at, s.id", {topic});
-    if (sessions.isEmpty()) {
+    // A mock tells of a subject, so its answers are shared by the topics it
+    // asked about; a topic the user marked as weak comes back sooner (T46).
+    const Rows mocks = m_db.rows(
+        "SELECT m.taken_on, x.is_weak, q.correct_count, q.wrong_count, q.blank_count, q.option_count, "
+        "(SELECT COUNT(*) FROM mock_exam_topics o JOIN topics p ON p.id = o.topic_id WHERE o.mock_exam_id = m.id AND p.subject_id = t.subject_id) AS shares, "
+        "(SELECT COUNT(*) FROM mock_exam_topics w WHERE w.mock_exam_id = m.id AND w.is_weak = 1 AND w.id <= x.id) AS place "
+        "FROM mock_exam_topics x JOIN mock_exams m ON m.id = x.mock_exam_id JOIN topics t ON t.id = x.topic_id "
+        "LEFT JOIN question_results q ON q.mock_exam_id = m.id AND q.subject_id = t.subject_id "
+        "WHERE x.topic_id = ? AND m.taken_on IS NOT NULL ORDER BY m.taken_on, m.id", {topic});
+    if (sessions.isEmpty() && mocks.isEmpty()) {
         m_db.run("DELETE FROM topic_memory WHERE topic_id = ?", {topic});
         return;
     }
     Topic &now = state.topics[0];
+    int taken = 0;
+    const Day levelDay = levelSet ? Day(QDateTime::fromSecsSinceEpoch(levelSet).date().toJulianDay()) : NoDay;
+    auto mocksBefore = [&](Day until) {
+        for (; taken < mocks.size() && day(mocks[taken]["taken_on"]) < until; ++taken) {
+            const Row &m = mocks[taken];
+            const Day on = day(m["taken_on"]);
+            const int n = m["correct_count"].toInt() + m["wrong_count"].toInt() + m["blank_count"].toInt();
+            if (n > 0 && on >= levelDay)
+                answer(now, n / std::max(1., m["shares"].toDouble()),
+                       netScore(m["correct_count"].toInt(), m["wrong_count"].toInt(), m["blank_count"].toInt(), m["option_count"].toInt()));
+            if (m["is_weak"].toBool() && now.memory && now.reinforceMin <= 0 && now.dueOn != NoDay)
+                now.dueOn = std::min(now.dueOn, on + m["place"].toInt());
+        }
+    };
     for (const Row &s : sessions) {
         const Day on = day(s["study_on"]);
+        mocksBefore(on);
         const int minutes = int(std::lround(s["focus_secs"].toInt() / 60.0));
         const int n = s["correct_count"].toInt() + s["wrong_count"].toInt() + s["blank_count"].toInt();
         const double score = n ? netScore(s["correct_count"].toInt(), s["wrong_count"].toInt(), s["blank_count"].toInt(),
@@ -264,6 +313,8 @@ void Store::rebuild(int topic) {
                         {{"rating", rating}, {"question_rating", n >= 5 ? ratingFromScore(score) : QVariant()},
                          {"stability", now.memory->stability}, {"difficulty", now.memory->difficulty}});
     }
+
+    mocksBefore(std::numeric_limits<Day>::max());
 
     auto date = [](Day d) { return d == NoDay ? QVariant() : QVariant(iso(d)); };
     const Row values{{"mastery_a", now.a}, {"mastery_n", now.n}, {"real_question_count", now.realQuestions},

@@ -17,6 +17,7 @@ constexpr double ReviewShareFull = .60;
 constexpr int BacklogDays = 3, VeryLateDays = 7, ReviewMin = 12;
 constexpr double ReviewReserve = .30, Slack = .25;
 constexpr int EssentialMin = 25;
+constexpr double MockCoverage = .20;
 
 const double decayExponent = -W[20];
 const double factor = std::pow(.9, 1 / decayExponent) - 1;
@@ -221,6 +222,15 @@ Fit fit(const State &state, Day day) {
         for (Day d = std::max(day, state.start); d < state.exam - finalStretch(state); ++d)
             if (dayKind(state, d) != DayKind::Light)
                 available += capacity(state, d) * (1 - ReviewReserve);
+        const int days = std::max(0, state.exam - finalStretch(state) - std::max(day, state.start));
+        if (state.mocks.on)
+            for (int week = 0; week < 7; ++week)
+                if (state.config.weekKind[week] == DayKind::Mock) {
+                    available -= days / std::max(7, state.mocks.every) * 7 * (1 - ReviewReserve);
+                    break;
+                }
+        available -= std::min(state.base.lessons * 2, days * state.base.weekly / 7);
+        available = std::max(0., available);
         available *= 1 - Slack;
         result.capacity = int(available);
 
@@ -399,6 +409,58 @@ QList<int> refill(State &state, Day day, bool *added) {
     return dropped;
 }
 
+int mockSize(const State &state, bool full) {
+    if (full)
+        return state.mocks.questions;
+    const int part = int(std::lround(state.mocks.questions * coverage(state) / 10)) * 10;
+    return std::min(state.mocks.questions, std::max(30, part));
+}
+
+Extras extras(const State &state, Day day, const Used &used) {
+    Extras out;
+    const Phase now = phase(state, day);
+    const DayKind kind = dayKind(state, day);
+    int room = capacity(state, day) - used.focuses;
+    if (room <= 0 || day < state.start || now == Phase::Over || now == Phase::Eve || kind == DayKind::Light || kind == DayKind::Off)
+        return out;
+
+    const Mocks &m = state.mocks;
+    const bool ready = now != Phase::Normal || coverage(state) >= MockCoverage;
+    if (m.on && !used.mock && kind == DayKind::Mock && ready && day - std::max(m.last, state.start) >= m.every
+        && (state.exam == NoDay || state.exam - day > 6)) {
+        out.full = now != Phase::Normal || mockSize(state, false) >= m.questions;
+        out.questions = mockSize(state, out.full);
+        // A focus as the clock counts it, breaks included, since a mock has none.
+        const int whole = capacity(state, day);
+        const double minutes = state.dayMinutes.contains(day) ? state.dayMinutes[day] : state.config.weekMinutes[day % 7];
+        const double each = minutes / std::max(1, whole);
+        auto cost = [&](int questions) {
+            out.mock = std::max(1, int(std::lround(questions * m.minutesEach / each)));
+            out.fix = std::max(1, int(std::lround(questions * m.minutesEach / 2 / each)));
+            return out.mock + out.fix;
+        };
+        while (cost(out.questions) > room && !out.full && out.questions > 20)
+            out.questions -= 10;
+        if (out.mock + out.fix > room && (!out.full || out.mock > room + 2))
+            out = {};  // too short a day for one worth taking
+        else if (out.mock + out.fix > room)  // a whole one may run over; its correction takes what is left
+            out.fix = std::max(1, room - out.mock);
+        room -= out.mock + out.fix;
+    }
+
+    const Foundation &b = state.base;
+    if (!used.lesson && b.lessons > 0 && now == Phase::Normal && room > 0) {
+        const Day monday = day - day % 7;
+        const int left = b.weekly - (b.week == monday ? b.done : 0);
+        int days = 0;
+        for (Day d = day; d < monday + 7; ++d)
+            days += dayKind(state, d) != DayKind::Light && capacity(state, d) > 0;
+        if (left > 0)
+            out.lesson = std::min({2, (left + days - 1) / std::max(1, days), room});
+    }
+    return out;
+}
+
 QList<Task> buildDay(const State &original, Day day, const Used &before) {
     const Phase now = phase(original, day);
     if (now == Phase::Over || day < original.start)
@@ -411,7 +473,7 @@ QList<Task> buildDay(const State &original, Day day, const Used &before) {
         room /= 2;
         kind = DayKind::Light;
     }
-    room -= before.focuses;
+    room -= before.focuses + extras(original, day, before).total();
 
     QList<Task> tasks;
     QSet<int> used = before.topics;
@@ -643,7 +705,7 @@ Forecast forecast(State state, Day from, int days) {
     for (Day day = from; day < from + days; ++day) {
         bool added;
         refill(state, day, &added);
-        Forecast::DayPlan plan{day, dayKind(state, day), capacity(state, day), buildDay(state, day), 0};
+        Forecast::DayPlan plan{day, dayKind(state, day), capacity(state, day), buildDay(state, day), extras(state, day), 0};
         const int first = state.queue.isEmpty() ? 0 : state.queue.first().cycle;
         for (const Task &task : std::as_const(plan.tasks)) {
             const double questions = task.kind == Activity::Questions ? 14 * task.focuses
@@ -654,6 +716,14 @@ Forecast forecast(State state, Day from, int days) {
         }
         if (first && (state.queue.isEmpty() || state.queue.first().cycle != first))
             plan.cycleEnded = first;
+        if (plan.extras.questions)
+            state.mocks.last = day;
+        if (plan.extras.lesson) {
+            const Day monday = day - day % 7;
+            state.base.done = plan.extras.lesson + (state.base.week == monday ? state.base.done : 0);
+            state.base.week = monday;
+            --state.base.lessons;
+        }
         // A pinned turn that had nothing to do must not stay ahead forever.
         for (Turn &turn : state.queue)
             if (turn.pinnedOn != NoDay && turn.pinnedOn <= day)

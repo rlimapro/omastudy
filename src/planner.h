@@ -1,0 +1,158 @@
+#pragma once
+
+#include <QHash>
+#include <QList>
+#include <QSet>
+#include <QString>
+#include <optional>
+
+// The study cycle, as pure functions: no clock, no database, no randomness.
+// Days are Julian day numbers, so weekday = day % 7 with 0 = Monday. The rule
+// behind each step is in omastudy-painel/trilha.md, cited here as T1, T2...
+namespace planner {
+
+using Day = int;
+constexpr Day NoDay = 0;
+
+enum class DayKind { Normal, Mock, Light, Off };
+enum class Phase { Normal, Final, Last, Eve, Over };
+enum class Activity { None, Theory, Questions, Review };
+enum class Depth { Complete, Essential, Out };
+enum class Band { Low, Middle, High };
+enum class Status { New, Studying, Reviewing, Mastered };
+
+struct Config {
+    int focusMin = 25, breakMin = 5, longBreakMin = 15, longEvery = 4;
+    int weekMinutes[7] = {270, 270, 270, 270, 270, 300, 120};
+    DayKind weekKind[7] = {DayKind::Normal, DayKind::Normal, DayKind::Normal, DayKind::Normal,
+                           DayKind::Normal, DayKind::Normal, DayKind::Light};
+    int finalDays = 21;
+};
+
+// FSRS-6 with the default parameters (T21, T22).
+struct Memory {
+    double stability = 0, difficulty = 0;
+};
+double retrievability(double days, double stability);
+Memory review(std::optional<Memory> before, int days, int rating);
+int interval(double stability);
+
+double netScore(int correct, int wrong, int blank, int options);  // T14
+int ratingFromScore(double score);                                // T23
+int combinedRating(int own, int questions, double score);         // T24
+Band band(double mastery);                                        // T10
+double startingMastery(int level);                                // T13
+
+struct Topic {
+    int id = 0;
+    int subject = 0;  // index into State::subjects
+    int order = 0;
+    double weight = 0;
+    double a = 0, n = 15;
+    int realQuestions = 0;
+    int theoryGoal = 0, practiceGoal = 0;  // minutes
+    int theoryMin = 0, practiceMin = 0;
+    bool theoryDone = false;  // the user's word, whatever the minutes
+    bool theoryMore = false;  // past its goal, and the user said it isn't over
+    std::optional<Memory> memory;
+    Day reviewedOn = NoDay, dueOn = NoDay, contactOn = NoDay;
+    int failStreak = 0, reinforceMin = 0;
+    double reuse = 1;
+    bool blockedOutside = false;
+    QList<int> requires_;  // indexes into State::topics
+
+    double mastery() const { return a / n; }
+    double need() const;
+};
+
+struct Subject {
+    int id = 0;
+    int level = 0;
+    QList<int> topics;
+};
+
+struct Turn {
+    int id = 0;  // the row in cycle_turns; negative while only foreseen
+    int subject = 0;
+    int focuses = 0;
+    int cycle = 0;
+    Day pinnedOn = NoDay;
+};
+
+struct State {
+    Config config;
+    QList<Subject> subjects;
+    QList<Topic> topics;
+    QList<Turn> queue;
+    QHash<int, Depth> depth;  // by topic index; missing means complete
+    QHash<Day, int> dayMinutes;
+    Day start = NoDay, exam = NoDay;
+    Phase lastPhase = Phase::Normal;
+    int cycle = 0;
+    int nextTurnId = -1;
+};
+
+struct Task {
+    Activity kind = Activity::None;
+    int topic = -1;
+    int focuses = 0;  // 0 for a review, which shares the block's focuses
+    int turn = 0;
+    bool pinned = false;
+    bool weak = false;
+};
+
+// What already happened in a day being planned again.
+struct Used {
+    int focuses = 0;
+    int reviews = 0;
+    QHash<int, int> subjects;
+    QSet<int> topics;
+    QSet<int> turns;
+};
+
+struct Forecast {
+    struct DayPlan {
+        Day day;
+        DayKind kind;
+        int capacity;
+        QList<Task> tasks;
+        int cycleEnded = 0;
+    };
+    QList<DayPlan> days;
+};
+
+struct Fit {
+    int capacity = 0, needed = 0;
+    int complete = 0, essential = 0, out = 0;
+    QHash<int, Depth> depth;
+};
+
+int focuses(const Config &config, int minutes);      // T1
+int rounded(const Config &config, int minutes);      // minutes to whole focuses, at least one
+int clockMinutes(const Config &config, int focuses); // the other way round, breaks included
+int normalSession(const Config &config);             // T3
+int reviewsPerFocus(const Config &config);
+int capacity(const State &state, Day day);
+DayKind dayKind(const State &state, Day day);
+Phase phase(const State &state, Day day);            // T31
+Status status(const Topic &topic);                   // T7
+void setGoals(Topic &topic, int level, const QString &size);  // T8, T9
+double subjectMastery(const State &state, int subject);
+bool isWeak(const State &state, int subject);
+bool isFree(const State &state, const Topic &topic); // T41
+Fit fit(const State &state, Day day);                // T52
+QList<Turn> newCycle(State &state, Day day);         // T50; appends to the queue and returns the new turns
+// Drops turns with nothing to study and starts a cycle when the queue runs
+// low. Returns the dropped turn ids; added is true when a cycle began.
+QList<int> refill(State &state, Day day, bool *added);
+Task activity(const State &state, Day day, int subject, const QSet<int> &used, Phase phase);
+QList<Task> buildDay(const State &state, Day day, const Used &used = {});
+Task nextTask(const State &state, Day day, const Used &used);  // "Study more"
+int reviewFocuses(const Config &config, int reviews);
+void consume(State &state, int turn, int focuses);
+void answer(Topic &topic, double questions, double score);
+void record(State &state, Day day, const Task &task, int minutes, double questions, double score, int rating);
+Forecast forecast(State state, Day from, int days);
+double coverage(const State &state);                 // share of the weight under review
+
+} // namespace planner

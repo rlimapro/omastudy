@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Omastudy
+Comment=One line on what it does
+Exec=omastudy %f
+Icon=omastudy
+Terminal=false
+Categories=Utility;
+StartupWMClass=omastudy

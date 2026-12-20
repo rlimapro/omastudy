@@ -1,0 +1,666 @@
+#include "planner.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace planner {
+namespace {
+
+constexpr double W[21] = {0.212,  1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001,  1.8722, 0.1666, 0.796,
+                          1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542};
+constexpr double Retention = .90;
+constexpr int MaxInterval = 60;
+constexpr double PriorWeight = 15, Decay = .98;
+constexpr int FailLimit = 3, ReinforceMin = 50;
+constexpr int CyclePerSubject = 3, CycleMin = 12, CycleMax = 40, RefillBelow = 9;
+constexpr int MinTurns[6] = {4, 4, 2, 1, 1, 1};
+constexpr int MaxSubjects = 4, WeakFocuses = 2;
+constexpr double ReviewShare = .40, ReviewShareFull = .60;
+constexpr int BacklogDays = 3, VeryLateDays = 7, ReviewMin = 12;
+constexpr double ReviewReserve = .30, Slack = .25;
+constexpr int EssentialMin = 25;
+
+const double decayExponent = -W[20];
+const double factor = std::pow(.9, 1 / decayExponent) - 1;
+
+double startingDifficulty(int rating) { return W[4] - std::exp(W[5] * (rating - 1)) + 1; }
+
+// Python's round(), half to even, which the simulation used.
+int roundEven(double value) { return int(std::nearbyint(value)); }
+
+Depth depthOf(const State &state, int topic) { return state.depth.value(topic, Depth::Complete); }
+
+int theoryGoal(const State &state, int topic) {
+    const Topic &t = state.topics[topic];
+    return depthOf(state, topic) == Depth::Essential ? std::min(t.theoryGoal, EssentialMin) : t.theoryGoal;
+}
+
+int practiceGoal(const State &state, int topic) {
+    const Topic &t = state.topics[topic];
+    return depthOf(state, topic) == Depth::Essential ? std::min(t.practiceGoal, EssentialMin) : t.practiceGoal;
+}
+
+// Theory ends when the user says so; past its goal it asks for one more focus.
+int theoryLeft(const State &state, int topic, int goal) {
+    const Topic &t = state.topics[topic];
+    if (goal <= 0 || t.theoryDone)
+        return 0;
+    return t.theoryMin < goal ? goal - t.theoryMin : t.theoryMore ? state.config.focusMin : 0;
+}
+
+int cost(const State &state, int topic, Depth depth) {
+    const Topic &t = state.topics[topic];
+    if (t.memory || depth == Depth::Out)
+        return 0;
+    const int theory = depth == Depth::Essential ? std::min(t.theoryGoal, EssentialMin) : t.theoryGoal;
+    const int practice = depth == Depth::Essential ? std::min(t.practiceGoal, EssentialMin) : t.practiceGoal;
+    return rounded(state.config, theoryLeft(state, topic, theory))
+           + std::max(t.practiceMin < practice ? 1 : 0, rounded(state.config, practice - t.practiceMin));
+}
+
+double priority(const Topic &t, Day day) {
+    const double urgency = t.contactOn == NoDay ? 1 : 1 + std::min(day - t.contactOn, 30) / 30.0;
+    return t.weight * t.need() * urgency * t.reuse;
+}
+
+double subjectWeight(const State &state, int subject) {
+    double sum = 0;
+    for (int t : state.subjects[subject].topics)
+        sum += state.topics[t].weight;
+    return sum;
+}
+
+bool countsAsDue(const State &state, const Topic &t) {
+    return t.dueOn != NoDay && t.reinforceMin <= 0 && (state.exam == NoDay || t.dueOn < state.exam);
+}
+
+int finalStretch(const State &state) {
+    return std::min(state.config.finalDays, int(.25 * (state.exam - state.start)));
+}
+
+} // namespace
+
+double retrievability(double days, double stability) { return std::pow(1 + factor * days / stability, decayExponent); }
+
+Memory review(std::optional<Memory> before, int days, int rating) {
+    auto clamp = [](double d) { return std::clamp(d, 1.0, 10.0); };
+    if (!before)
+        return {std::max(W[rating - 1], .001), clamp(startingDifficulty(rating))};
+    const double s = before->stability, d = before->difficulty, r = retrievability(days, s);
+    double next;
+    if (rating == 1)
+        next = std::min(W[11] * std::pow(d, -W[12]) * (std::pow(s + 1, W[13]) - 1) * std::exp((1 - r) * W[14]),
+                        s / std::exp(W[17] * W[18]));
+    else
+        next = s * (1 + std::exp(W[8]) * (11 - d) * std::pow(s, -W[9]) * (std::exp((1 - r) * W[10]) - 1)
+                            * (rating == 2 ? W[15] : 1) * (rating == 4 ? W[16] : 1));
+    const double moved = d + (10 - d) * (-W[6] * (rating - 3)) / 9;
+    return {std::max(next, .001), clamp(W[7] * startingDifficulty(4) + (1 - W[7]) * moved)};
+}
+
+int interval(double stability) {
+    return std::clamp(roundEven(stability / factor * (std::pow(Retention, 1 / decayExponent) - 1)), 1, MaxInterval);
+}
+
+double netScore(int correct, int wrong, int blank, int options) {
+    const int total = correct + wrong + blank;
+    return total ? std::clamp((correct - wrong / double(options - 1)) / total, 0.0, 1.0) : 0;
+}
+
+int ratingFromScore(double score) { return score < .30 ? 1 : score < .55 ? 2 : score < .80 ? 3 : 4; }
+
+int combinedRating(int own, int questions, double score) {
+    if (questions < 5)
+        return own;
+    int rating = ratingFromScore(score);
+    if (questions < 10)
+        rating = std::max(rating, own - 1);
+    return std::min(own, rating);
+}
+
+Band band(double mastery) { return mastery < .5 ? Band::Low : mastery < .66 ? Band::Middle : Band::High; }
+
+double startingMastery(int level) { return .10 + .16 * level; }
+
+double Topic::need() const { return std::max(.10, 1 - mastery()); }
+
+int focuses(const Config &c, int minutes) {
+    int n = 0, used = 0;
+    while (true) {
+        const int add = c.focusMin + (n == 0 ? 0 : n % c.longEvery == 0 ? c.longBreakMin : c.breakMin);
+        if (used + add > minutes)
+            return n;
+        used += add;
+        ++n;
+    }
+}
+
+int rounded(const Config &c, int minutes) {
+    return minutes > 0 ? std::max(1, roundEven(minutes / double(c.focusMin))) : 0;
+}
+
+int clockMinutes(const Config &c, int focuses) {
+    int used = 0;
+    for (int n = 0; n < focuses; ++n)
+        used += c.focusMin + (n == 0 ? 0 : n % c.longEvery == 0 ? c.longBreakMin : c.breakMin);
+    return used;
+}
+
+int normalSession(const Config &c) { return std::max(1, roundEven(50.0 / c.focusMin)); }
+
+int reviewsPerFocus(const Config &c) { return std::max(1, c.focusMin / ReviewMin); }
+
+int reviewFocuses(const Config &c, int reviews) {
+    const int per = reviewsPerFocus(c);
+    return (reviews + per - 1) / per;
+}
+
+DayKind dayKind(const State &state, Day day) { return state.config.weekKind[day % 7]; }
+
+int capacity(const State &state, Day day) {
+    if (const auto it = state.dayMinutes.constFind(day); it != state.dayMinutes.constEnd())
+        return focuses(state.config, *it);
+    return dayKind(state, day) == DayKind::Off ? 0 : focuses(state.config, state.config.weekMinutes[day % 7]);
+}
+
+Phase phase(const State &state, Day day) {
+    if (state.exam == NoDay)
+        return Phase::Normal;
+    const int left = state.exam - day;
+    if (left <= 0)
+        return Phase::Over;
+    if (left == 1)
+        return Phase::Eve;
+    const int stretch = finalStretch(state);
+    return left <= std::min(7, stretch) ? Phase::Last : left <= stretch ? Phase::Final : Phase::Normal;
+}
+
+Status status(const Topic &t) {
+    if (t.memory)
+        return t.mastery() >= .75 && t.memory->stability >= 21 && t.realQuestions >= 30 ? Status::Mastered
+                                                                                        : Status::Reviewing;
+    return t.theoryMin > 0 || t.practiceMin > 0 || t.theoryDone ? Status::Studying : Status::New;
+}
+
+void setGoals(Topic &t, int level, const QString &size) {
+    const Band b = band(startingMastery(level));
+    const double scale = size == "short" ? .5 : size == "long" ? 2 : 1;
+    t.theoryGoal = int((b == Band::Low ? 100 : b == Band::Middle ? 50 : 0) * scale);
+    t.practiceGoal = b == Band::High ? 25 : 50;
+}
+
+double subjectMastery(const State &state, int subject) {
+    double sum = 0, weight = 0;
+    for (int t : state.subjects[subject].topics) {
+        sum += state.topics[t].mastery() * state.topics[t].weight;
+        weight += state.topics[t].weight;
+    }
+    return weight > 0 ? sum / weight : startingMastery(state.subjects[subject].level);
+}
+
+bool isWeak(const State &state, int subject) {
+    return state.subjects[subject].level <= 2 && subjectMastery(state, subject) < .66;
+}
+
+bool isFree(const State &state, const Topic &t) {
+    if (t.blockedOutside)
+        return false;
+    return std::all_of(t.requires_.begin(), t.requires_.end(), [&](int r) {
+        return state.topics[r].memory || band(state.topics[r].mastery()) == Band::High;
+    });
+}
+
+Fit fit(const State &state, Day day) {
+    Fit result;
+    QList<int> open;
+    for (int i = 0; i < state.topics.size(); ++i)
+        if (!state.topics[i].memory && state.topics[i].weight > 0) {
+            result.needed += cost(state, i, Depth::Complete);
+            open << i;
+        }
+    if (state.exam != NoDay) {
+        double available = 0;
+        for (Day d = std::max(day, state.start); d < state.exam - finalStretch(state); ++d)
+            if (dayKind(state, d) != DayKind::Light)
+                available += capacity(state, d) * (1 - ReviewReserve);
+        available *= 1 - Slack;
+        result.capacity = int(available);
+
+        auto value = [&](int t) { return state.topics[t].weight * state.topics[t].need() * state.topics[t].reuse; };
+        double missing = result.needed;
+        // First less depth, where a focus buys the least...
+        QList<int> order = open;
+        std::sort(order.begin(), order.end(), [&](int x, int y) {
+            const double vx = value(x) / std::max(1, cost(state, x, Depth::Complete));
+            const double vy = value(y) / std::max(1, cost(state, y, Depth::Complete));
+            return vx != vy ? vx < vy : x > y;
+        });
+        for (int t : order) {
+            if (missing <= available)
+                break;
+            const int saved = cost(state, t, Depth::Complete) - cost(state, t, Depth::Essential);
+            if (saved > 0) {
+                result.depth[t] = Depth::Essential;
+                missing -= saved;
+            }
+        }
+        // ...then whole topics, the least valuable first.
+        std::sort(order.begin(), order.end(), [&](int x, int y) {
+            return value(x) != value(y) ? value(x) < value(y) : x > y;
+        });
+        for (int t : order) {
+            if (missing <= available)
+                break;
+            missing -= cost(state, t, result.depth.value(t, Depth::Complete));
+            result.depth[t] = Depth::Out;
+        }
+    }
+    for (int t = 0; t < state.topics.size(); ++t) {
+        if (state.topics[t].weight <= 0)
+            continue;
+        const Depth d = result.depth.value(t, Depth::Complete);
+        ++(d == Depth::Complete ? result.complete : d == Depth::Essential ? result.essential : result.out);
+    }
+    return result;
+}
+
+Task activity(const State &state, Day day, int subject, const QSet<int> &used, Phase phase) {
+    const QList<int> &topics = state.subjects[subject].topics;
+    const int limit = band(subjectMastery(state, subject)) == Band::Low ? 1 : normalSession(state.config);
+    auto task = [&](Activity kind, int topic, int focuses) {
+        return Task{kind, topic, focuses, 0, false, isWeak(state, subject)};
+    };
+
+    for (int t : topics)
+        if (state.topics[t].reinforceMin > 0 && !used.contains(t))
+            return task(Activity::Theory, t, std::min(limit, rounded(state.config, state.topics[t].reinforceMin)));
+
+    int open = -1;
+    for (int t : topics)
+        if (status(state.topics[t]) == Status::Studying) {
+            open = t;
+            break;
+        }
+    if (open < 0 && phase == Phase::Normal) {
+        double best = -1;
+        for (int t : topics) {
+            const Topic &topic = state.topics[t];
+            if (status(topic) != Status::New || topic.weight <= 0 || depthOf(state, t) == Depth::Out
+                || !isFree(state, topic))
+                continue;
+            if (const double p = priority(topic, day); p > best) {
+                best = p;
+                open = t;
+            }
+        }
+    }
+    if (open >= 0 && phase != Phase::Last && phase != Phase::Eve && !used.contains(open)) {
+        if (const int theory = theoryLeft(state, open, theoryGoal(state, open)); theory > 0)
+            return task(Activity::Theory, open, std::min(limit, rounded(state.config, theory)));
+        return task(Activity::Questions, open,
+                    std::min(limit, std::max(1, rounded(state.config, practiceGoal(state, open)
+                                                                          - state.topics[open].practiceMin))));
+    }
+
+    int best = -1;
+    double top = -1;
+    for (int t : topics) {
+        const Topic &topic = state.topics[t];
+        if (!topic.memory || topic.reinforceMin > 0 || topic.weight <= 0 || used.contains(t))
+            continue;
+        if (const double p = priority(topic, day); p > top) {
+            top = p;
+            best = t;
+        }
+    }
+    return best >= 0 ? task(Activity::Questions, best, limit) : Task{};
+}
+
+QList<Turn> newCycle(State &state, Day day) {
+    state.depth = fit(state, day).depth;
+    const Phase now = phase(state, day);
+    QList<int> alive;
+    for (int x = 0; x < state.subjects.size(); ++x)
+        if (subjectWeight(state, x) > 0 && activity(state, day, x, {}, now).kind != Activity::None)
+            alive << x;
+    if (alive.isEmpty())
+        return {};
+
+    QHash<int, double> share;
+    double total = 0;
+    for (int x : alive) {
+        double sum = 0;
+        for (int t : state.subjects[x].topics)
+            sum += state.topics[t].weight * state.topics[t].need() * state.topics[t].reuse;
+        share[x] = sum;
+        total += sum;
+    }
+    const int size = std::clamp(CyclePerSubject * int(alive.size()), CycleMin, CycleMax);
+    QHash<int, double> ideal;
+    QHash<int, int> minimum, count;
+    int given = 0;
+    for (int x : alive) {
+        ideal[x] = size * share[x] / total;
+        minimum[x] = isWeak(state, x)
+                         ? std::max(1, std::min(MinTurns[state.subjects[x].level], roundEven(2 * ideal[x])))
+                         : 1;
+        count[x] = std::max(minimum[x], int(ideal[x]));
+        given += count[x];
+    }
+    QList<int> byRemainder = alive;
+    std::stable_sort(byRemainder.begin(), byRemainder.end(),
+                     [&](int x, int y) { return ideal[x] - int(ideal[x]) > ideal[y] - int(ideal[y]); });
+    for (int x : byRemainder) {
+        if (given >= size)
+            break;
+        if (count[x] <= ideal[x]) {
+            ++count[x];
+            ++given;
+        }
+    }
+
+    struct Slot {
+        double place;
+        int subject, focuses;
+    };
+    QList<Slot> slots_;
+    for (int x : alive) {
+        const int turns = std::max(minimum[x], (count[x] + 1) / 2);
+        for (int j = 0; j < turns; ++j)
+            slots_ << Slot{(j + .5) / turns, x, count[x] / turns + (j < count[x] % turns ? 1 : 0)};
+    }
+    std::stable_sort(slots_.begin(), slots_.end(), [](const Slot &a, const Slot &b) { return a.place < b.place; });
+    ++state.cycle;
+    QList<Turn> added;
+    for (const Slot &s : slots_)
+        added << Turn{state.nextTurnId--, s.subject, s.focuses, state.cycle, NoDay};
+    state.queue += added;
+    return added;
+}
+
+QList<int> refill(State &state, Day day, bool *added) {
+    *added = false;
+    QList<int> dropped;
+    const Phase now = phase(state, day);
+    const bool phaseChanged = now != state.lastPhase;
+    state.lastPhase = now;
+    for (int i = state.queue.size() - 1; i >= 0; --i) {
+        const Turn &turn = state.queue[i];
+        if (turn.pinnedOn >= day)
+            continue;
+        if (phaseChanged || activity(state, day, turn.subject, {}, now).kind == Activity::None) {
+            dropped << turn.id;
+            state.queue.removeAt(i);
+        }
+    }
+    int left = 0;
+    for (const Turn &turn : state.queue)
+        left += turn.focuses;
+    if (day >= state.start && now != Phase::Over && left < RefillBelow)
+        *added = !newCycle(state, day).isEmpty();
+    return dropped;
+}
+
+QList<Task> buildDay(const State &original, Day day, const Used &before) {
+    const Phase now = phase(original, day);
+    if (now == Phase::Over || day < original.start)
+        return {};
+    State state = original;  // the content loop tries progress on this copy
+    const Config &config = state.config;
+    DayKind kind = dayKind(state, day);
+    int room = capacity(state, day);
+    if (now == Phase::Eve) {
+        room /= 2;
+        kind = DayKind::Light;
+    }
+    room -= before.focuses;
+
+    QList<Task> tasks;
+    QSet<int> used = before.topics;
+    QHash<int, int> today = before.subjects;
+    auto advance = [&](const Task &task) {
+        Topic &t = state.topics[task.topic];
+        const int minutes = task.focuses * config.focusMin;
+        if (t.reinforceMin > 0) {
+            used << task.topic;
+        } else if (task.kind == Activity::Theory) {
+            t.theoryMin += minutes;
+            t.theoryMore = false;
+        } else if (!t.memory) {
+            t.practiceMin += minutes;
+            if (t.practiceMin >= practiceGoal(state, task.topic))
+                used << task.topic;
+        } else {
+            used << task.topic;
+        }
+    };
+
+    // Pinned turns hold their day whatever else fits (T36).
+    for (const Turn &turn : std::as_const(original.queue)) {
+        if (turn.pinnedOn != day || before.turns.contains(turn.id))
+            continue;
+        Task task = activity(state, day, turn.subject, used, now);
+        if (task.kind == Activity::None)
+            continue;
+        task.focuses = turn.focuses;
+        task.turn = turn.id;
+        task.pinned = true;
+        tasks << task;
+        today[turn.subject] += task.focuses;
+        room -= task.focuses;
+        advance(task);
+    }
+    state.queue.removeIf([&](const Turn &turn) { return turn.pinnedOn != NoDay || before.turns.contains(turn.id); });
+    if (room <= 0)
+        return tasks;
+    const int whole = room;
+
+    // Reviews under their ceiling (T26), and a partner for an odd one (T27).
+    QList<int> due;
+    for (int t = 0; t < state.topics.size(); ++t)
+        if (countsAsDue(state, state.topics[t]) && state.topics[t].dueOn <= day && !used.contains(t)
+            && state.topics[t].weight > 0)
+            due << t;
+    std::sort(due.begin(), due.end(), [&](int x, int y) {
+        const Topic &a = state.topics[x], &b = state.topics[y];
+        const bool lateA = day - a.dueOn > VeryLateDays, lateB = day - b.dueOn > VeryLateDays;
+        if (lateA != lateB)
+            return lateA;
+        if (lateA)
+            return a.dueOn != b.dueOn ? a.dueOn < b.dueOn : x < y;
+        const double va = a.weight * (1 - retrievability(day - a.reviewedOn, a.memory->stability));
+        const double vb = b.weight * (1 - retrievability(day - b.reviewedOn, b.memory->stability));
+        return va != vb ? va > vb : x < y;
+    });
+    const int per = reviewsPerFocus(config);
+    double ceiling = now == Phase::Normal ? ReviewShare : ReviewShareFull;
+    if (due.size() > BacklogDays * per * std::max(1, int(whole * ceiling)))
+        ceiling = std::max(ceiling, ReviewShareFull);
+    if (kind == DayKind::Light)
+        ceiling = 1;
+    const int ceilingFocuses = std::max(0, std::max(1, int(whole * ceiling)) - reviewFocuses(config, before.reviews));
+    const int reviewRoom = std::min({room, ceilingFocuses, reviewFocuses(config, due.size())});
+    QList<int> reviews = due.mid(0, reviewRoom * per);
+    if (reviews.size() < reviewRoom * per) {
+        QList<int> soon;
+        for (int t = 0; t < state.topics.size(); ++t) {
+            const Topic &topic = state.topics[t];
+            if (countsAsDue(state, topic) && day < topic.dueOn && topic.dueOn <= day + 2 && topic.reviewedOn < day - 1
+                && !used.contains(t) && topic.weight > 0)
+                soon << t;
+        }
+        std::stable_sort(soon.begin(), soon.end(),
+                         [&](int x, int y) { return state.topics[x].dueOn < state.topics[y].dueOn; });
+        reviews += soon.mid(0, reviewRoom * per - reviews.size());
+    }
+    for (int t : std::as_const(reviews)) {
+        tasks << Task{Activity::Review, t, 0, 0, false, false};
+        used << t;
+    }
+    room -= reviewRoom;
+    if (kind == DayKind::Light)
+        return tasks;
+
+    // Content: walk the queue (T29).
+    QList<Task> content;
+    const int perSubject = std::max(2, int(std::ceil((whole - reviewRoom) / double(MaxSubjects))));
+    bool loose = false;
+    while (room > 0 && !state.queue.isEmpty()) {
+        int found = -1, focuses = 0;
+        Task task;
+        for (int i = 0; i < state.queue.size(); ++i) {
+            const Turn &turn = state.queue[i];
+            if (!today.contains(turn.subject) && today.size() >= MaxSubjects)
+                continue;
+            const int limit = loose ? 99 : isWeak(state, turn.subject) ? WeakFocuses : perSubject;
+            const int already = today.value(turn.subject);
+            if (already >= limit)
+                continue;
+            task = activity(state, day, turn.subject, used, now);
+            if (task.kind == Activity::None)
+                continue;
+            found = i;
+            focuses = std::min({turn.focuses, task.focuses, room, limit - already});
+            break;
+        }
+        if (found < 0) {
+            if (loose)
+                break;
+            loose = true;
+            continue;
+        }
+        Turn &turn = state.queue[found];
+        task.focuses = focuses;
+        task.turn = turn.id;
+        content << task;
+        today[turn.subject] += focuses;
+        room -= focuses;
+        turn.focuses -= focuses;
+        if (turn.focuses <= 0)
+            state.queue.removeAt(found);
+        advance(task);
+    }
+
+    // The queue's order, but two blocks of one subject don't sit together
+    // when another can come between.
+    int previous = -1;
+    while (!content.isEmpty()) {
+        int next = 0;
+        for (int i = 0; i < content.size(); ++i)
+            if (state.topics[content[i].topic].subject != previous) {
+                next = i;
+                break;
+            }
+        const Task task = content.takeAt(next);
+        previous = state.topics[task.topic].subject;
+        tasks << task;
+    }
+    return tasks;
+}
+
+Task nextTask(const State &state, Day day, const Used &used) {
+    const Phase now = phase(state, day);
+    for (const Turn &turn : state.queue) {
+        if (used.turns.contains(turn.id) || turn.pinnedOn != NoDay)
+            continue;
+        Task task = activity(state, day, turn.subject, used.topics, now);
+        if (task.kind == Activity::None)
+            continue;
+        task.focuses = std::min(task.focuses, turn.focuses);
+        task.turn = turn.id;
+        return task;
+    }
+    return {};
+}
+
+void consume(State &state, int turn, int focuses) {
+    for (int i = 0; i < state.queue.size(); ++i)
+        if (state.queue[i].id == turn) {
+            state.queue[i].focuses -= focuses;
+            if (state.queue[i].focuses <= 0)
+                state.queue.removeAt(i);
+            return;
+        }
+}
+
+void answer(Topic &t, double questions, double score) {
+    const double keep = std::pow(Decay, questions);
+    t.a = t.a * keep + questions * score;
+    t.n = t.n * keep + questions;
+    t.realQuestions += int(questions);
+}
+
+void record(State &state, Day day, const Task &task, int minutes, double questions, double score, int rating) {
+    Topic &t = state.topics[task.topic];
+    t.contactOn = day;
+    if (task.turn)
+        consume(state, task.turn, task.focuses);
+    if (task.kind == Activity::Theory) {
+        if (t.reinforceMin > 0) {
+            t.reinforceMin = std::max(0, t.reinforceMin - minutes);
+            if (t.reinforceMin == 0) {
+                t.failStreak = 0;
+                t.dueOn = day + 1;
+            }
+        } else {
+            t.theoryMin += minutes;
+            t.theoryMore = false;
+        }
+        return;
+    }
+    if (questions > 0)
+        answer(t, questions, score);
+    if (task.kind == Activity::Questions && !t.memory) {
+        t.practiceMin += minutes;
+        if (t.practiceMin < practiceGoal(state, task.topic))
+            return;
+    }
+    if (t.reviewedOn == day)
+        return;
+    const int final = combinedRating(rating, int(questions), score);
+    t.memory = review(t.memory, t.reviewedOn == NoDay ? 0 : day - t.reviewedOn, final);
+    t.reviewedOn = day;
+    t.dueOn = day + interval(t.memory->stability);
+    t.failStreak = final == 1 ? t.failStreak + 1 : 0;
+    if (t.failStreak >= FailLimit) {
+        t.reinforceMin = ReinforceMin;
+        t.dueOn = NoDay;
+    }
+}
+
+Forecast forecast(State state, Day from, int days) {
+    Forecast result;
+    for (Day day = from; day < from + days; ++day) {
+        bool added;
+        refill(state, day, &added);
+        Forecast::DayPlan plan{day, dayKind(state, day), capacity(state, day), buildDay(state, day), 0};
+        const int first = state.queue.isEmpty() ? 0 : state.queue.first().cycle;
+        for (const Task &task : std::as_const(plan.tasks)) {
+            const double questions = task.kind == Activity::Questions ? 14 * task.focuses
+                                     : task.kind == Activity::Review  ? 7
+                                                                      : 0;
+            record(state, day, task, task.focuses * state.config.focusMin, questions,
+                   state.topics[task.topic].mastery(), 3);
+        }
+        if (first && (state.queue.isEmpty() || state.queue.first().cycle != first))
+            plan.cycleEnded = first;
+        // A pinned turn that had nothing to do must not stay ahead forever.
+        for (Turn &turn : state.queue)
+            if (turn.pinnedOn != NoDay && turn.pinnedOn <= day)
+                turn.pinnedOn = NoDay;
+        result.days << plan;
+    }
+    return result;
+}
+
+double coverage(const State &state) {
+    double reviewed = 0, total = 0;
+    for (const Topic &t : state.topics) {
+        total += t.weight;
+        if (t.memory)
+            reviewed += t.weight;
+    }
+    return total > 0 ? reviewed / total : 0;
+}
+
+} // namespace planner

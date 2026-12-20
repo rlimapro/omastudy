@@ -1,0 +1,184 @@
+#include <QFile>
+#include <QtTest>
+
+#include "planner.h"
+
+using namespace planner;
+
+namespace {
+
+constexpr Day Base = 2461400 - 2461400 % 7;
+
+struct Row {
+    int questions, topics, level;
+};
+// The BACEN 2024 syllabus as the simulation divides it.
+const QList<Row> bacen{{25, 14, 1}, {10, 8, 1}, {5, 11, 1},  {10, 8, 0}, {14, 10, 2},
+                       {7, 10, 2},  {24, 14, 4}, {17, 11, 3}, {4, 4, 3},  {4, 4, 3}};
+
+State makeState(const QList<Row> &rows, Day exam = NoDay) {
+    State state;
+    state.start = Base;
+    state.exam = exam;
+    double total = 0;
+    for (const Row &row : rows)
+        total += row.questions;
+    for (const Row &row : rows) {
+        Subject subject{int(state.subjects.size()) + 1, row.level, {}};
+        for (int i = 0; i < row.topics; ++i) {
+            Topic t;
+            t.id = state.topics.size();
+            t.subject = state.subjects.size();
+            t.order = i;
+            t.weight = row.questions / total / row.topics;
+            t.a = t.n * startingMastery(row.level);
+            setGoals(t, row.level, "normal");
+            subject.topics << state.topics.size();
+            state.topics << t;
+        }
+        state.subjects << subject;
+    }
+    return state;
+}
+
+QString describe(const State &state, const QList<Task> &tasks) {
+    QStringList out;
+    for (const Task &task : tasks)
+        out << QString("%1:%2:%3")
+                   .arg(task.kind == Activity::Theory ? "t" : task.kind == Activity::Review ? "r" : "q")
+                   .arg(state.topics[task.topic].id)
+                   .arg(task.focuses);
+    return out.join(' ');
+}
+
+} // namespace
+
+class PlannerTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    // The published py-fsrs vector: ratings 3,3,3,3,1 ... on given days.
+    void fsrsFirstIntervals() {
+        QCOMPARE(interval(review({}, 0, 3).stability), 2);
+        QCOMPARE(interval(review({}, 0, 4).stability), 8);
+        Memory m = review({}, 0, 3);
+        for (int days : {2, 10})
+            m = review(m, days, 3);
+        QVERIFY(m.stability > 20);
+        QVERIFY(review(m, 30, 1).stability < m.stability);
+        QCOMPARE(interval(5000), 60);
+    }
+
+    void focusesLeaveRoomForBreaks() {
+        Config c;
+        QCOMPARE(focuses(c, 270), 8);
+        QCOMPARE(focuses(c, 300), 9);
+        QCOMPARE(focuses(c, 120), 4);
+        QCOMPARE(focuses(c, 24), 0);
+        QVERIFY(clockMinutes(c, 8) <= 270);
+    }
+
+    void scoresBecomeRatings() {
+        QCOMPARE(netScore(8, 2, 0, 2), .6);
+        QCOMPARE(netScore(8, 2, 0, 5), .75);
+        QCOMPARE(netScore(0, 10, 0, 2), 0.);
+        QCOMPARE(combinedRating(4, 4, 0), 4);   // too few questions to count
+        QCOMPARE(combinedRating(4, 7, 0), 3);   // at most one step down
+        QCOMPARE(combinedRating(4, 14, 0), 1);
+        QCOMPARE(combinedRating(1, 14, 1), 1);  // the more careful one wins
+    }
+
+    // Day by day, the same tasks in the same order as the simulation, and the
+    // same memory at the end.
+    void matchesTheSimulation() {
+        QFile file(QFINDTESTDATA("data/golden.txt"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        State state;
+        int compared = 0;
+        while (!file.atEnd()) {
+            const QStringList f = QString::fromUtf8(file.readLine()).trimmed().split(' ');
+            if (f[0] == "case") {
+                state = makeState(bacen, f[3].toInt());
+            } else if (f[0] == "day") {
+                const int d = f[1].toInt();
+                const Day day = Base + d;
+                bool added;
+                refill(state, day, &added);
+                const QList<Task> tasks = buildDay(state, day);
+                QCOMPARE(describe(state, tasks), f.mid(2).join(' '));
+                ++compared;
+                if (d % 9 == 4)
+                    continue;
+                for (int i = 0; i < tasks.size(); ++i) {
+                    const Task &task = tasks[i];
+                    const int id = state.topics[task.topic].id;
+                    const int n = task.kind == Activity::Theory ? 0 : task.kind == Activity::Review ? 7 : 14 * task.focuses;
+                    const int wrong = n ? (id * 7 + d * 3 + i) % (n / 2 + 1) : 0;
+                    record(state, day, task, task.focuses * 25, n, netScore(n - wrong, wrong, 0, 2), 1 + (id + d) % 4);
+                }
+            } else {
+                const Topic &t = state.topics[f[1].toInt()];
+                QVERIFY(qAbs(t.mastery() - f[2].toDouble()) < 1e-6);
+                QVERIFY(qAbs((t.memory ? t.memory->stability : 0) - f[3].toDouble()) < 1e-6);
+                QCOMPARE(t.dueOn, f[4].toInt());
+                QCOMPARE(t.theoryMin, f[5].toInt());
+                QCOMPARE(t.reinforceMin, f[7].toInt());
+            }
+        }
+        QVERIFY(compared > 240);
+    }
+
+    void aHardSubjectComesBackMoreOften() {
+        auto turns = [](int level) {
+            State state = makeState({{10, 8, 3}, {10, 8, level}, {10, 8, 3}, {10, 8, 3}});
+            newCycle(state, Base);
+            return std::count_if(state.queue.begin(), state.queue.end(), [](const Turn &t) { return t.subject == 1; });
+        };
+        QCOMPARE(turns(0), 4);
+        QVERIFY(turns(0) > turns(2));
+        QVERIFY(turns(2) > turns(5));
+    }
+
+    void missedDaysLeaveTheQueueAlone() {
+        State state = makeState(bacen);
+        bool added;
+        refill(state, Base, &added);
+        QVERIFY(added);
+        const QString first = describe(state, buildDay(state, Base));
+        refill(state, Base + 7, &added);
+        QVERIFY(!added);
+        QCOMPARE(describe(state, buildDay(state, Base + 7)), first);
+    }
+
+    void aPinnedTurnWaitsForItsDay() {
+        State state = makeState(bacen);
+        newCycle(state, Base);
+        state.queue[0].pinnedOn = Base + 2;
+        const int id = state.queue[0].id;
+        for (const Task &task : buildDay(state, Base))
+            QVERIFY(task.turn != id);
+        const QList<Task> there = buildDay(state, Base + 2);
+        QCOMPARE(there.first().turn, id);
+        QVERIFY(there.first().pinned);
+    }
+
+    void aPrerequisiteHoldsANewTopic() {
+        State state = makeState({{10, 2, 1}});
+        state.topics[0].requires_ << 1;
+        QCOMPARE(activity(state, Base, 0, {}, Phase::Normal).topic, 1);
+        state.topics[1].blockedOutside = true;
+        QCOMPARE(activity(state, Base, 0, {}, Phase::Normal).kind, Activity::None);
+    }
+
+    void aNearExamCutsDepthThenTopics() {
+        QCOMPARE(fit(makeState(bacen), Base).out, 0);
+        const Fit close = fit(makeState(bacen, Base + 90), Base);
+        QVERIFY(close.essential > 0);
+        const Fit closer = fit(makeState(bacen, Base + 30), Base);
+        QVERIFY(closer.out > 0);
+        QVERIFY(buildDay(makeState(bacen, Base + 30), Base + 30).isEmpty());
+    }
+};
+
+QTEST_APPLESS_MAIN(PlannerTests)
+#include "planner_tests.moc"

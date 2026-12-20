@@ -138,6 +138,34 @@ private slots:
         sane();
     }
 
+    // Several turns on one topic in a day: the box decides what the rest are.
+    void theRestOfTheDayFollowsTheTheory() {
+        withPlan();
+        auto again = [&] {
+            for (const Row &row : app->database()->rows("SELECT topic_id, COUNT(*) AS n FROM tasks WHERE status = 'planned' AND kind = 'theory' GROUP BY topic_id ORDER BY n DESC"))
+                return row["n"].toInt() > 1 ? row["topic_id"].toInt() : 0;
+            return 0;
+        };
+        const int topic = again();
+        QVERIFY(topic > 0);
+        const QString of = QString(" FROM tasks WHERE status = 'planned' AND topic_id = %1").arg(topic);
+        const int before = count("SELECT COUNT(*)" + of);
+        QVariantMap form = app->logForm(count("SELECT MIN(id)" + of));
+        form["theoryDone"] = false;
+        QVERIFY(app->save(form));
+        QCOMPARE(count("SELECT COUNT(*)" + of + " AND kind = 'theory'"), before - 1);
+        app->undo();
+        form["theoryDone"] = true;
+        QVERIFY(app->save(form));
+        QCOMPARE(count("SELECT COUNT(*)" + of + " AND kind = 'questions'"), before - 1);
+        // Taking it back brings the theory back.
+        form = app->logFormForSession(count("SELECT id FROM sessions"));
+        form["theoryDone"] = false;
+        QVERIFY(app->save(form));
+        QCOMPARE(count("SELECT COUNT(*)" + of + " AND kind = 'theory'"), before - 1);
+        sane();
+    }
+
     void aCrashBringsTheSessionBackPaused() {
         withPlan();
         const int task = firstOpen()["task"].toInt();

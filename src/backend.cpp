@@ -631,7 +631,7 @@ QVariantMap Backend::logForm(int id) {
     if (topic >= 0) {
         const Topic &t = m_loaded.state.topics[topic];
         const int goal = m_loaded.state.depth.value(topic, Depth::Complete) == Depth::Essential ? qMin(25, t.theoryGoal) : t.theoryGoal;
-        form["theoryDone"] = t.theoryMin + form["minutes"].toInt() >= goal;
+        form["theoryDone"] = t.theoryDone || t.theoryMin + form["minutes"].toInt() >= goal;
     }
     return form;
 }
@@ -768,6 +768,14 @@ bool Backend::save(const QVariantMap &form) {
             const bool done = form["theoryDone"].toBool();
             m_db->run(done ? "UPDATE topics SET theory_done_on = COALESCE(theory_done_on, ?) WHERE id = ?"
                            : "UPDATE topics SET theory_done_on = NULL WHERE ? <> '' AND id = ?", {date, topic});
+            // What is left of it today follows: questions once the theory is
+            // over, more theory while it isn't.
+            const QString rest = " WHERE topic_id = ? AND planned_on = ? AND status = 'planned' AND id <> ? AND ";
+            const QVariantList which{topic, Store::iso(todayNumber()), m_timer.active() && !timed ? m_timer.taskId() : 0};
+            if (done)
+                m_db->run("UPDATE tasks SET kind = 'questions', reason_code = 'fix'" + rest + "kind = 'theory'", which);
+            else
+                m_db->run("UPDATE tasks SET kind = 'theory', reason_code = 'continue'" + rest + "kind = 'questions' AND reason_code = 'fix'", which);
         }
         m_store->rebuild(topic);
     });

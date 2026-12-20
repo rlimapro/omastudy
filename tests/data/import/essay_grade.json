@@ -1,0 +1,63 @@
+{
+ "fuga_ao_tema": false,
+ "aspectos": [
+  {
+   "id": "1",
+   "texto": "Conceito",
+   "maximo": 20,
+   "pontos": 16,
+   "comentario": "Bom."
+  },
+  {
+   "id": "2",
+   "texto": "Exemplo",
+   "maximo": 20,
+   "pontos": 30,
+   "comentario": "Otimo."
+  }
+ ],
+ "erros": [
+  {
+   "trecho": "reune",
+   "correcao": "reúne",
+   "categoria": "grafia",
+   "explicacao": "Hiato."
+  },
+  {
+   "trecho": "reune",
+   "correcao": "reúne",
+   "categoria": "grafia",
+   "explicacao": "Outra vez."
+  },
+  {
+   "trecho": "isto nao esta la",
+   "correcao": "x",
+   "categoria": "grafia",
+   "explicacao": "Inventado."
+  },
+  {
+   "trecho": "as equipe",
+   "correcao": "as equipes",
+   "categoria": "morfossintaxe",
+   "explicacao": "Plural."
+  }
+ ],
+ "afirmacoes_a_conferir": [
+  {
+   "trecho": "sempre",
+   "motivo": "Nem sempre."
+  }
+ ],
+ "pontos_fortes": [
+  "Claro."
+ ],
+ "melhorias": [
+  "Exemplo.",
+  "B",
+  "C",
+  "D"
+ ],
+ "roteiro_sugerido": [
+  "Um"
+ ]
+}

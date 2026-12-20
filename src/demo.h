@@ -6,6 +6,7 @@
 
 class Backend;
 class FixedClock;
+class Essays;
 class Importer;
 
 // Made-up study history, for screenshots and for looking at the screens
@@ -28,5 +29,8 @@ private:
 // Takes the import of <folder>/edital.pdf or .txt up to the role, or with
 // `check` to the draft.
 void fillDemoImport(Importer &importer, const QString &folder, bool check);
+
+// Two prompts, one written and marked.
+void fillDemoEssays(Essays &essays, Backend &backend);
 
 void fillDemo(Backend &backend, FixedClock &clock, const char *scene);

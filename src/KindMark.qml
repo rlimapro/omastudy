@@ -9,7 +9,7 @@ Item {
     property bool named: false
     property string name
     readonly property color ink: muted ? roles.textMuted : kind === "theory" || kind === "lesson" ? roles.kindTheory
-                                 : kind === "mock" ? roles.kindMock
+                                 : kind === "mock" || kind === "essay" ? roles.kindMock
                                  : kind === "questions" ? roles.kindQuestions : roles.kindReview
     implicitWidth: Ui.px(10) + (named ? Ui.px(8) + label.implicitWidth : 0)
     implicitHeight: named ? Math.max(Ui.px(10), label.implicitHeight) : Ui.px(10)
@@ -37,7 +37,7 @@ Item {
         anchors.left: parent.left
         anchors.leftMargin: (Ui.px(10) - side) / 2
         width: side
-        height: side
+        height: mark.kind === "essay" ? Ui.px(5) : side
         rotation: mark.kind === "questions" ? 45 : 0
         radius: mark.kind === "review" || mark.kind === "mock_fix" ? side / 2 : 0
         color: mark.ink

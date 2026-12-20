@@ -46,6 +46,8 @@ public:
     // turns in keep and the pinned ones.
     void restartCycle(int plan, Loaded &loaded, planner::Day day, const QString &reason, const QSet<int> &keep);
 
+    Row nextEssayPart(int plan) const;  // empty when the exam has no essay
+
     static QString key(const QString &name);  // lower case, no accents, single spaces
 
     struct Pasted {

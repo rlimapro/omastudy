@@ -3,6 +3,7 @@
 #include <QRandomGenerator>
 
 #include "backend.h"
+#include "essays.h"
 #include "importer.h"
 
 namespace {
@@ -134,12 +135,12 @@ void fillDemo(Backend &app, FixedClock &clock, const char *name) {
 void ScriptedAgent::ask(const Request &request) {
     asked << request;
     const int turn = ++m_turn;
-    QTimer::singleShot(0, this, [this, turn, overview = request.prompt.startsWith("TAREFA: overview")] {
+    QTimer::singleShot(0, this, [this, turn, task = request.prompt.section("TAREFA: ", 1).section(',', 0, 0)] {
         if (turn != m_turn)
             return;
         if (!trouble.isEmpty())
             return emit failed(trouble, 0, {});
-        QFile file(m_folder + (overview ? "/overview.json" : "/syllabus.json"));
+        QFile file(m_folder + '/' + task + ".json");
         if (!file.open(QIODevice::ReadOnly))
             return emit failed("answer", 0, {});
         emit answered(QJsonDocument::fromJson(file.readAll()).object());
@@ -161,4 +162,24 @@ void fillDemoImport(Importer &importer, const QString &folder, bool check) {
         importer.openText(QString::fromUtf8(text.readAll()));
     else
         importer.openFile(folder + "/edital.pdf");
+}
+
+void fillDemoEssays(Essays &essays, Backend &backend) {
+    Database *db = backend.database();
+    if (!db || !backend.planId())
+        return;
+    const QString rule = R"({"genero":{"valor":"Dissertação"},"tema":{"valor":"Conhecimentos específicos"},"linhas_max":{"valor":"40"},"pontos":{"valor":"30,00"},"desconto":{"tipo":"por_linha","fator":"6"}})";
+    const int part = db->insert("exam_parts", {{"plan_id", backend.planId()}, {"position", 9}, {"name", "P3"}, {"kind", "essay"}, {"essay_rule", rule}});
+    essays.refresh();
+    essays.addPrompt(part, "Segurança em integração contínua", "Discorra sobre a segurança no ciclo de integração e entrega contínuas.", {}, {});
+    const int prompt = essays.addPrompt(part, "Microsserviços e monólitos", "Compare a arquitetura de microsserviços com a monolítica. Em seu texto, aborde: 1) o acoplamento e a implantação; 2) a consistência dos dados; 3) um critério para escolher entre elas.", {}, {});
+    essays.open(prompt, 0);
+    const QString body = "A arquitetura monolítica reune todas as funções em uma única aplicação, o que simplifica a implantação no início do projeto. Já os microsserviços dividem o sistema em serviços pequenos, implantados de forma independente.\n\n"
+                         "Quanto aos dados, o monólito costuma usar um único banco e transações locais. Nos microsserviços, cada serviço é dono dos seus dados, e a consistência passa a ser eventual, obtida com filas e compensações.\n\n"
+                         "Portanto a escolha depende do tamanho da equipe e da necessidade de escalar partes do sistema.";
+    essays.write(body);
+    const QString feedback = R"({"off":false,"aspects":[{"id":"1","text":"Acoplamento e implantação","max":10,"points":8,"comment":"Compara bem a implantação, mas não cita o acoplamento entre módulos."},{"id":"2","text":"Consistência dos dados","max":10,"points":9,"comment":"Correto e direto."},{"id":"3","text":"Critério de escolha","max":10,"points":5,"comment":"O critério aparece só na conclusão, sem exemplo."}],"mistakes":[{"quote":"reune","fix":"reúne","kind":"grafia","why":"O u do hiato leva acento.","at":25,"refused":false},{"quote":"Portanto a escolha","fix":"Portanto, a escolha","kind":"pontuacao","why":"A conjunção deslocada pede vírgula.","at":AT,"refused":false}],"doubts":[],"strong":["Estrutura clara, um parágrafo por aspecto."],"better":["Dê um exemplo no terceiro aspecto: uma equipe pequena começa com o monólito e separa o serviço de pagamentos quando ele precisa escalar."],"outline":["Definir as duas arquiteturas","Acoplamento e implantação","Dados e consistência","Critério, com exemplo"]})";
+    db->run("UPDATE essays SET body = ?, finished_at = 1, line_count = 9, feedback = ?, score_points = 20.67, max_points = 30, graded_at = 1 WHERE prompt_id = ?",
+            {body, QString(feedback).replace("AT", QString::number(body.indexOf("Portanto a"))), prompt});
+    essays.refresh();
 }

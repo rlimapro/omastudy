@@ -229,6 +229,8 @@ Fit fit(const State &state, Day day) {
                     available -= days / std::max(7, state.mocks.every) * 7 * (1 - ReviewReserve);
                     break;
                 }
+        if (state.essays.on)
+            available -= days / 14 * state.essays.focuses * (1 - ReviewReserve);
         available -= std::min(state.base.lessons * 2, days * state.base.weekly / 7);
         available = std::max(0., available);
         available *= 1 - Slack;
@@ -446,6 +448,21 @@ Extras extras(const State &state, Day day, const Used &used) {
         else if (out.mock + out.fix > room)  // a whole one may run over; its correction takes what is left
             out.fix = std::max(1, room - out.mock);
         room -= out.mock + out.fix;
+    }
+
+    const EssayDays &e = state.essays;
+    const int every = state.exam != NoDay && state.exam - day <= 56 ? 7 : 14;
+    if (e.on && !used.essay && !out.mock && !(used.mock && kind == DayKind::Mock) && ready && day - std::max(e.last, state.start) >= every && e.focuses <= room
+        && (state.exam == NoDay || state.exam - day > 6)) {
+        // A mock day with no mock is the best one for it: wait, if it is near.
+        bool better = false;
+        for (Day d = day + 1; kind != DayKind::Mock && d <= day + 6; ++d)
+            better = better || (dayKind(state, d) == DayKind::Mock && capacity(state, d) >= e.focuses
+                                && !(m.on && d - std::max(m.last, state.start) >= m.every));
+        if (!better) {
+            out.essay = e.focuses;
+            room -= out.essay;
+        }
     }
 
     const Foundation &b = state.base;
@@ -718,6 +735,8 @@ Forecast forecast(State state, Day from, int days) {
             plan.cycleEnded = first;
         if (plan.extras.questions)
             state.mocks.last = day;
+        if (plan.extras.essay)
+            state.essays.last = day;
         if (plan.extras.lesson) {
             const Day monday = day - day % 7;
             state.base.done = plan.extras.lesson + (state.base.week == monday ? state.base.done : 0);

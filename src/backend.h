@@ -112,6 +112,12 @@ public:
     Q_INVOKABLE bool saveMock(const QVariantMap &form);
     Q_INVOKABLE bool removeMock(int mock);
 
+    // An essay was written: its task, today's or none, is done.
+    bool logEssay(int essay, int task, int minutes);
+    Clock *clock() const { return m_clock; }
+    int planId() const { return m_plan; }
+    const Store::Loaded &loaded() const { return m_loaded; }
+
     // --- foundation lessons
     Q_INVOKABLE QVariantList lessonSets() const;  // ready made ones not in use
     Q_INVOKABLE bool addLessonSet(const QString &code);

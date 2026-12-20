@@ -404,6 +404,8 @@ State Backend::afterToday() const {
     // Tomorrow on, what today holds of these has had its turn.
     ahead.base.done += m_db->value("SELECT COALESCE(SUM(planned_focus_count), 0) FROM tasks WHERE kind = 'lesson' AND status = 'planned' AND planned_on = ?",
                                    {Store::iso(now)}).toInt();
+    if (!m_db->value("SELECT 1 FROM tasks WHERE kind = 'essay' AND status = 'planned' AND planned_on = ? AND plan_id = ?", {Store::iso(now), m_plan}).isNull())
+        ahead.essays.last = now;
     if (!m_db->value("SELECT 1 FROM tasks WHERE kind = 'mock' AND status = 'planned' AND planned_on = ? AND plan_id = ?", {Store::iso(now), m_plan}).isNull())
         ahead.mocks.last = now;
     return ahead;
@@ -418,6 +420,7 @@ Used Backend::usedToday(const State &ahead) const {
         if (turn)
             used.turns << turn;
         used.mock = used.mock || row["kind"] == "mock";
+        used.essay = used.essay || row["kind"] == "essay";
         used.lesson = used.lesson || row["kind"] == "lesson";
         if (row["status"] == "skipped") {
             if (topic >= 0 && row["kind"] == "review")
@@ -477,7 +480,7 @@ void Backend::fillToday() {
     addExtras(position);
     State ahead = afterToday();
     Used used = usedToday(ahead);
-    used.mock = used.lesson = true;  // decided just above
+    used.mock = used.lesson = used.essay = true;  // decided just above
     for (const Task &task : buildDay(ahead, now, used)) {
         addTask(task, now, ++position, ahead);
         if (task.kind == Activity::Theory)  // the next one on it continues, rather than starts
@@ -586,7 +589,7 @@ bool Backend::startTask(int id) {
         target = reviewFocuses(m_settings.study, m_db->value("SELECT COUNT(*) FROM tasks WHERE planned_on = ? AND kind = 'review' "
                                                              "AND status = 'planned'", {task["planned_on"]}).toInt());
     // A mock exam runs like the exam: no breaks.
-    m_timer.start(id, task["topic_id"].toInt(), task["kind"].toString(), target, m_settings.pomodoro && task["kind"] != "mock");
+    m_timer.start(id, task["topic_id"].toInt(), task["kind"].toString(), target, m_settings.pomodoro && task["kind"] != "mock" && task["kind"] != "essay");
     return true;
 }
 
@@ -666,7 +669,7 @@ QVariantMap Backend::formFor(int topicId, const QString &kind) const {
     const Row topic = m_db->row("SELECT t.name, t.theory_done_on, s.name AS subject, m.theory_done_min, m.practice_done_min, "
                                 "m.reinforce_min, m.stability, m.last_reviewed_on FROM topics t JOIN subjects s ON s.id = t.subject_id "
                                 "LEFT JOIN topic_memory m ON m.topic_id = t.id WHERE t.id = ?", {topicId});
-    const bool mock = kind.startsWith("mock");
+    const bool mock = kind.startsWith("mock") || kind == "essay";
     return {{"task", 0}, {"session", 0}, {"topic", topicId}, {"title", mock ? kindName(kind) : topic["name"]}, {"subject", topic["subject"]},
             {"kind", kind}, {"kindName", kindName(kind)}, {"date", openDate().toString(Qt::ISODate)}, {"minutes", 0},
             {"secs", 0}, {"correct", 0}, {"wrong", 0}, {"blank", 0}, {"rating", 0},
@@ -776,8 +779,8 @@ bool Backend::save(const QVariantMap &form) {
     const int correct = form["correct"].toInt(), wrong = form["wrong"].toInt(), blank = form["blank"].toInt();
     const QString kind = form["kind"].toString(), date = form["date"].toString();
     const QDate day = QDate::fromString(date, Qt::ISODate);
-    if (kind == "mock" && !sessionId)
-        return false;  // saveMock does it, with the answers
+    if ((kind == "mock" || kind == "essay") && !sessionId)
+        return false;  // saveMock and logEssay do it
     const QVariant topicValue = topic ? QVariant(topic) : QVariant();
     if (minutes < 1 || minutes > 16 * 60 || correct < 0 || wrong < 0 || blank < 0 || !day.isValid() || day > openDate())
         return false;
@@ -1055,7 +1058,7 @@ bool Backend::setDayMinutes(const QString &date, int minutes) {
         addExtras(position);
         const State ahead = afterToday();
         Used had = usedToday(ahead);
-        had.mock = had.lesson = true;
+        had.mock = had.lesson = had.essay = true;
         for (const Task &task : buildDay(ahead, now, had))
             addTask(task, now, ++position, ahead);
     }, tr("Hours changed."));

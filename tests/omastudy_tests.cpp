@@ -16,6 +16,7 @@
 
 #include "backend.h"
 #include "demo.h"
+#include "essays.h"
 #include "importer.h"
 #include "languagechoice.h"
 #include "reminders.h"
@@ -497,6 +498,8 @@ private slots:
         } picker;
         Importer importer(&backend, &agent, &picker, dir.path() + "/data", &clock);
 
+        ScriptedAgent examiner(QFINDTESTDATA("data/import"));
+        Essays essays(&backend, &examiner, &clock);
         QQmlApplicationEngine engine;
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -509,6 +512,7 @@ private slots:
                  {"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}})
             engine.rootContext()->setContextProperty(name, object);
         engine.rootContext()->setContextProperty("importer", &importer);
+        engine.rootContext()->setContextProperty("essays", &essays);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -696,6 +700,32 @@ private slots:
         QTRY_VERIFY(isOpen("lessonPanel"));
         key(Qt::Key_Escape);
         QTRY_VERIFY(!panel("lessonPanel")->property("visible").toBool());
+        key(Qt::Key_Escape);
+        // An essay: a prompt, the text, the question before sending, the marks.
+        type("4d");
+        QCOMPARE(screen(), QString("essays"));
+        type("n");
+        QTRY_VERIFY(isOpen("promptPanel"));
+        type("Compare them.");
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(screen(), QString("essay"));
+        QTRY_VERIFY(!panel("promptPanel")->property("visible").toBool());
+        QTRY_COMPARE(window->activeFocusItem()->objectName(), QString("essayText"));
+        type("O sistema reune 1 2 3 n");  // letters and digits are text here
+        QCOMPARE(essays.current()["body"].toString(), QString("O sistema reune 1 2 3 n"));
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(isOpen("confirmPanel"));
+        QVERIFY(examiner.asked.isEmpty());
+        window->findChild<QObject *>("confirm")->metaObject()->invokeMethod(window->findChild<QObject *>("confirm"), "clicked");
+        QTRY_VERIFY(essays.current()["marked"].toBool());
+        QTRY_VERIFY(!panel("confirmPanel")->property("visible").toBool());
+        type("n");
+        QCOMPARE(essays.current()["version"].toInt(), 2);
+        key(Qt::Key_Escape);
+        key(Qt::Key_Escape);
+        QCOMPARE(screen(), QString("essays"));
+        type("m");
+        QTRY_COMPARE(essays.rows()->count(), 3);
         key(Qt::Key_Escape);
         for (const QSize &size : {QSize(700, 600), QSize(500, 520), QSize(1400, 900)}) {
             window->resize(size);

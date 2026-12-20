@@ -103,6 +103,13 @@ struct Foundation {
     Day week = NoDay;
 };
 
+// Essays, when the exam has any (T58).
+struct EssayDays {
+    bool on = false;
+    int focuses = 3;
+    Day last = NoDay;
+};
+
 struct State {
     Config config;
     QList<Subject> subjects;
@@ -116,6 +123,7 @@ struct State {
     int nextTurnId = -1;
     Mocks mocks;
     Foundation base;
+    EssayDays essays;
 };
 
 struct Task {
@@ -134,15 +142,15 @@ struct Used {
     QHash<int, int> subjects;
     QSet<int> topics;
     QSet<int> turns;
-    bool mock = false, lesson = false;  // had their chance today
+    bool mock = false, lesson = false, essay = false;  // had their chance today
 };
 
 // What a day holds besides topics, in focuses.
 struct Extras {
     int questions = 0;  // of the mock exam
     bool full = false;
-    int mock = 0, fix = 0, lesson = 0;
-    int total() const { return mock + fix + lesson; }
+    int mock = 0, fix = 0, lesson = 0, essay = 0;
+    int total() const { return mock + fix + lesson + essay; }
 };
 
 struct Forecast {

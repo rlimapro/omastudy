@@ -22,6 +22,7 @@
 #include "demo.h"
 #include "languagechoice.h"
 #include "notifier.h"
+#include "essays.h"
 #include "importer.h"
 #include "portalfilepicker.h"
 #include "reminders.h"
@@ -156,6 +157,13 @@ int main(int argc, char *argv[]) {
         fillDemoImport(importer, scripted, !qEnvironmentVariableIsSet("OMASTUDY_IMPORT_ROLE"));
     QObject::connect(&translator, &Translator::changed, &importer, &Importer::refresh);
 
+    Agent examiner;
+    ScriptedAgent scriptedExaminer(scripted);
+    Essays essays(&backend, look ? static_cast<Agent *>(&scriptedExaminer) : &examiner, clock);
+    if (look)
+        fillDemoEssays(essays, backend);
+    QObject::connect(&translator, &Translator::changed, &essays, &Essays::refresh);
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
@@ -164,6 +172,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("language", &language);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("importer", &importer);
+    engine.rootContext()->setContextProperty("essays", &essays);
     engine.rootContext()->setContextProperty("soundAvailable", !Notifier::soundFile().isEmpty());
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
@@ -184,6 +193,10 @@ int main(int argc, char *argv[]) {
         QObject::connect(&instance, &SingleInstance::activated, window, raise);
         QObject::connect(&notifier, &Notifier::clicked, window, raise);
         QObject::connect(&backend, &Backend::notify, &notifier, &Notifier::send);
+        QObject::connect(&essays, &Essays::notify, &notifier, [window, &notifier](const QString &title, const QString &body, bool sound) {
+            if (!window->isActive())
+                notifier.send(title, body, sound);
+        });
         QObject::connect(&importer, &Importer::notify, &notifier, [window, &notifier](const QString &title, const QString &body, bool sound) {
             if (!window->isActive())
                 notifier.send(title, body, sound);

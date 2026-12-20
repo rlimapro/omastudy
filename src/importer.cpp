@@ -428,18 +428,6 @@ bool Importer::create(const QVariantMap &values) {
 // --- what the window shows
 
 QString Importer::errorText() const {
-    if (m_error == "limit") {
-        const QString when = m_resumeAt ? QLocale().toString(QDateTime::fromSecsSinceEpoch(m_resumeAt), "ddd, HH:mm") : QString();
-        return when.isEmpty() ? tr("Your Claude plan reached its limit. Try again later.") : tr("Your Claude plan reached its limit. Try again after %1.").arg(when);
-    }
-    if (m_error == "missing")
-        return tr("Claude Code isn't installed. It is what reads the syllabus, with your own plan.");
-    if (m_error == "login")
-        return tr("Claude Code isn't signed in. Run “claude auth login” in a terminal, then try again.");
-    if (m_error == "api_key")
-        return tr("Claude Code is using an API key, which would be charged for. Sign in with your Claude plan: “claude auth login”.");
-    if (m_error == "outdated")
-        return tr("This version of Claude Code doesn't work with Omastudy. Update both and try again.");
     if (m_error == "scanned")
         return tr("This PDF has no text, only pictures of the pages. Try another copy, or paste the text.");
     if (m_error == "garbled")
@@ -460,11 +448,7 @@ QString Importer::errorText() const {
         return tr("The reading was cancelled.");
     if (m_error == "interrupted")
         return tr("The app closed before the reading was over.");
-    if (m_error == "timeout")
-        return tr("Claude took too long to answer.");
-    if (m_error == "network")
-        return tr("Claude couldn't be reached. Check the connection and try again.");
-    return tr("Claude's answer couldn't be used. Trying again usually works.");
+    return Agent::trouble(m_error, m_resumeAt);
 }
 
 void Importer::refresh() { build(); }

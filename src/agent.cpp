@@ -1,9 +1,11 @@
 #include "agent.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QStandardPaths>
 #include <csignal>
 #include <sys/prctl.h>
@@ -101,8 +103,8 @@ void Agent::run() {
     system.close();
     m_process = process({"-p", "--output-format", "stream-json", "--verbose", "--model", m_request.model, "--effort", m_request.effort,
                          "--safe-mode", "--restricted", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
-                         "--no-chrome", "--tools", "", "--permission-mode", "dontAsk", "--permission-prompts", "none",
-                         "--no-session-persistence", "--system-prompt-file", system.fileName(), "--json-schema", m_request.schema});
+                         "--no-chrome", "--tools", m_request.search ? "WebSearch" : "", "--permission-mode", "dontAsk", "--permission-prompts", "none",
+                         "--allowedTools", m_request.search ? "WebSearch" : "", "--no-session-persistence", "--system-prompt-file", system.fileName(), "--json-schema", m_request.schema});
     connect(m_process, &QProcess::readyReadStandardOutput, this, &Agent::read);
     connect(m_process, &QProcess::readyReadStandardError, this, [this] { m_errors += m_process->readAllStandardError(); });
     connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
@@ -131,7 +133,7 @@ void Agent::line(const QByteArray &text) {
         // The document is untrusted, so whoever reads it can't have hands.
         bool clean = event["mcp_servers"].toArray().isEmpty();
         for (const QJsonValue &tool : event["tools"].toArray())
-            clean = clean && tool.toString() == "StructuredOutput";
+            clean = clean && (tool.toString() == "StructuredOutput" || (m_request.search && tool.toString() == "WebSearch"));
         if (!clean)
             fail("outdated", "tools");
     } else if (type == "rate_limit_event") {
@@ -204,4 +206,24 @@ void Agent::stop() {
         }
     }
     m_folder.reset();
+}
+
+QString Agent::trouble(const QString &code, qint64 resumeAt) {
+    if (code == "limit") {
+        const QString when = resumeAt ? QLocale().toString(QDateTime::fromSecsSinceEpoch(resumeAt), "ddd, HH:mm") : QString();
+        return when.isEmpty() ? tr("Your Claude plan reached its limit. Try again later.") : tr("Your Claude plan reached its limit. Try again after %1.").arg(when);
+    }
+    if (code == "missing")
+        return tr("Claude Code isn't installed. It is what reads syllabuses and essays, with your own plan.");
+    if (code == "login")
+        return tr("Claude Code isn't signed in. Run “claude auth login” in a terminal, then try again.");
+    if (code == "api_key")
+        return tr("Claude Code is using an API key, which would be charged for. Sign in with your Claude plan: “claude auth login”.");
+    if (code == "outdated")
+        return tr("This version of Claude Code doesn't work with Omastudy. Update both and try again.");
+    if (code == "timeout")
+        return tr("Claude took too long to answer.");
+    if (code == "network")
+        return tr("Claude couldn't be reached. Check the connection and try again.");
+    return tr("Claude's answer couldn't be used. Trying again usually works.");
 }

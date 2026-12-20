@@ -1,0 +1,9 @@
+REGRAS:
+- Corrija a RESPOSTA como a banca corrigiria, pela GRADE. Para cada aspecto, use o mesmo id e dê de 0 até o máximo dele, com um comentário de até 3 frases que diga o que faltou para o máximo.
+- Se a GRADE estiver vazia, crie de 2 a 4 aspectos a partir do enunciado, com maximo somando a NOTA MÁXIMA DE CONTEÚDO. Se ela existir, repita texto e maximo como recebidos.
+- fuga_ao_tema só é verdadeiro se a resposta não tratar do que foi pedido.
+- erros: só erros certos de português. "trecho" é cópia literal e curta da RESPOSTA, com o erro e o mínimo em volta para ser único. Não aponte preferência de estilo, nem o mesmo erro duas vezes no mesmo lugar. Se não houver erro, devolva lista vazia.
+- afirmacoes_a_conferir: fatos, leis, números ou conceitos da resposta que parecem errados ou duvidosos. Você não tem fonte à mão: diga o que conferir, sem dar como certo.
+- pontos_fortes: até 3. melhorias: até 3, as que mais aumentariam a nota, cada uma com um exemplo concreto aplicado ao texto.
+- roteiro_sugerido: de 3 a 6 linhas, um esquema para reescrever a resposta.
+- Não calcule a nota final.

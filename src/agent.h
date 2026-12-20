@@ -17,12 +17,15 @@ public:
     struct Request {
         QString model, effort, system, prompt, schema;
         int minutes = 5;
+        bool search = false;  // may look things up, and nothing else
     };
     explicit Agent(QObject *parent = nullptr) : QObject(parent) {}
     ~Agent() override;
 
     virtual void ask(const Request &request);
     virtual void cancel();
+    // What a failure means, and what to do about it.
+    static QString trouble(const QString &code, qint64 resumeAt = 0);
 
 signals:
     void answered(const QJsonObject &answer);

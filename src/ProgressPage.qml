@@ -127,7 +127,12 @@ Item {
                         }
                     }
                 }
-                AppButton { text: qsTr("Log a mock exam"); key: "S"; onClicked: page.app.openMock(0) }
+                Flow {
+                    width: parent.width
+                    spacing: Ui.px(10)
+                    AppButton { text: qsTr("Log a mock exam"); key: "S"; onClicked: page.app.openMock(0) }
+                    AppButton { text: qsTr("Essays"); key: "D"; onClicked: page.app.openEssays(0) }
+                }
             }
 
             Column {

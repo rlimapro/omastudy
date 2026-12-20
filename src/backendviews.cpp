@@ -22,7 +22,7 @@ constexpr int StreakMinutes = 15;
 
 QString Backend::kindName(const QString &kind) const {
     return kind == "theory" ? tr("Theory") : kind == "questions" ? tr("Questions") : kind == "review" ? tr("Review")
-           : kind == "mock" ? tr("Mock exam") : kind == "mock_fix" ? tr("Correction") : kind == "lesson" ? tr("Lesson") : kind;
+           : kind == "mock" ? tr("Mock exam") : kind == "mock_fix" ? tr("Correction") : kind == "essay" ? tr("Essay") : kind == "lesson" ? tr("Lesson") : kind;
 }
 
 QString Backend::reason(const QString &code, const QVariantMap &args) const {
@@ -49,6 +49,8 @@ QString Backend::reason(const QString &code, const QVariantMap &args) const {
         text = args["full"].toBool() ? tr("The whole exam") : tr("Only what you have in review");
     else if (code == "mock_fix")
         text = tr("Go over what you got wrong");
+    else if (code == "essay")
+        text = args["name"].toString();
     else if (code == "lesson")
         text = tr("Foundation, beside the cycle");
     else if (code == "own")
@@ -403,6 +405,10 @@ void Backend::buildTrail() {
         };
         if (day.extras.lesson)
             add("lesson", tr("Lesson"), day.extras.lesson);
+        if (day.extras.essay) {
+            subjects.prepend(tr("Essay"));
+            add("essay", tr("Essay"), day.extras.essay);
+        }
         if (day.extras.questions) {
             subjects.prepend(tr("Mock exam"));
             add("mock", tr("Mock exam") + ", " + tr("%Ln questions", "", day.extras.questions), day.extras.mock);

@@ -8,6 +8,8 @@
         <file>Choice.qml</file>
         <file>ConfirmPanel.qml</file>
         <file>CycleRuler.qml</file>
+        <file>EssayPage.qml</file>
+        <file>EssaysPage.qml</file>
         <file>FailurePage.qml</file>
         <file>FocusSquares.qml</file>
         <file>FormRow.qml</file>
@@ -32,6 +34,7 @@
         <file>PlanSetupPage.qml</file>
         <file>PlansPanel.qml</file>
         <file>ProgressPage.qml</file>
+        <file>PromptPanel.qml</file>
         <file>RoutineTable.qml</file>
         <file>RowGround.qml</file>
         <file>ScrollMark.qml</file>
@@ -48,6 +51,11 @@
         <file>Ui.qml</file>
         <file>WelcomePage.qml</file>
         <file alias="omastudy.svg">../share/omastudy.svg</file>
+        <file>ai/essay_grade.json</file>
+        <file>ai/essay_grade.txt</file>
+        <file>ai/essay_prompts.json</file>
+        <file>ai/essay_prompts.txt</file>
+        <file>ai/essay_system.txt</file>
         <file>ai/overview.json</file>
         <file>ai/overview.txt</file>
         <file>ai/syllabus.json</file>

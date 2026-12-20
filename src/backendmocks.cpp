@@ -54,6 +54,10 @@ void Backend::addExtras(int &position) {
         add("mock", extra.mock, QVariant(), {{"questions", extra.questions}, {"full", extra.full}, {"minutes", minutes}});
         add("mock_fix", extra.fix, QVariant(), {});
     }
+    if (extra.essay) {
+        const Row part = m_store->nextEssayPart(m_plan);
+        add("essay", extra.essay, QVariant(), {{"part", part["id"]}, {"name", part["name"]}});
+    }
     if (const QVariantMap lesson = extra.lesson ? nextLesson() : QVariantMap(); !lesson.isEmpty())
         add("lesson", extra.lesson, lesson["topic"], {});
 }
@@ -239,6 +243,40 @@ bool Backend::saveMock(const QVariantMap &form) {
     if (timed && m_clock->today() != openDate())
         dayMayHaveTurned();
     return true;
+}
+
+bool Backend::logEssay(int essay, int task, int minutes) {
+    if (!m_db)
+        return false;
+    const QString date = openDate().toString(Qt::ISODate);
+    const bool timed = task && m_timer.active() && m_timer.taskId() == task;
+    const StudyTimer::State timer = timed ? m_timer.state() : StudyTimer::State();
+    if (timed)
+        minutes = timer.focusSecs / 60;
+    minutes = qBound(1, minutes, 960);
+    const bool ok = perform(tr("essay"), [&] {
+        int done = task;
+        if (!done || m_db->value("SELECT 1 FROM tasks WHERE id = ? AND status = 'planned'", {done}).isNull())
+            done = m_timer.active() && !timed ? 0 : m_db->value("SELECT id FROM tasks WHERE kind = 'essay' AND status = 'planned' AND planned_on = ? AND plan_id = ?", {date, m_plan}).toInt();
+        if (done)
+            m_db->update("tasks", done, {{"status", "done"}, {"closed_at", m_clock->secs()}});
+        else
+            done = m_db->insert("tasks", {{"plan_id", m_plan ? m_plan : QVariant()}, {"kind", "essay"}, {"planned_on", date}, {"planned_min", minutes},
+                                          {"planned_focus_count", rounded(m_settings.study, minutes)}, {"status", "done"}, {"origin", "user"}, {"reason_code", "own"},
+                                          {"position", m_db->value("SELECT COALESCE(MAX(position), 0) + 1 FROM tasks WHERE planned_on = ?", {date})},
+                                          {"closed_at", m_clock->secs()}});
+        m_db->insert("sessions", {{"task_id", done}, {"plan_id", m_plan ? m_plan : QVariant()}, {"kind", "essay"}, {"study_on", date},
+                                  {"started_at", timed ? timer.startedAt : m_clock->secs() - minutes * 60}, {"ended_at", m_clock->secs()}, {"focus_secs", minutes * 60},
+                                  {"timer_mode", timed ? "free" : "manual"}});
+        m_db->update("essays", essay, {{"task_id", done}});
+    });
+    if (ok && timed) {
+        m_timer.stop();
+        reload();
+    }
+    if (timed && m_clock->today() != openDate())
+        dayMayHaveTurned();
+    return ok;
 }
 
 void Backend::rebuildMock(int mock) {

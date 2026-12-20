@@ -8,6 +8,7 @@
 #include <QQuickWindow>
 #include "backend.h"
 #include "demo.h"
+#include "essays.h"
 #include "importer.h"
 #include "languagechoice.h"
 #include "roles.h"
@@ -28,6 +29,8 @@ struct Win {
     ScriptedAgent agent{QFINDTESTDATA("data/import")};
     NoPicker picker;
     std::unique_ptr<Importer> importer;
+    ScriptedAgent examiner{QFINDTESTDATA("data/import")};
+    std::unique_ptr<Essays> essays;
     QQmlApplicationEngine engine;
     QStringList warnings;
     QQuickWindow *window = nullptr;
@@ -35,11 +38,12 @@ struct Win {
         QCoreApplication::installTranslator(&translator);
         backend.open();
         importer = std::make_unique<Importer>(&backend, &agent, &picker, dir.path() + "/data", &clock);
+        essays = std::make_unique<Essays>(&backend, &examiner, &clock);
         if (prepare) prepare(*this);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &e) { for (auto &x : e) warnings << x.toString(); });
         QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         QObject::connect(&translator, &Translator::changed, &backend, &Backend::refresh);
-        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}}) engine.rootContext()->setContextProperty(n, o);
+        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}}) engine.rootContext()->setContextProperty(n, o);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());

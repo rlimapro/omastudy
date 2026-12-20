@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Brings src/i18n/en.json in step with the sources and lists what pt.json
+lacks, or has for nothing. New counted strings get their singular in English
+by hand."""
+import glob, json, os, re
+
+os.chdir(os.path.join(os.path.dirname(__file__), ".."))
+call = re.compile(r'\b(?:qsTr|tr)\(\s*((?:"(?:[^"\\]|\\.)*"\s*)+)')
+found = set()
+for path in glob.glob("src/*.cpp") + glob.glob("src/*.h") + glob.glob("src/*.qml"):
+    if "translator" in path:  # its comments show examples
+        continue
+    for match in call.finditer(open(path).read()):
+        parts = re.findall(r'"((?:[^"\\]|\\.)*)"', match[1])
+        found.add(json.loads('"' + "".join(parts) + '"'))
+english = json.load(open("src/i18n/en.json"))
+new = {}
+for text in sorted(found, key=lambda t: (t.lower(), t)):
+    new[text] = english.get(text) or ({"one": text, "other": text} if "%Ln" in text else text)
+with open("src/i18n/en.json", "w") as file:
+    json.dump(new, file, ensure_ascii=False, indent=2)
+    file.write("\n")
+portuguese = json.load(open("src/i18n/pt.json"))
+for text in new:
+    if text not in portuguese:
+        print("missing:", text)
+for text in portuguese:
+    if text not in new:
+        print("unused:", text)

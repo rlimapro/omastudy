@@ -1,0 +1,8 @@
+REGRAS:
+- Proponha 3 temas diferentes entre si, no formato da PROVA descrita: gênero, tamanho e tema. Não repita nem reescreva os TEMAS JÁ USADOS.
+- O enunciado é completo e pronto para responder, no estilo da banca, com os aspectos a abordar listados. Em situação-problema, descreva o caso com os dados necessários.
+- texto_apoio: curto, só quando o formato pedir; senão, vazio. Não invente citações, leis, dados nem notícias.
+- aspectos: de 2 a 4, cada um com o que se espera em uma frase. Os pontos somam a NOTA MÁXIMA DE CONTEÚDO.
+- Se os assuntos forem informados, escolha entre eles, e diga a disciplina. assunto_ids fica vazio.
+- fontes: só endereços de páginas que você consultou agora com a busca. Sem busca, vazio.
+- titulo: até 60 caracteres. motivo: uma frase curta dizendo por que esse tema é provável.

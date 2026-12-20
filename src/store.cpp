@@ -1,5 +1,7 @@
 #include "store.h"
 
+#include "essayrule.h"
+
 #include <QRegularExpression>
 #include <cmath>
 #include <limits>
@@ -191,6 +193,11 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
         state.mocks.minutesEach = minutes / double(state.mocks.questions);
     state.mocks.every = planRow["notice_out"].toBool() ? 7 : 14;
     state.mocks.last = day(m_db.value("SELECT MAX(taken_on) FROM mock_exams WHERE plan_id = ?", {plan}));
+    // The essay that has waited longer is next; two minutes a line (T58).
+    const Row essay = nextEssayPart(plan);
+    state.essays.on = !essay.isEmpty() && !state.topics.isEmpty();
+    state.essays.focuses = std::clamp(int(std::lround(EssayRule::read(essay["essay_rule"].toString()).lines * 2. / state.config.focusMin)), 1, 4);
+    state.essays.last = day(m_db.value("SELECT MAX(planned_on) FROM tasks WHERE plan_id = ? AND kind = 'essay' AND status = 'done'", {plan}));
     state.base.weekly = rounded(state.config, state.config.baseMinutes);
     if (state.config.baseMinutes <= 0)
         state.base.weekly = 0;
@@ -218,6 +225,11 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
             state.queue << Turn{row["id"].toInt(), out.subjectIndex[row["subject_id"].toInt()], row["left_count"].toInt(),
                                 row["number"].toInt(), day(row["pinned_on"])};
     return out;
+}
+
+Row Store::nextEssayPart(int plan) const {
+    return m_db.row("SELECT e.id, e.name, e.essay_rule FROM exam_parts e WHERE e.plan_id = ? AND e.kind = 'essay' ORDER BY COALESCE((SELECT MAX(w.finished_at) "
+                    "FROM essays w JOIN essay_prompts p ON p.id = w.prompt_id WHERE p.exam_part_id = e.id), 0), e.position LIMIT 1", {plan});
 }
 
 void Store::rebuild(int topic) {

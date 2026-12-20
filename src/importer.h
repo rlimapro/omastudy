@@ -97,5 +97,6 @@ private:
     QElapsedTimer m_busySince;
     QTimer m_tick;
     int m_generation = 0;
+    bool m_hasPages = false;
     QTemporaryDir m_images;
 };

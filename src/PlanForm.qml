@@ -11,12 +11,13 @@ ColumnLayout {
     property string exam
     property bool noticeOut: false
     property bool noticeChosen: false
+    property bool fresh: true           // not the plan at hand
     property bool asked: false          // shows what is missing
     property bool full: true
     readonly property Item first: name
     readonly property bool optionsOk: kind !== "choice" || Number(count.text) >= 3 && Number(count.text) <= 10
     readonly property bool valid: name.text.trim() !== "" && kind !== undefined && optionsOk && startField.ok && examField.ok && foreseen.valid
-    readonly property var foreseen: backend.foresee(startField.iso || start, examField.iso)
+    readonly property var foreseen: backend.foresee(startField.iso || start, examField.iso, fresh)
     readonly property var values: ({ name: name.text, options: kind === "judge" ? 2 : Number(count.text) || 0, start: startField.iso, exam: examField.iso, notice: noticeOut })
     spacing: Ui.px(14)
 
@@ -28,6 +29,7 @@ ColumnLayout {
         examField.text = backend.dateText(plan.exam || "")
         noticeOut = plan.notice || false
         noticeChosen = plan.notice !== undefined
+        fresh = plan.id === undefined
         asked = false
     }
 
@@ -82,7 +84,7 @@ ColumnLayout {
         AppText { text: qsTr("may be left blank"); muted: true; small: true; Layout.fillWidth: true }
     }
     AppText {
-        visible: startField.ok && examField.ok
+        visible: startField.ok && examField.ok && text !== ""
         Layout.fillWidth: true
         text: form.foreseen.text || ""
         color: form.foreseen.valid ? roles.textMuted : roles.danger

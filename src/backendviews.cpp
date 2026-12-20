@@ -355,6 +355,7 @@ void Backend::buildCycle() {
 // is worth reading.
 void Backend::buildTrail() {
     QList<QVariantMap> rows;
+    QSet<QString> keys;
     const State &state = m_loaded.state;
     const Day now = todayNumber();
     for (int i = 0; !state.topics.isEmpty() && i < m_forecast.days.size() && i < (m_trailFar ? 7 : 3); ++i) {
@@ -372,7 +373,12 @@ void Backend::buildTrail() {
             const QString subject = subjectName(state.topics[task.topic].subject);
             if (!subjects.contains(subject))
                 subjects << subject;
-            inside << QVariantMap{{"row", "turn"}, {"key", QString("turn%1").arg(task.turn) + (task.turn > 0 ? QString() : date + QString::number(inside.size()))},
+            // A turn may come in two pieces, theory and then questions.
+            QString key = "turn" + QString::number(task.turn);
+            if (task.turn <= 0 || keys.contains(key))
+                key += '-' + date + QString::number(inside.size());
+            keys << key;
+            inside << QVariantMap{{"row", "turn"}, {"key", key},
                                   {"turn", task.turn}, {"date", date}, {"title", ""}, {"kind", task.kind == Activity::Theory ? "theory" : "questions"},
                                   {"text", subject + ": " + m_loaded.topics[task.topic].name},
                                   {"count", task.pinned ? tr("pinned") : tr("%Ln focuses", "", task.focuses)}};
@@ -698,6 +704,8 @@ QString Backend::reminderText(bool evening) const {
     if (focuses == 0 || capacity(state, now) == 0)
         return {};
     if (evening) {
+        if (dayKind(state, now) == DayKind::Light)  // it can't break the streak
+            return {};
         const int streak = m_progressView["streakDays"].toInt();
         return streak > 0 ? tr("There is still time: 15 minutes keep your %Ln day streak.", "", streak) : QString();
     }

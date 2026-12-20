@@ -272,6 +272,7 @@
   "Free timer": "Free timer",
   "from": "from",
   "Give up": "Give up",
+  "Give up the other import first: undoing this one opens it again.": "Give up the other import first: undoing this one opens it again.",
   "Give up this import?": "Give up this import?",
   "Good": "Good",
   "good": "good",
@@ -451,6 +452,7 @@
   "Quit": "Quit",
   "Raise the level": "Raise the level",
   "Read another role": "Read another role",
+  "Read another role?": "Read another role?",
   "Reading a PDF needs poppler, which isn't installed.": "Reading a PDF needs poppler, which isn't installed.",
   "Reading the file": "Reading the file",
   "Reading the tests and the topics": "Reading the tests and the topics",
@@ -529,10 +531,15 @@
     "one": "The day only holds %Ln focus.",
     "other": "The day only holds %Ln focuses."
   },
+  "The exam can be at most %Ln years away.": {
+    "one": "The exam can be at most %Ln year away.",
+    "other": "The exam can be at most %Ln years away."
+  },
   "The exam can't come before the start.": "The exam can't come before the start.",
   "The exam date may stay blank. The cycle works without one.": "The exam date may stay blank. The cycle works without one.",
   "The exam has passed. What now?": "The exam has passed. What now?",
   "The exam is tomorrow: only reviews, half the time.": "The exam is tomorrow: only reviews, half the time.",
+  "The exam's date couldn't be understood: “%1”. Set it when you create the plan.": "The exam's date couldn't be understood: “%1”. Set it when you create the plan.",
   "The file can't be read or written. Check the disk and the folder's permissions.": "The file can't be read or written. Check the disk and the folder's permissions.",
   "The file couldn't be read or copied.": "The file couldn't be read or copied.",
   "The file dialog isn't available.": "The file dialog isn't available.",
@@ -540,6 +547,7 @@
   "The import isn't being saved: %1": "The import isn't being saved: %1",
   "The next focus is waiting": "The next focus is waiting",
   "The next one probably isn't out, so the plan starts as pre-notice, without a date.": "The next one probably isn't out, so the plan starts as pre-notice, without a date.",
+  "The page couldn't be shown.": "The page couldn't be shown.",
   "The plan is back to the usual values.": "The plan is back to the usual values.",
   "The plan starts on %1.": "The plan starts on %1.",
   "The plan wasn't removed, because the backup failed: %1": "The plan wasn't removed, because the backup failed: %1",
@@ -560,6 +568,7 @@
   "There are no backups.": "There are no backups.",
   "There is already a subject with that name.": "There is already a subject with that name.",
   "There is already a topic with that name.": "There is already a topic with that name.",
+  "There is no page to show: the text was pasted.": "There is no page to show: the text was pasted.",
   "There is still time: 15 minutes keep your %Ln day streak.": {
     "one": "There is still time: 15 minutes keep your %Ln day streak.",
     "other": "There is still time: 15 minutes keep your %Ln day streak."
@@ -610,6 +619,7 @@
   "What comes after today. It adjusts itself to what you study.": "What comes after today. It adjusts itself to what you study.",
   "What does the exam ask for?": "What does the exam ask for?",
   "What was read is thrown away. The PDF itself isn't touched.": "What was read is thrown away. The PDF itself isn't touched.",
+  "What you checked here is replaced by the new reading, which uses your Claude plan again.": "What you checked here is replaced by the new reading, which uses your Claude plan again.",
   "When": "When",
   "When do you study?": "When do you study?",
   "Which role is yours?": "Which role is yours?",
@@ -626,6 +636,7 @@
   "Your syllabus, one day at a time": "Your syllabus, one day at a time",
   "yyyy-MM-dd": "yyyy-MM-dd",
   "“%1” could be: %2.": "“%1” could be: %2.",
+  "“%1” is the active plan now.": "“%1” is the active plan now.",
   "“%1” is the same topic already in %2": "“%1” is the same topic already in %2",
   "“%1” wasn't found in this syllabus.": "“%1” wasn't found in this syllabus."
 }

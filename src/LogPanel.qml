@@ -44,6 +44,7 @@ Panel {
         missing = false
         saved = false
         fromSession = session || false
+        backend.setLogging(true)
         // The clock waits while the form is open; a break goes on.
         wasRunning = fromSession && backend.timer.running && backend.timer.phase === "focus"
         if (wasRunning)
@@ -60,7 +61,11 @@ Panel {
         open()
     }
     onAccepted: {
-        if (spent < 1) {
+        if (own && (day.iso === "" || day.iso > backend.today.date)) {
+            day.forceActiveFocus()
+            return
+        }
+        if (spent < 1 || spent > 960) {
             time.forceActiveFocus()
             return
         }
@@ -75,7 +80,11 @@ Panel {
             app.logged()
         }
     }
-    onClosed: if (wasRunning && !saved) backend.timer.resume()
+    onClosed: {
+        if (wasRunning && !saved)
+            backend.timer.resume()
+        backend.setLogging(false)
+    }
 
     FormRow {
         visible: panel.own
@@ -91,7 +100,7 @@ Panel {
     FormRow {
         visible: panel.own
         label: qsTr("Day")
-        AppField { id: day; readonly property string iso: backend.parseDate(text); implicitWidth: Ui.px(120); placeholderText: backend.dateHint(); wrong: iso === "" }
+        AppField { id: day; readonly property string iso: backend.parseDate(text); implicitWidth: Ui.px(120); placeholderText: backend.dateHint(); wrong: iso === "" || iso > backend.today.date }
     }
 
     AppCheck {
@@ -146,7 +155,7 @@ Panel {
     }
     FormRow {
         label: qsTr("Time")
-        AppField { id: time; objectName: "minutes"; implicitWidth: Ui.px(74); wrong: panel.spent < 1 }
+        AppField { id: time; objectName: "minutes"; implicitWidth: Ui.px(74); wrong: panel.spent < 1 || panel.spent > 960 }
         AppText { text: qsTr("min"); muted: true }
     }
 

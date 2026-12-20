@@ -68,6 +68,12 @@ Importer::Importer(Backend *backend, Agent *agent, FilePicker *picker, const QSt
         if (db && db->value("SELECT id FROM imports WHERE status IN " + Open).toInt() != m_id)
             load();
     });
+    connect(m_backend, &Backend::restored, this, [this] {
+        ++m_generation;
+        m_agent->cancel();
+        m_tick.stop();
+        load();
+    });
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &Importer::ticked);
     load();
@@ -83,12 +89,13 @@ void Importer::load() {
     m_proposal = {};
     m_before.clear();
     Database *db = m_backend->database();
-    const Row row = db ? db->row("SELECT i.*, d.original_name, d.text_raw, d.text_layout FROM imports i JOIN documents d ON d.id = i.document_id "
+    const Row row = db ? db->row("SELECT i.*, d.stored_path, d.original_name, d.text_raw, d.text_layout FROM imports i JOIN documents d ON d.id = i.document_id "
                                  "WHERE i.status IN " + Open) : Row();
     if (!row.isEmpty()) {
         m_id = row["id"].toInt();
         m_document = row["document_id"].toInt();
         m_name = row["original_name"].toString();
+        m_hasPages = !row["stored_path"].isNull();
         m_text = DocumentText(row["text_raw"].toString(), row["text_layout"].toString());
         m_overview = object(row["overview"]);
         m_role = row["role_query"].toString();
@@ -192,6 +199,7 @@ void Importer::extracted(const QString &name, const QByteArray &bytes, const QSt
         return setStep("failed", trouble);
     if (m_text.forAgent().size() > MaxCharacters)
         return setStep("failed", "too_long");
+    m_hasPages = !bytes.isEmpty();
     Database *db = m_backend->database();
     if (!db)
         return;
@@ -390,7 +398,7 @@ void Importer::showPage(int page) {
     Database *db = m_backend->database();
     const QString stored = db ? db->value("SELECT stored_path FROM documents WHERE id = ?", {m_document}).toString() : QString();
     if (stored.isEmpty() || page < 1)
-        return;
+        return emit toast(tr("There is no page to show: the text was pasted."));
     const QString target = m_images.filePath(QString("%1-%2").arg(m_document).arg(page));
     if (QFile::exists(target + ".png"))
         return emit pageReady(QUrl::fromLocalFile(target + ".png"), page);
@@ -399,6 +407,8 @@ void Importer::showPage(int page) {
         [=, this](int code, const QByteArray &) {
             if (code == 0)
                 emit pageReady(QUrl::fromLocalFile(target + ".png"), page);
+            else
+                emit toast(tr("The page couldn't be shown."));
         });
 }
 
@@ -541,6 +551,8 @@ void Importer::build() {
         if (!fact.isEmpty())
             facts << fact;
     QStringList warnings = m_proposal.warnings;
+    if (!m_proposal.oddDate.isEmpty())
+        warnings.prepend(tr("The exam's date couldn't be understood: “%1”. Set it when you create the plan.").arg(m_proposal.oddDate));
     for (const Proposal::Part &part : std::as_const(m_proposal.parts)) {
         int sum = 0;
         for (const Proposal::Subject &subject : std::as_const(m_proposal.subjects))
@@ -549,7 +561,7 @@ void Importer::build() {
             warnings.prepend(tr("%1 has %2 questions, but its subjects add up to %3.").arg(part.name).arg(part.questions).arg(sum));
     }
     m_view = {{"file", m_name}, {"pages", tr("%Ln pages", "", m_text.pageCount())}, {"error", m_step == "failed" ? errorText() : QString()},
-              {"document", m_document > 0 && m_id > 0}, {"note", m_note}, {"role", m_role}, {"facts", facts.join(". ")},
+              {"document", m_document > 0 && m_id > 0}, {"hasPages", m_hasPages}, {"note", m_note}, {"role", m_role}, {"facts", facts.join(". ")},
               {"organization", organization}, {"pending", pending}, {"topics", tr("%Ln topics", "", topics)},
               {"subjects", tr("%Ln subjects", "", m_proposal.subjects.size())}, {"pendingText", tr("%Ln left to settle", "", pending)},
               {"warnings", warnings}, {"options", m_proposal.options() ? QVariant(m_proposal.options()) : QVariant()},

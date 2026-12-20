@@ -24,6 +24,7 @@ Item {
             text: backend.settings[row.key]
             validator: IntValidator { bottom: 0; top: 999 }
             Accessible.name: row.label
+            onActiveFocusChanged: if (!activeFocus && !acceptableInput) text = Qt.binding(() => backend.settings[row.key])
             onEditingFinished: { backend.set(row.key, Number(text)); text = Qt.binding(() => backend.settings[row.key]) }
         }
         ColumnLayout {

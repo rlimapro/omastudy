@@ -84,6 +84,7 @@ public:
     // "none", or the rating suggested by the answers: 0 when none is, so the user must choose.
     Q_INVOKABLE QVariantMap ratingFor(const QVariantMap &form) const;
     Q_INVOKABLE bool save(const QVariantMap &form);
+    Q_INVOKABLE void setLogging(bool open);  // the form is on screen
     Q_INVOKABLE bool removeSession(int session);
 
     // --- today
@@ -113,7 +114,7 @@ public:
     Q_INVOKABLE bool activatePlan(int plan);
     Q_INVOKABLE bool archivePlan(int plan, bool archived);
     Q_INVOKABLE bool removePlan(int plan);
-    Q_INVOKABLE QVariantMap foresee(const QString &start, const QString &exam) const;
+    Q_INVOKABLE QVariantMap foresee(const QString &start, const QString &exam, bool fresh = false) const;
 
     // --- the syllabus
     Q_INVOKABLE void selectSubject(int planSubject);
@@ -168,9 +169,12 @@ signals:
     void toast(const QString &text, bool undoable);
     void notify(const QString &title, const QString &body, bool sound);
     void settingsSaved();
+    void restored();  // another database is in place
 
 private:
     bool perform(const QString &label, const std::function<void()> &change, const QString &message = {});
+    bool performThenRestart(const QString &why, const QString &label, const std::function<void()> &change, const QString &message = {});
+    void switchTo(int plan);
     void openDay();
     void closeDays(const QDate &last);
     void needRestart(const QString &reason);
@@ -231,6 +235,7 @@ private:
     int m_plan = 0;
     int m_selectedSubject = 0;
     bool m_visiting = false;
+    bool m_logging = false;
     int m_visitDepth = 0;
     QString m_restartReason;
     planner::Day m_trailDay = planner::NoDay;

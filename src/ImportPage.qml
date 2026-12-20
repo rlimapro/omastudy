@@ -9,7 +9,7 @@ Item {
     readonly property string step: importer.step
     readonly property var view: importer.view
     property int role: -1
-    readonly property var row: step === "draft" && list.count && list.currentIndex >= 0 ? importer.rows.at(list.currentIndex) : null
+    readonly property var row: step === "draft" && list.count && list.currentIndex >= 0 && list.currentIndex < importer.rows.count && importer.rows.revision >= 0 ? importer.rows.at(list.currentIndex) : null
 
     onStepChanged: load()
     function load() {
@@ -20,7 +20,7 @@ Item {
     }
     function move(by) {
         if (step === "role")
-            role = Math.max(0, Math.min(importer.roles.length - 1, role + by))
+            role = !importer.roles.length ? -1 : Math.max(0, Math.min(importer.roles.length - 1, role + by))
         else if (step === "draft" && list.count)
             list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + by))
     }
@@ -54,7 +54,7 @@ Item {
             app.editImported("importSubject", row)
     }
     function add() {
-        if (row)
+        if (row && row.row)
             app.editImported("importNewTopic", { subject: row.subject })
     }
     function remove() { if (row) importer.remove(row) }
@@ -76,7 +76,10 @@ Item {
     TextEdit { id: clipboard; visible: false; textFormat: TextEdit.PlainText }
     Connections {
         target: importer
-        function onChanged() { if (list.currentIndex < 0 && list.count) list.currentIndex = 0 }
+        function onChanged() {
+            if (list.count)
+                list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex))
+        }
     }
 
     Flickable {
@@ -195,7 +198,8 @@ Item {
                 AppButton { visible: page.step === "failed" && page.view.document; primary: true; text: qsTr("Try again"); key: "Enter"; onClicked: page.enter() }
                 AppButton { visible: page.step === "idle" || page.step === "failed"; primary: page.step === "idle" || !page.view.document; text: qsTr("Choose the PDF"); key: page.step === "idle" || !page.view.document ? "Enter" : ""; onClicked: importer.choose() }
                 AppButton { visible: page.step === "idle" || page.step === "failed"; text: qsTr("Use the copied text"); onClicked: page.usePasted() }
-                AppButton { visible: page.step === "role"; text: qsTr("See the page"); key: "O"; onClicked: page.original() }
+                AppButton { visible: page.step === "role" && page.view.hasPages; text: qsTr("See the page"); key: "O"; onClicked: page.original() }
+                AppButton { visible: page.step === "failed" && page.view.document && page.view.role !== ""; text: qsTr("Read another role"); onClicked: importer.otherRole() }
                 AppButton { visible: importer.busy; text: qsTr("Cancel"); onClicked: importer.cancel() }
                 AppButton { visible: (page.step === "consent" || page.step === "role" || page.step === "failed") && page.view.document; text: qsTr("Give up"); onClicked: page.app.confirmDiscardImport() }
             }
@@ -308,7 +312,7 @@ Item {
                     spacing: Ui.px(10)
                     AppButton { visible: page.row !== null && page.row.row === "item"; primary: true; text: qsTr("Keep"); key: "Enter"; onClicked: importer.settle(page.row, true) }
                     AppButton { visible: page.row !== null && page.row.row === "item"; text: qsTr("Ignore"); key: "Del"; onClicked: importer.settle(page.row, false) }
-                    AppButton { visible: page.row !== null && page.row.quotes.length > 0; text: qsTr("See the page"); key: "O"; onClicked: page.original() }
+                    AppButton { visible: page.view.hasPages && page.row !== null && page.row.quotes.length > 0; text: qsTr("See the page"); key: "O"; onClicked: page.original() }
                 }
                 AppText { visible: (page.view.warnings || []).length > 0; Layout.topMargin: Ui.px(16); text: qsTr("Worth knowing"); font.bold: true }
                 Repeater {
@@ -320,7 +324,7 @@ Item {
                     Layout.topMargin: Ui.px(16)
                     spacing: Ui.px(10)
                     AppButton { objectName: "createImported"; primary: !page.view.pending; enabled: !page.view.pending; text: qsTr("Create the plan"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
-                    AppButton { text: qsTr("Read another role"); onClicked: importer.otherRole() }
+                    AppButton { text: qsTr("Read another role"); onClicked: page.app.confirmOtherRole() }
                     AppButton { text: qsTr("Give up"); onClicked: page.app.confirmDiscardImport() }
                 }
             }

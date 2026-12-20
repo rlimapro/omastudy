@@ -22,7 +22,7 @@ public:
     enum Kind { None, Study, Evening };
     // Which reminder this moment calls for. One more than two hours late, from
     // a computer that was asleep, says nothing; nor does one already given.
-    Kind due(const Settings &settings, const QDateTime &now) const;
+    Kind due(const Settings &settings, const QDateTime &now, bool evening = true) const;
     void given(Kind kind, const QDateTime &now);
 
     static QString timerText(const Settings &settings);  // empty: nothing to remind of

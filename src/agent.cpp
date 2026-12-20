@@ -156,9 +156,10 @@ void Agent::finish(int exitCode) {
     if (!m_process)
         return;
     m_errors += m_process->readAllStandardError();
-    const QJsonValue answer = m_result["structured_output"];
+    const QJsonObject result = m_result;  // const: reading a missing key must not add it
+    const QJsonValue answer = result["structured_output"];
     // A failure too says "success" in its subtype; only these two tell.
-    if (exitCode == 0 && !m_result["is_error"].toBool() && answer.isObject()) {
+    if (exitCode == 0 && !result["is_error"].toBool() && answer.isObject()) {
         m_timeout.stop();
         m_process->deleteLater();
         m_process = nullptr;
@@ -166,7 +167,7 @@ void Agent::finish(int exitCode) {
         emit answered(answer.toObject());
         return;
     }
-    const QString said = m_result["api_error"].toString() + ' ' + m_result["error"].toString() + ' ' + m_result["result"].toString() + ' '
+    const QString said = result["api_error"].toString() + ' ' + result["error"].toString() + ' ' + result["result"].toString() + ' '
                          + QString::fromUtf8(m_errors);
     auto has = [&](const char *text) { return said.contains(QLatin1String(text), Qt::CaseInsensitive); };
     fail(exitCode == 127 ? "missing"
@@ -174,7 +175,7 @@ void Agent::finish(int exitCode) {
          : has("no_credential") || has("authentication_failed") ? "login"
          : has("unknown option") ? "outdated"
          : has("model_not_found") ? "model"
-         : m_result.isEmpty() || has("overloaded") || has("server_error") || has("connection") ? "network"
+         : result.isEmpty() || has("overloaded") || has("server_error") || has("connection") ? "network"
                                                                                                 : "answer",
          said.simplified().left(500));
 }

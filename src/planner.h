@@ -27,6 +27,8 @@ struct Config {
     DayKind weekKind[7] = {DayKind::Normal, DayKind::Normal, DayKind::Normal, DayKind::Normal,
                            DayKind::Normal, DayKind::Normal, DayKind::Light};
     int finalDays = 21;
+    // Off only to compare with the simulation, which left such days short.
+    bool fillShortDays = true;
     // Estimates that only use can settle, so they are the user's to adjust.
     int subjectsPerDay = 4, weakFocuses = 2;     // T29
     int reviewPercent = 40;                      // most of a day that reviews take

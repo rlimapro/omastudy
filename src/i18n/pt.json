@@ -301,6 +301,7 @@
   "Free timer": "Cronômetro livre",
   "from": "a partir de",
   "Give up": "Desistir",
+  "Give up the other import first: undoing this one opens it again.": "Desista da outra importação primeiro: desfazer esta abre ela de novo.",
   "Give up this import?": "Desistir desta importação?",
   "Good": "Bom",
   "good": "bom",
@@ -482,6 +483,7 @@
   "Quit": "Sair",
   "Raise the level": "Aumentar o domínio",
   "Read another role": "Ler outro cargo",
+  "Read another role?": "Ler outro cargo?",
   "Reading a PDF needs poppler, which isn't installed.": "Para ler um PDF é preciso o poppler, que não está instalado.",
   "Reading the file": "Lendo o arquivo",
   "Reading the tests and the topics": "Lendo as provas e os assuntos",
@@ -561,10 +563,16 @@
     "many": "O dia só comporta %Ln focos.",
     "other": "O dia só comporta %Ln focos."
   },
+  "The exam can be at most %Ln years away.": {
+    "one": "A prova pode estar a no máximo %Ln ano.",
+    "many": "A prova pode estar a no máximo %Ln anos.",
+    "other": "A prova pode estar a no máximo %Ln anos."
+  },
   "The exam can't come before the start.": "A prova não pode vir antes do início.",
   "The exam date may stay blank. The cycle works without one.": "A data da prova pode ficar em branco. O ciclo funciona sem ela.",
   "The exam has passed. What now?": "A prova passou. E agora?",
   "The exam is tomorrow: only reviews, half the time.": "Véspera: só revisões, metade do tempo.",
+  "The exam's date couldn't be understood: “%1”. Set it when you create the plan.": "Não foi possível entender a data da prova: “%1”. Informe-a ao criar o plano.",
   "The file can't be read or written. Check the disk and the folder's permissions.": "O arquivo não pode ser lido ou gravado. Verifique o disco e as permissões da pasta.",
   "The file couldn't be read or copied.": "O arquivo não pôde ser lido ou copiado.",
   "The file dialog isn't available.": "O seletor de arquivos não está disponível.",
@@ -572,6 +580,7 @@
   "The import isn't being saved: %1": "A importação não está sendo salva: %1",
   "The next focus is waiting": "O próximo foco está esperando",
   "The next one probably isn't out, so the plan starts as pre-notice, without a date.": "O próximo provavelmente ainda não saiu, então o plano começa como pré-edital, sem data de prova.",
+  "The page couldn't be shown.": "Não foi possível mostrar a página.",
   "The plan is back to the usual values.": "O plano voltou aos valores usuais.",
   "The plan starts on %1.": "O plano começa em %1.",
   "The plan wasn't removed, because the backup failed: %1": "O plano não foi excluído, porque o backup falhou: %1",
@@ -592,6 +601,7 @@
   "There are no backups.": "Não há backups.",
   "There is already a subject with that name.": "Já existe uma disciplina com esse nome.",
   "There is already a topic with that name.": "Já existe um assunto com esse nome.",
+  "There is no page to show: the text was pasted.": "Não há página para mostrar: o texto foi colado.",
   "There is still time: 15 minutes keep your %Ln day streak.": {
     "one": "Ainda dá tempo: 15 minutos mantêm sua sequência de %Ln dia.",
     "many": "Ainda dá tempo: 15 minutos mantêm sua sequência de %Ln dias.",
@@ -644,6 +654,7 @@
   "What comes after today. It adjusts itself to what you study.": "O que vem depois de hoje. Muda sozinho conforme você estuda.",
   "What does the exam ask for?": "O que a prova cobra?",
   "What was read is thrown away. The PDF itself isn't touched.": "O que foi lido é descartado. O arquivo PDF não é alterado.",
+  "What you checked here is replaced by the new reading, which uses your Claude plan again.": "O que você conferiu aqui será substituído pela nova leitura, que usa de novo o seu plano do Claude.",
   "When": "Quando",
   "When do you study?": "Quando você estuda?",
   "Which role is yours?": "Qual é o seu cargo?",
@@ -660,6 +671,7 @@
   "Your syllabus, one day at a time": "Seu edital, um dia de cada vez",
   "yyyy-MM-dd": "dd/MM/yyyy",
   "“%1” could be: %2.": "“%1” pode ser: %2.",
+  "“%1” is the active plan now.": "“%1” agora é o plano ativo.",
   "“%1” is the same topic already in %2": "“%1” é o mesmo assunto que já está em %2",
   "“%1” wasn't found in this syllabus.": "“%1” não foi encontrado neste edital."
 }

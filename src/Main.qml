@@ -25,7 +25,7 @@ ApplicationWindow {
     // Between the backend and the screen, so that a change elsewhere in the backend isn't one of screen.
     readonly property bool failed: !!backend.failure
     readonly property bool planned: backend.hasPlan
-    readonly property string screen_: failed ? "failure" : !planned ? (over === "import" ? "import" : "welcome") : over || page
+    readonly property string screen_: failed ? "failure" : !planned ? (over === "import" || over === "settings" ? over : "welcome") : over || page
     readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
     readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, pagePanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
@@ -56,6 +56,7 @@ ApplicationWindow {
         if (over !== name)
             stack = stack.concat([name])
     }
+    function leave(name) { stack = stack.filter(s => s !== name) }
     function back() {
         if (screen_ === "welcome")
             return welcomePage.back()
@@ -134,6 +135,9 @@ ApplicationWindow {
     function editImported(mode, values) { itemPanel.openFor(mode, values.subject, values) }
     function confirmDiscardImport() {
         confirmPanel.ask(qsTr("Give up this import?"), qsTr("What was read is thrown away. The PDF itself isn't touched."), qsTr("Give up"), () => importer.discard())
+    }
+    function confirmOtherRole() {
+        confirmPanel.ask(qsTr("Read another role?"), qsTr("What you checked here is replaced by the new reading, which uses your Claude plan again."), qsTr("Read another role"), () => importer.otherRole())
     }
     function newSubject() { itemPanel.openFor("subject", 0, {}) }
     function saveForm() {
@@ -221,14 +225,14 @@ ApplicationWindow {
     component TrailKey: Key { enabled: win.ready && win.free && win.screen_ === "trail" }
     component SyllabusKey: Key { enabled: win.ready && win.free && win.screen_ === "syllabus" }
 
-    Key { sequence: "1"; onActivated: win.go("today") }
-    Key { sequence: "2"; onActivated: win.go("trail") }
-    Key { sequence: "3"; onActivated: win.go("syllabus") }
-    Key { sequence: "4"; onActivated: win.go("progress") }
+    Key { sequence: "1"; enabled: win.planned && win.ready && win.free; onActivated: win.go("today") }
+    Key { sequence: "2"; enabled: win.planned && win.ready && win.free; onActivated: win.go("trail") }
+    Key { sequence: "3"; enabled: win.planned && win.ready && win.free; onActivated: win.go("syllabus") }
+    Key { sequence: "4"; enabled: win.planned && win.ready && win.free; onActivated: win.go("progress") }
     Key { sequence: "Space"; onActivated: win.space() }
     Key { sequence: "Return"; onActivated: win.enter() }
     Key { sequence: "Enter"; onActivated: win.enter() }
-    Key { sequence: "P"; onActivated: plansPanel.open() }
+    Key { sequence: "P"; enabled: win.planned && win.ready && win.free; onActivated: plansPanel.open() }
     Key { sequence: ","; onActivated: win.push("settings") }
     Key { sequence: "Up"; onActivated: win.move(-1) }
     Key { sequence: "Down"; onActivated: win.move(1) }
@@ -384,6 +388,7 @@ ApplicationWindow {
                 anchors.left: brand.visible ? brand.right : parent.left
                 anchors.leftMargin: brand.visible ? Ui.px(24) : Ui.margin - Ui.px(12)
                 height: parent.height
+                visible: win.planned
                 Repeater {
                     model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }]
                     delegate: Item {

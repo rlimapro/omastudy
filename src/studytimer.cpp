@@ -43,7 +43,7 @@ void StudyTimer::handOver(int task, int topic, const QString &kind) {
 
 void StudyTimer::restore(const State &state) {
     m_state = state;
-    m_state.paused = true;
+    m_state.paused = state.phase != Waiting;
     m_active = true;
     m_resting = false;
     m_idleSince = m_clock->monotonicMs();

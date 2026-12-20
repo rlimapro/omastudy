@@ -60,8 +60,12 @@ int remind(QGuiApplication &app, bool force) {
     Backend backend(copy.path(), &clock);
     backend.open();
     Reminders reminders = Reminders::standard();
-    const Reminders::Kind kind = force ? Reminders::Study : reminders.due(backend.currentSettings(), clock.now());
-    const QString text = kind == Reminders::None ? QString() : backend.reminderText(kind == Reminders::Evening);
+    Reminders::Kind kind = force ? Reminders::Study : reminders.due(backend.currentSettings(), clock.now());
+    QString text = kind == Reminders::None ? QString() : backend.reminderText(kind == Reminders::Evening);
+    if (kind == Reminders::Evening && text.isEmpty()) {  // nothing to say of the streak, but maybe of the hour
+        kind = reminders.due(backend.currentSettings(), clock.now(), false);
+        text = kind == Reminders::None ? QString() : backend.reminderText(false);
+    }
     if (text.isEmpty())
         return 0;
     if (!force)
@@ -188,8 +192,12 @@ int main(int argc, char *argv[]) {
         QObject::connect(&sleep, &SleepWatch::woke, &backend, &Backend::dayMayHaveTurned);
         QObject::connect(&instance, &SingleInstance::reminded, &backend, [&] {
             Reminders reminders = Reminders::standard();
-            const Reminders::Kind kind = reminders.due(backend.currentSettings(), clock->now());
-            const QString text = kind == Reminders::None ? QString() : backend.reminderText(kind == Reminders::Evening);
+            Reminders::Kind kind = reminders.due(backend.currentSettings(), clock->now());
+            QString text = kind == Reminders::None ? QString() : backend.reminderText(kind == Reminders::Evening);
+            if (kind == Reminders::Evening && text.isEmpty()) {
+                kind = reminders.due(backend.currentSettings(), clock->now(), false);
+                text = kind == Reminders::None ? QString() : backend.reminderText(false);
+            }
             if (text.isEmpty())
                 return;
             reminders.given(kind, clock->now());

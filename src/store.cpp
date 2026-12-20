@@ -52,14 +52,26 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
     int counted = 0;
     const Rows subjects = m_db.rows(
         "SELECT ps.id, ps.subject_id, ps.label, ps.scope, ps.question_count, ps.is_estimated, s.initial_level, "
-        "COALESCE(ps.points_right, e.points_right, 1) AS points "
+        "COALESCE(ps.points_right, e.points_right, 1) AS points, e.id AS part, e.question_count AS part_total "
         "FROM plan_subjects ps JOIN subjects s ON s.id = ps.subject_id LEFT JOIN exam_parts e ON e.id = ps.exam_part_id "
         "WHERE ps.plan_id = ? ORDER BY ps.position, ps.id", {plan});
+    // A test that gives only its total shares it among the subjects it has (I16).
+    QHash<int, int> given, silent;
+    for (const Row &row : subjects)
+        if (row["scope"] != "essay") {
+            given[row["part"].toInt()] += row["question_count"].toInt();
+            silent[row["part"].toInt()] += row["question_count"].toInt() <= 0;
+        }
     for (const Row &row : subjects) {
         SubjectInfo info{row["id"].toInt(), row["subject_id"].toInt(), row["label"].toString(),
                          row["question_count"].toInt(), 0, false, row["scope"] == "essay"};
         if (!info.essayOnly && info.questions > 0) {
             info.weight = info.questions * row["points"].toDouble();
+            known += info.weight;
+            ++counted;
+        } else if (const int part = row["part"].toInt(), left = row["part_total"].toInt() - given[part]; !info.essayOnly && left > 0) {
+            info.weight = left / double(silent[part]) * row["points"].toDouble();
+            info.estimated = true;
             known += info.weight;
             ++counted;
         }
@@ -69,7 +81,7 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
     }
     double total = 0;
     for (SubjectInfo &info : out.subjects) {
-        if (!info.essayOnly && info.questions <= 0) {
+        if (!info.essayOnly && info.questions <= 0 && !info.estimated) {
             info.weight = counted ? known / counted : 1;
             info.estimated = true;
         }

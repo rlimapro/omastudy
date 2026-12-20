@@ -26,7 +26,7 @@ target_link_libraries(omastudy PRIVATE omastudy_core)
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
-foreach(name planner database backend importer)
+foreach(name planner database backend importer edge edgewin days)
   add_executable(${name}_tests tests/${name}_tests.cpp src/resources.qrc)
   target_link_libraries(${name}_tests PRIVATE omastudy_core Qt6::Test)
   add_test(NAME ${name}_tests COMMAND ${name}_tests)
@@ -34,7 +34,7 @@ endforeach()
 add_executable(omastudy_tests tests/omastudy_tests.cpp src/resources.qrc)
 target_link_libraries(omastudy_tests PRIVATE omastudy_core Qt6::Test)
 add_test(NAME omastudy_tests COMMAND omastudy_tests)
-set_tests_properties(omastudy_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+set_tests_properties(omastudy_tests days_tests edge_tests edgewin_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.

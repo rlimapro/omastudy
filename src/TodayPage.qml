@@ -5,7 +5,7 @@ import QtQuick.Layouts
 Item {
     id: page
     property var app
-    readonly property var row: list.currentIndex >= 0 && list.count ? backend.todayRows.at(list.currentIndex) : null
+    readonly property var row: list.currentIndex >= 0 && list.count && backend.todayRows.revision >= 0 ? backend.todayRows.at(list.currentIndex) : null
     property string cursorKey
 
     // The next thing to start, from the cursor down, or else from the top.

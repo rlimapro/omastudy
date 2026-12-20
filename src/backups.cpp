@@ -27,16 +27,17 @@ void Backups::makeDaily(const Database &database, const QDate &day) {
     prune("omastudy-*.db", Daily);
 }
 
-void Backups::makeSpecial(const Database &database, const QString &reason, qint64 stamp) {
+void Backups::makeSpecial(const Database &database, const QString &reason, qint64 stamp, const QString &keep) {
     make(database, QString("before-%1-%2.db").arg(reason).arg(stamp));
-    prune("before-" + reason + "-*.db", Special);
+    prune("before-" + reason + "-*.db", Special, keep);
 }
 
-void Backups::prune(const QString &pattern, int keep) const {
+void Backups::prune(const QString &pattern, int keep, const QString &spare) const {
     // The names sort by date.
     const QStringList files = QDir(m_folder).entryList({pattern}, QDir::Files, QDir::Name | QDir::Reversed);
     for (int i = keep; i < files.size(); ++i)
-        QFile::remove(m_folder + "/" + files[i]);
+        if (files[i] != spare)
+            QFile::remove(m_folder + "/" + files[i]);
 }
 
 QStringList Backups::list() const { return QDir(m_folder).entryList({"*.db"}, QDir::Files, QDir::Time); }

@@ -8,7 +8,7 @@ Item {
     id: page
     property var app
     property string key
-    readonly property var row: list.count && list.currentIndex >= 0 ? backend.trailRows.at(list.currentIndex) : null
+    readonly property var row: list.count && list.currentIndex >= 0 && list.currentIndex < backend.trailRows.count && backend.trailRows.revision >= 0 ? backend.trailRows.at(list.currentIndex) : null
     readonly property var turn: row && row.row === "turn" && row.turn > 0 ? row : null
 
     function move(by) { place(list.currentIndex + by) }

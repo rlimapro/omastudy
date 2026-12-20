@@ -54,8 +54,10 @@ QString Reminders::timerText(const Settings &settings) {
     for (int day = 0; day < 7; ++day) {
         if (!studies(settings, day))
             continue;
-        if (settings.notifyStudy)
-            days[settings.weekStart[day].toString("HH:mm")] << Names[day];
+        if (settings.notifyStudy) {
+            const int real = settings.weekStart[day].hour() < Clock::TurnHour ? (day + 1) % 7 : day;
+            days[settings.weekStart[day].toString("HH:mm")] << Names[real];
+        }
         if (settings.notifyEvening) {
             // After midnight it is still that day's evening.
             const int real = settings.evening.hour() < Clock::TurnHour ? (day + 1) % 7 : day;
@@ -97,7 +99,7 @@ bool Reminders::sync(const Settings &settings, bool hasPlan) {
     return true;
 }
 
-Reminders::Kind Reminders::due(const Settings &settings, const QDateTime &now) const {
+Reminders::Kind Reminders::due(const Settings &settings, const QDateTime &now, bool evening) const {
     const QDate today = Clock::studyDay(now);
     const int weekday = today.dayOfWeek() - 1;
     if (!studies(settings, weekday))
@@ -109,7 +111,7 @@ Reminders::Kind Reminders::due(const Settings &settings, const QDateTime &now) c
         return late >= -60 && late <= 2 * 3600;
     };
     const QString date = today.toString(Qt::ISODate);
-    if (settings.notifyEvening && near(settings.evening) && !done.contains(date + " evening"))
+    if (evening && settings.notifyEvening && near(settings.evening) && !done.contains(date + " evening"))
         return Evening;
     if (settings.notifyStudy && near(settings.weekStart[weekday]) && !done.contains(date + " study"))
         return Study;

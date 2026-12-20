@@ -17,6 +17,10 @@ Item {
     function refresh() {
         if (topic)
             view = backend.topicView(topic)
+        if (topic && view.name === undefined) {  // undone, or removed
+            topic = 0
+            app.leave("topic")
+        }
     }
     function move(by) { list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + by)) }
     Connections { target: backend; function onChanged() { page.refresh() } }

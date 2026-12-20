@@ -100,6 +100,7 @@ private slots:
             const QStringList f = QString::fromUtf8(file.readLine()).trimmed().split(' ');
             if (f[0] == "case") {
                 state = makeState(bacen, f[3].toInt());
+                state.config.fillShortDays = false;
             } else if (f[0] == "day") {
                 const int d = f[1].toInt();
                 const Day day = Base + d;

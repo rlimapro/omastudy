@@ -6,8 +6,8 @@ Item {
     id: page
     property var app
     property bool inTopics: false
-    readonly property var subject: subjects.count && subjects.currentIndex >= 0 ? backend.subjectRows.at(subjects.currentIndex) : null
-    readonly property var topic: inTopics && topics.count && topics.currentIndex >= 0 ? backend.topicRows.at(topics.currentIndex) : null
+    readonly property var subject: subjects.count && subjects.currentIndex >= 0 && subjects.currentIndex < backend.subjectRows.count && backend.subjectRows.revision >= 0 ? backend.subjectRows.at(subjects.currentIndex) : null
+    readonly property var topic: inTopics && topics.count && topics.currentIndex >= 0 && topics.currentIndex < backend.topicRows.count && backend.topicRows.revision >= 0 ? backend.topicRows.at(topics.currentIndex) : null
 
     function move(by) {
         if (inTopics)

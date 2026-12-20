@@ -22,20 +22,33 @@ bool worthAsking(const QString &text) {
     return letters > 3 && small;
 }
 
-QString cropped(QString name) {
-    static const QRegularExpression head(R"(^[\d.\-–)\s]+)");
-    name = name.simplified().remove(head);
+// Without the number of an item, which a space follows: ".NET" and "3DES" are names.
+QString cropped(QString name, bool numbered = true) {
+    static const QRegularExpression head(R"(^(?:\d+(?:\.\d+)*[.)\-–]?\s+|[-–•]\s+)+)");
+    name = name.simplified();
+    static const QRegularExpression listed(R"(^\d+(?:\.\d+)*[.)]\s+)");
+    name.remove(numbered ? head : listed);
     while (name.endsWith('.') || name.endsWith(';') || name.endsWith(','))
         name.chop(1);
-    if (name.size() <= 60)
+    const int most = numbered ? 60 : 160;  // a name cut short may become another's
+    if (name.size() <= most)
         return name;
-    const int space = name.lastIndexOf(' ', 60);
-    return name.left(space > 20 ? space : 60);
+    const int space = name.lastIndexOf(' ', most);
+    return name.left(space > 20 ? space : most);
 }
 
 bool same(const QString &a, const QString &b) { return Store::key(a) == Store::key(b); }
 
 } // namespace
+
+void Proposal::Subject::take(const Subject &other) {
+    items += other.items;
+    if (scope == "essay" && other.scope != "essay")
+        part = other.part;
+    if (scope != other.scope)
+        scope = "both";
+    questions = qMin(500, questions + other.questions);
+}
 
 QList<Proposal::Topic> Proposal::Subject::topics() const {
     QList<Topic> out;
@@ -78,8 +91,10 @@ Proposal Proposal::read(const QJsonObject &answer, const DocumentText &document)
     out.board = valueOf(answer, "banca");
     out.number = valueOf(answer, "numero_edital");
     const QString exam = valueOf(answer, "data_prova");
-    if (QDate::fromString(exam, Qt::ISODate).isValid())
+    if (const QDate date = QDate::fromString(exam, Qt::ISODate); date.isValid() && date.year() >= 1990 && date.year() <= 2100)
         out.exam = exam;
+    else if (!exam.isEmpty())
+        out.oddDate = exam;
     out.tentative = answer["data_prova"].toObject()["certeza"] != "confirmada";
     out.minutes = minutesIn(valueOf(answer, "duracao_objetivas"));
     out.least = amount(valueOf(answer, "minimo_conjunto_pontos"));
@@ -158,12 +173,14 @@ Proposal Proposal::read(const QJsonObject &answer, const DocumentText &document)
             item.pageEnd = place.found() ? place.pageEnd : item.page;
             for (const QJsonValue &topic : one["assuntos"].toArray()) {
                 const QString size = topic.toObject()["tamanho"].toString();
-                const QString named = cropped(topic.toObject()["nome"].toString());
+                const QString named = cropped(topic.toObject()["nome"].toString(), false);
                 if (!Store::key(named).isEmpty())
                     item.topics << Topic{named, size == "curto" ? "short" : size == "longo" ? "long" : "normal"};
             }
             if (item.topics.isEmpty())
                 item.topics << Topic{cropped(item.quote), "normal"};
+            if (Store::key(item.topics.first().name).isEmpty())
+                continue;  // only a number
             if (place.found() && !place.layout) {
                 between(cursor, place.start);
                 cursor = place.end;
@@ -176,7 +193,14 @@ Proposal Proposal::read(const QJsonObject &answer, const DocumentText &document)
             if (head >= cursor && cursor >= 0 && (next < 0 || head < next))
                 next = head;
         between(cursor, next);
-        out.subjects << subject;
+        Subject *twin = nullptr;
+        for (Subject &before : out.subjects)
+            if (same(before.name, subject.name))
+                twin = &before;
+        if (twin)
+            twin->take(subject);
+        else
+            out.subjects << subject;
     }
     for (Part &part : out.parts) {
         int sum = 0;
@@ -210,8 +234,7 @@ void Proposal::editSubject(int at, const QString &name, int questions) {
     subjects[at].questions = qBound(0, questions, 500);
     for (int other = 0; other < subjects.size(); ++other)
         if (other != at && same(subjects[other].name, name)) {
-            subjects[other].items += subjects[at].items;
-            subjects[other].questions = qMax(subjects[other].questions, questions);
+            subjects[other].take(subjects[at]);
             subjects.removeAt(at);
             return;
         }
@@ -280,7 +303,7 @@ QJsonObject Proposal::toJson() const {
         }
         subjectList << QJsonObject{{"name", subject.name}, {"part", subject.part}, {"scope", subject.scope}, {"questions", subject.questions}, {"items", items}};
     }
-    return {{"role", role}, {"organization", organization}, {"board", board}, {"number", this->number}, {"exam", exam}, {"tentative", tentative},
+    return {{"role", role}, {"organization", organization}, {"board", board}, {"number", this->number}, {"exam", exam}, {"oddDate", oddDate}, {"tentative", tentative},
             {"minutes", minutes}, {"least", number(least)}, {"leastEssay", number(leastEssay)}, {"parts", partList}, {"subjects", subjectList},
             {"warnings", QJsonArray::fromStringList(warnings)}};
 }
@@ -293,6 +316,7 @@ Proposal Proposal::fromJson(const QJsonObject &json) {
     out.board = json["board"].toString();
     out.number = json["number"].toString();
     out.exam = json["exam"].toString();
+    out.oddDate = json["oddDate"].toString();
     out.tentative = json["tentative"].toBool();
     out.minutes = json["minutes"].toInt();
     out.least = number(json["least"]);

@@ -204,7 +204,7 @@ bool isFree(const State &state, const Topic &t) {
     if (t.blockedOutside)
         return false;
     return std::all_of(t.requires_.begin(), t.requires_.end(), [&](int r) {
-        return state.topics[r].memory || band(state.topics[r].mastery()) == Band::High;
+        return state.topics[r].weight <= 0 || depthOf(state, r) == Depth::Out || state.topics[r].memory || band(state.topics[r].mastery()) == Band::High;
     });
 }
 
@@ -524,8 +524,18 @@ QList<Task> buildDay(const State &original, Day day, const Used &before) {
             break;
         }
         if (found < 0) {
-            if (loose)
-                break;
+            if (loose) {
+                // Still room: what today's practice finishes lets its subject
+                // open another topic, rather than leaving the day empty.
+                bool opened = false;
+                for (int t : std::as_const(used))
+                    if (config.fillShortDays && !state.topics[t].memory && state.topics[t].reinforceMin <= 0) {
+                        state.topics[t].memory = review({}, 0, 3);
+                        opened = true;
+                    }
+                if (!opened)
+                    break;
+            }
             loose = true;
             continue;
         }

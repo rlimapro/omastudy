@@ -8,10 +8,13 @@
 class RowsModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    // Read beside at(), so that a binding follows what the row holds.
+    Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
 
 public:
     using QAbstractListModel::QAbstractListModel;
 
+    int revision() const { return m_revision; }
     int count() const { return m_rows.size(); }
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : m_rows.size(); }
     QVariant data(const QModelIndex &index, int role) const override {
@@ -37,18 +40,29 @@ public:
             m_rows = rows;
             endResetModel();
             emit countChanged();
+            touch();
             return;
         }
+        bool differs = false;
         for (int i = 0; i < rows.size(); ++i)
             if (rows[i] != m_rows[i]) {
+                differs = true;
                 m_rows[i] = rows[i];
                 emit dataChanged(index(i), index(i));
             }
+        if (differs)
+            touch();
     }
 
 signals:
     void countChanged();
+    void revisionChanged();
 
 private:
+    void touch() {
+        ++m_revision;
+        emit revisionChanged();
+    }
+    int m_revision = 0;
     QList<QVariantMap> m_rows;
 };

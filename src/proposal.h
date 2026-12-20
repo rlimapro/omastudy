@@ -31,6 +31,7 @@ struct Proposal {
         QString name, part, scope = "objective";
         int questions = 0;
         QList<Item> items;
+        void take(const Subject &other);  // the same subject, read or named twice
         QList<Topic> topics() const;  // each once, in order, without the removed
     };
     struct Part {
@@ -42,7 +43,8 @@ struct Proposal {
     };
 
     QString role, organization, board, number;
-    QString exam;  // ISO
+    QString exam;     // ISO
+    QString oddDate;  // what it said, when that is no date
     bool tentative = false;
     int minutes = 0;
     std::optional<double> least, leastEssay;

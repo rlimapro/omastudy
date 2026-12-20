@@ -2,7 +2,7 @@
 
 Especificação 1.2 em `../omastudy-spec.md`. **Etapa 1a implementada, testada e instalada** (`~/.local/bin/omastudy`); código neste mesmo repositório, com cópia privada no GitHub (`rlimapro/omastudy`).
 
-**Etapa 1c, primeira parte, pronta:** importar edital em PDF (tela Importar, `I`). Testada com o edital do BACEN 2024 (131 itens, todos localizados) e com uma chamada real pelo app. Falta nela: retificação, documentos acima de 400 mil caracteres, editais com dezenas de cargos (nunca testado) e o seletor de arquivos no desktop real.
+**Etapa 1c pronta (20/12/2026):** importar edital em PDF e atualizar o plano com uma retificação ou um edital novo (`I`). Testes em `tests/importer_tests.cpp`; com o Claude real e uma cópia do banco, `OMASTUDY_REAL_DB=<pasta> OMASTUDY_REAL_PDF=<pdf> build/importer_tests theRealAmendment`. Nunca testado: edital acima de 400 mil caracteres de verdade.
 
 **Etapa 1b pronta (20/12/2026):** simulados (`S` em Desempenho, ou na tarefa do dia), trilhas de base (`B` em Edital), acertos por disciplina, assuntos para reforçar, tipo de dia "simulado". Testes em `tests/mocks_tests.cpp`.
 
@@ -19,7 +19,7 @@ Especificação 1.2 em `../omastudy-spec.md`. **Etapa 1a implementada, testada e
 - Nunca conferido no desktop real: notificações e o foco ao clicar nelas, som, lembrete com o app fechado, suspensão da máquina.
 
 ## Próximas etapas
-Próxima: **retificação da 1c**. Depois: 3 (comparar editais, outros agentes, widget da barra). Avisar o usuário antes de começar cada uma.
+Só resta a **3**: widget da barra (sugerido primeiro), comparar editais e outros agentes. Avisar o usuário antes de começar cada uma.
 
 ## Como trabalhar no código
 - `bin/test` roda tudo; ver telas com `omarchy agent look app -- ./build/omastudy` (dados fictícios; `OMASTUDY_DEMO=empty|new|exam`).

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -28,7 +29,10 @@ public:
     QString trouble() const;
     // Every page under its number, and the pages with tables twice: the plain
     // text shuffles their cells.
-    QString forAgent() const;
+    QString forAgent(const QSet<int> &only = {}) const;  // the pages named, or all
+    // Runs of pages that fit in so many characters each, one page shared
+    // between a run and the next.
+    QList<QSet<int>> blocks(int characters) const;
 
     // The same characters in the same order, whatever the case, the spaces and
     // the line breaks. Nothing approximate: that would let a "not" slip by.

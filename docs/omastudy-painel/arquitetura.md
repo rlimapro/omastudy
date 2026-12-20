@@ -804,3 +804,14 @@ Pronto: fontes, material, leitor, marcações (classe `Library`, migração 4: `
 
 ## Material e leitor removidos (20/12/2026)
 O usuário preferiu buscar a teoria em outras fontes. Saíram `Library`, `Fetcher`, `PdfPage` e as telas; a migração 5 apaga `sources`, `materials` e `annotations` (a 4 continua, porque o banco dele já tinha passado por ela). O código está no commit `6639eab`. Não propor de novo sem ele pedir.
+
+## 1c concluída: retificação, editais longos e muitos cargos (20/12/2026)
+- **Entrada:** em Importar, "Novo plano" ou "Atualizar *plano ativo*". `imports.kind = 'amendment'`, com `plan_id`.
+- **`Amendment`** (`src/amendment.cpp`) é a lista de mudanças, com duas origens: a resposta do Claude (`amendment.txt/json`, substitui `esquemas/retificacao.json`) ou a comparação local de um edital completo com o plano (`compare`).
+- Documento de até 60 mil caracteres vai primeiro como retificação; o Claude responde se é `edital_completo`. Acima disso, é lido direto como edital. Há um botão para trocar a forma de leitura, e um aviso quando mais da metade dos itens sairia do plano.
+- **Comparação:** item igual pelo texto normalizado; depois pelo mais parecido na disciplina (metade das palavras em comum); item que mudou de disciplina leva os assuntos junto. Assunto com nome parecido continua sendo o mesmo e mantém o histórico. O que o usuário incluiu à mão não é proposto para sair.
+- Começam **desmarcadas**: mudança com trecho não localizado, trecho sem assunto e data de prova já passada.
+- Aplicar (`Backend::amendPlan`) é uma ação só, que `Ctrl+Z` desfaz. Item retirado recebe `removed_at`; disciplina retirada sai do plano, e o histórico fica.
+- **Documento longo** (acima de 400 mil caracteres): blocos de 300 mil, até 8, com uma página repetida. A identificação roda por bloco e junta cargos e datas; a triagem (`sonnet`, baixo, e não `opus`) escolhe as páginas do cargo, mais vizinhas e as 3 primeiras.
+- **Muitos cargos:** o campo de texto filtra a lista. Áreas com o mesmo nome de cargo aparecem com a área.
+- **Chamadas reais:** retificação nº 2 do BACEN 2024: 47 s, 3 datas incluídas, nada perdido. Edital do BACEN 2024 relido inteiro sobre o plano: 284 s, nenhuma diferença nos 130 itens. FUB 2025 (93 cargos, 62 páginas), com o limite reduzido para forçar a leitura em partes: 198 s, cargo e conteúdo certos. Um edital que passe mesmo de 400 mil caracteres não foi testado.

@@ -1,6 +1,6 @@
 # Omastudy: especificação 1.2
 
-20/12/2026 · etapas 1a, 1b e a importação da 1c implementadas. A 1.1 acrescentou discursivas, notificações e escolha do cargo. A 1.2 acrescenta o caderno de erros com o texto da questão e a revisão guiada (etapa 2).
+20/12/2026 · etapas 1a, 1b, 1c, 1d e 2 implementadas. A 1.1 acrescentou discursivas, notificações e escolha do cargo. A 1.2 acrescenta o caderno de erros com o texto da questão e a revisão guiada (etapa 2).
 
 Este documento diz **o que** o app faz. Os detalhes de implementação ficam nos anexos, em `omastudy-painel/`:
 
@@ -131,7 +131,7 @@ O visual segue o tema, os cantos e o tamanho de texto do Omarchy, ao vivo. As co
 5. O Codex sugere quais assuntos já existem no catálogo.
 6. Você resolve as pendências, dá as notas de domínio e confirma.
 
-Retificações mostram antes e depois. Sem IA, é possível colar a lista de assuntos ou digitar tudo. O app também grava, sem IA, um resumo de cada edital em `~/.local/share/omastudy/editais/<plano>.md`, com disciplinas, pesos, assuntos e datas.
+Uma retificação, ou o edital novo completo, atualiza o plano ativo: o app mostra cada mudança, antes e depois, e só aplica o que você confirmar. O que já foi estudado fica. Sem IA, é possível colar a lista de assuntos ou digitar tudo. O app também grava, sem IA, um resumo de cada edital em `~/.local/share/omastudy/editais/<plano>.md`, com disciplinas, pesos, assuntos e datas.
 
 ## 7. Material e leitor (removido)
 

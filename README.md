@@ -34,7 +34,7 @@ Follows the Omarchy theme, text size and language, in English and Brazilian Port
 | `+` / `-` | Your level in the subject or topic |
 | `N` / `Shift+N` | New topic, new subject |
 | `E` / `Del` | Edit, remove |
-| `I` | Import a PDF |
+| `I` | Import a PDF: a new plan, or what changes in this one |
 | `Ctrl+V` | Paste the syllabus |
 | `C` | Plan settings |
 | `B` | In Syllabus, foundation lessons |

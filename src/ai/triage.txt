@@ -1,0 +1,5 @@
+REGRAS:
+- O DOCUMENTO é uma parte de um edital longo. Liste as páginas úteis para o CARGO informado: quadro de provas, pontuação e mínimos, regras das discursivas, duração, datas e cronograma, conhecimentos básicos ou comuns a todos e conhecimentos específicos do cargo.
+- Conteúdo específico só de outros cargos não é útil. Na dúvida, inclua.
+- Se um conteúdo ocupa várias páginas seguidas, liste todas.
+- "pagina" é o número em [[PÁGINA n]], não o impresso no documento. Se nenhuma servir, devolva a lista vazia.

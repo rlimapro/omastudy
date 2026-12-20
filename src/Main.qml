@@ -228,6 +228,13 @@ ApplicationWindow {
     function confirmOtherRole() {
         confirmPanel.ask(qsTr("Read another role?"), qsTr("What you checked here is replaced by the new reading, which uses your Claude plan again."), qsTr("Read another role"), () => importer.otherRole())
     }
+    function confirmAmend() {
+        if (importer.view.chosen > 0)
+            confirmPanel.ask(qsTr("Update the plan?"), importer.view.chosenText + ". " + qsTr("The cycle is built again with the changes. What you have studied stays, and Ctrl+Z undoes it."), qsTr("Update"), () => { if (importer.amend()) go("syllabus") })
+    }
+    function confirmReadAgain(full) {
+        confirmPanel.ask(qsTr("Read it again?"), qsTr("What you checked here is replaced by the new reading, which uses your Claude plan again."), qsTr("Read it again"), () => importer.readAgain(full))
+    }
     function newSubject() { itemPanel.openFor("subject", 0, {}) }
     function saveForm() {
         if (screen_ === "welcome")
@@ -240,6 +247,8 @@ ApplicationWindow {
             essayPage.save()
         else if (screen_ === "mock" && mockPage.save())
             leave("mock")
+        else if (screen_ === "import" && importer.step === "draft" && importer.amending)
+            confirmAmend()
         else if (screen_ === "import" && importer.step === "draft" && !importer.view.pending)
             importPlanPanel.open()
     }
@@ -517,7 +526,13 @@ ApplicationWindow {
             { key: "Enter", text: qsTr("Edit the session"), run: () => enter() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],
-        import: importer.step === "draft" ? [
+        import: importer.step === "draft" && importer.amending ? [
+            { key: "Enter", text: qsTr("Accept or leave out"), run: () => enter() },
+            { key: "O", text: qsTr("See the page"), run: () => importPage.original() },
+            { key: "Ctrl+Enter", text: qsTr("Update the plan"), run: () => saveForm() },
+            { key: "Ctrl+Z", text: qsTr("Undo"), run: () => importer.undo() },
+            { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ] : importer.step === "draft" ? [
             { key: "Enter", text: qsTr("Edit or keep"), run: () => enter() },
             { key: "Del", text: qsTr("Remove"), run: () => importPage.remove() },
             { key: "U", text: qsTr("Next to settle"), run: () => importPage.pending() },

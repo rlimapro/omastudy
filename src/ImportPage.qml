@@ -5,26 +5,51 @@ import QtQuick.Layouts
 // From a PDF to a plan: pick the file, pick the role, check what was read.
 Item {
     id: page
+    objectName: "importPage"
     property var app
     readonly property string step: importer.step
     readonly property var view: importer.view
     property int role: -1
-    readonly property var row: step === "draft" && list.count && list.currentIndex >= 0 && list.currentIndex < importer.rows.count && importer.rows.revision >= 0 ? importer.rows.at(list.currentIndex) : null
+    readonly property bool amending: importer.amending
+    readonly property bool changing: step === "draft" && amending
+    // Dozens of roles are easier to find by typing.
+    readonly property string sought: typed.text.trim().toLowerCase()
+    readonly property var found: importer.roles.filter(r => !sought || (r.name + " " + r.area).toLowerCase().includes(sought))
+    readonly property var row: step === "draft" && !amending && list.count && list.currentIndex >= 0 && list.currentIndex < importer.rows.count && importer.rows.revision >= 0 ? importer.rows.at(list.currentIndex) : null
 
     onStepChanged: load()
     function load() {
         role = importer.roles.length && importer.roles[0].suggested ? 0 : -1
         typed.text = ""
-        if (step === "draft")
+        // What derives from the step may not have followed it yet.
+        if (step === "draft" && amending)
+            Qt.callLater(changes.load)
+        else if (step === "draft")
             list.currentIndex = Math.max(0, importer.view.pending ? importer.nextPending(-1) : 0)
     }
     function move(by) {
         if (step === "role")
-            role = !importer.roles.length ? -1 : Math.max(0, Math.min(importer.roles.length - 1, role + by))
+{
+            role = !found.length ? -1 : Math.max(0, Math.min(found.length - 1, role + by))
+            Qt.callLater(show)
+        } else if (changing)
+            changes.move(by)
         else if (step === "draft" && list.count)
             list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + by))
     }
+    function show() {
+        const line = lines.itemAt(role)
+        if (!line)
+            return
+        const y = line.mapToItem(column, 0, 0).y + column.y
+        if (y < scroll.contentY)
+            scroll.contentY = Math.max(0, y - Ui.px(20))
+        else if (y + line.height > scroll.contentY + scroll.height)
+            scroll.contentY = y + line.height - scroll.height + Ui.px(20)
+    }
     function enter() {
+        if (changing)
+            return changes.toggle()
         if (step === "idle")
             importer.choose()
         else if (step === "consent")
@@ -41,7 +66,7 @@ Item {
             edit()
     }
     function confirm() {
-        const name = typed.text.trim() || (role >= 0 ? importer.roles[role].name : "")
+        const name = role >= 0 && role < found.length ? found[role].name : typed.text.trim()
         if (name)
             importer.pickRole(name)
         else
@@ -57,15 +82,19 @@ Item {
         if (row && row.row)
             app.editImported("importNewTopic", { subject: row.subject })
     }
-    function remove() { if (row) importer.remove(row) }
+    function remove() { if (changing) changes.toggle(); else if (row) importer.remove(row) }
     function pending() {
+        if (changing)
+            return
         const next = importer.nextPending(list.currentIndex)
         if (next >= 0)
             list.currentIndex = next
     }
     function original() {
+        if (changing)
+            return changes.page()
         const quotes = row ? row.quotes : []
-        importer.showPage(quotes.length ? quotes[0].page : step === "role" && role >= 0 ? importer.roles[role].page : 0)
+        importer.showPage(quotes.length ? quotes[0].page : step === "role" && role >= 0 ? (found[role] || {}).page || 0 : 0)
     }
     function usePasted() {
         clipboard.text = ""
@@ -85,6 +114,7 @@ Item {
     Flickable {
         id: scroll
         visible: page.step !== "draft"
+        clip: true
         anchors.fill: parent
         contentHeight: Math.max(height, column.implicitHeight + 2 * Ui.margin)
         boundsBehavior: Flickable.StopAtBounds
@@ -105,11 +135,20 @@ Item {
                     case "extracting": return qsTr("Reading the file")
                     case "identifying": return qsTr("Finding out about the exam and its roles")
                     case "role": return importer.roles.length && importer.roles[0].suggested ? qsTr("Is this your role?") : qsTr("Which role is yours?")
-                    case "reading": return qsTr("Reading the tests and the topics")
+                    case "reading": return page.amending ? qsTr("Looking for what changes") : qsTr("Reading the tests and the topics")
                     case "failed": return qsTr("The syllabus couldn't be read")
                     }
-                    return qsTr("Import the syllabus")
+                    return page.amending ? qsTr("Update the plan") : qsTr("Import the syllabus")
                 }
+            }
+            Choice {
+                objectName: "importKind"
+                Layout.fillWidth: true
+                visible: backend.hasPlan && page.step === "idle"
+                label: qsTr("What to do with it")
+                options: [{ value: false, text: qsTr("New plan") }, { value: true, text: qsTr("Update “%1”").arg(backend.plan.name || "") }]
+                value: page.amending
+                onPicked: v => importer.amending = v
             }
             AppText {
                 Layout.fillWidth: true
@@ -118,7 +157,7 @@ Item {
                 muted: page.step !== "failed"
                 text: {
                     switch (page.step) {
-                    case "idle": return qsTr("Choose the PDF the exam published. Claude reads it, you say which role is yours, and then you check the subjects and topics before the plan exists.")
+                    case "idle": return page.amending ? qsTr("Choose an amendment, or the whole new notice. Claude reads it and you see each change, before and after, with the passage it comes from. What you have studied stays. The plan's subjects and topics go along with the document; your results don't.") : qsTr("Choose the PDF the exam published. Claude reads it, you say which role is yours, and then you check the subjects and topics before the plan exists.")
                     case "consent": return qsTr("The text of this document goes to Claude, through the Claude Code installed here and your own plan. It uses part of your plan's limit. Nothing about you or your studies goes with it. The privacy settings of your Claude account apply.")
                     case "identifying": return qsTr("It takes about half a minute. You can leave this screen.")
                     case "reading": return qsTr("It takes a few minutes. You can leave this screen; a notification tells you when it is ready.")
@@ -134,6 +173,7 @@ Item {
                 text: page.step === "consent" || importer.busy || (page.step === "failed" && page.view.document) ? page.view.file + (page.step === "consent" ? ", " + page.view.pages : "") : ""
                 wrapMode: Text.WrapAnywhere
             }
+            AppText { Layout.fillWidth: true; visible: text !== ""; text: page.view.part || ""; muted: true; wrapMode: Text.Wrap }
             AppText { visible: importer.busy; text: Ui.clock(importer.seconds); font.pixelSize: Math.round(Ui.base * 2.4); muted: true }
             AppText { Layout.fillWidth: true; visible: page.step === "role" && text !== ""; text: page.view.note || ""; color: roles.warning; wrapMode: Text.Wrap }
 
@@ -143,8 +183,21 @@ Item {
                 visible: page.step === "role"
                 Layout.fillWidth: true
                 spacing: 0
+                AppField {
+                    id: typed
+                    objectName: "roleName"
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: Ui.px(10)
+                    placeholderText: qsTr("Or type the role as the syllabus names it")
+                    onTextEdited: page.role = page.found.length && page.sought ? 0 : -1
+                    onAccepted: page.confirm()
+                    Keys.onUpPressed: page.move(-1)
+                    Keys.onDownPressed: page.move(1)
+                }
+                AppText { visible: importer.roles.length > 8; Layout.bottomMargin: Ui.px(6); text: qsTr("%1 of %2 roles").arg(page.found.length).arg(importer.roles.length); muted: true; small: true }
                 Repeater {
-                    model: page.step === "role" ? importer.roles : []
+                    id: lines
+                    model: page.step === "role" ? page.found : []
                     delegate: Item {
                         id: line
                         required property var modelData
@@ -155,7 +208,7 @@ Item {
                         Accessible.name: modelData.name
                         RowGround {
                             current: line.modelData.suggested
-                            cursor: line.index === page.role && !typed.activeFocus
+                            cursor: line.index === page.role && (!typed.activeFocus || page.sought !== "")
                             onClicked: page.role = line.index
                             onDoubleClicked: { page.role = line.index; page.confirm() }
                         }
@@ -179,14 +232,6 @@ Item {
                         }
                     }
                 }
-                AppField {
-                    id: typed
-                    objectName: "roleName"
-                    Layout.fillWidth: true
-                    Layout.topMargin: Ui.px(14)
-                    placeholderText: qsTr("Or type the role as the syllabus names it")
-                    onAccepted: page.confirm()
-                }
             }
 
             Flow {
@@ -201,13 +246,22 @@ Item {
                 AppButton { visible: page.step === "role" && page.view.hasPages; text: qsTr("See the page"); key: "O"; onClicked: page.original() }
                 AppButton { visible: page.step === "failed" && page.view.document && page.view.role !== ""; text: qsTr("Read another role"); onClicked: importer.otherRole() }
                 AppButton { visible: importer.busy; text: qsTr("Cancel"); onClicked: importer.cancel() }
+                AppButton { visible: page.step === "failed" && page.amending && page.view.document && !page.view.role; text: qsTr("Read as a whole notice"); onClicked: importer.readAgain(true) }
                 AppButton { visible: (page.step === "consent" || page.step === "role" || page.step === "failed") && page.view.document; text: qsTr("Give up"); onClicked: page.app.confirmDiscardImport() }
             }
         }
     }
 
+    AmendmentView {
+        id: changes
+        visible: page.changing
+        app: page.app
+        anchors.fill: parent
+        anchors.margins: Ui.margin
+        anchors.bottomMargin: 0
+    }
     GridLayout {
-        visible: page.step === "draft"
+        visible: page.step === "draft" && !page.amending
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
@@ -234,7 +288,7 @@ Item {
                 Layout.fillHeight: true
                 Layout.topMargin: Ui.px(12)
                 clip: true
-                model: importer.rows
+                model: importer.amending ? null : importer.rows
                 boundsBehavior: Flickable.StopAtBounds
                 highlightMoveDuration: 0
                 ScrollBar.vertical: ScrollMark {}

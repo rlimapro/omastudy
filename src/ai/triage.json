@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paginas"
+  ],
+  "properties": {
+    "paginas": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    }
+  }
+}

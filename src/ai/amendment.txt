@@ -1,0 +1,13 @@
+REGRAS:
+- O DOCUMENTO é uma publicação sobre um concurso. PLANO_ATUAL é o plano de estudo feito a partir do edital anterior, para o cargo em "cargo".
+- tipo: "somente_alteracoes" se o documento lista mudanças em um edital; "edital_completo" se traz o edital inteiro, com as provas e o conteúdo programático completos (nesse caso, deixe as listas vazias); "nao_relacionado" se é de outro concurso ou não trata de edital.
+- Liste em alteracoes só o que o documento muda em relação a PLANO_ATUAL e que vale para o cargo do plano. O que ele não cita continua igual: nunca exclua algo por não aparecer. Não liste mudança que só vale para outro cargo. Se o valor novo já é o do plano, não liste.
+- Use em alvo_id o "id" recebido em PLANO_ATUAL. Nunca invente um id, salvo ao incluir disciplina, quando você cria "nova1", "nova2"...
+- alterar: campo é o nome do campo em PLANO_ATUAL, e valor_novo é o valor. Campos aceitos: plano (cargo, data_prova, duracao_minutos, minimo_pontos, minimo_discursivas); prova (nome, questoes, alternativas, pontos_por_acerto, pontos_por_erro, minimo_pontos, linhas_max, pontos); data (nome, inicio, fim); disciplina (nome, questoes); item (texto, com a redação completa nova, e assuntos com todos os assuntos do item depois da mudança).
+- incluir: disciplina (nome, e valor_novo com a quantidade de questões); item (disciplina_id, valor_novo com o texto, e assuntos); data (nome, inicio, fim).
+- excluir: disciplina, item ou data.
+- Mudança na data da prova objetiva: altere data_prova do plano e também a data correspondente. Se o documento não muda a data da prova, não mexa em data_prova.
+- Assuntos: o que você procuraria em um site de questões, até 60 caracteres. Se o item já tem o assunto em PLANO_ATUAL, repita o nome idêntico. "tamanho": curto (até 1h de estudo), normal ou longo (mais de 2h30).
+- Datas em AAAA-MM-DD. "trecho" é cópia literal da parte do documento que traz o valor novo, ou a exclusão, com até 300 caracteres. "pagina" é o número em [[PÁGINA n]].
+- O que muda para o candidato mas não cabe nesses campos (vagas, cotas, documentos, recursos) vai em avisos, com uma frase simples cada, no máximo 8.
+- Campos que não se aplicam ficam vazios.

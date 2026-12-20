@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agent.h"
+#include "amendment.h"
 #include "backend.h"
 #include "filepicker.h"
 #include "proposal.h"
@@ -21,6 +22,8 @@ class Importer : public QObject {
     Q_PROPERTY(int seconds READ seconds NOTIFY ticked)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
+    // The next document updates the active plan, instead of starting another.
+    Q_PROPERTY(bool amending READ amending WRITE setAmending NOTIFY changed)
 
 public:
     Importer(Backend *backend, Agent *agent, FilePicker *picker, const QString &folder, Clock *clock, QObject *parent = nullptr);
@@ -31,7 +34,10 @@ public:
     RowsModel *rows() { return &m_rows; }
     int seconds() const { return m_busySince.isValid() ? int(m_busySince.elapsed() / 1000) : 0; }
     bool busy() const { return m_step == "extracting" || m_step == "identifying" || m_step == "reading"; }
-    bool canUndo() const { return !m_before.isEmpty(); }
+    bool canUndo() const { return !m_before.isEmpty() || !m_changesBefore.isEmpty(); }
+    bool amending() const { return m_amending; }
+    void setAmending(bool on);
+    const Amendment &amendment() const { return m_amendment; }
     const Proposal &proposal() const { return m_proposal; }
 
     Q_INVOKABLE void choose();
@@ -52,7 +58,13 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE int nextPending(int after) const;
     Q_INVOKABLE void showPage(int page);  // answers with pageReady
+    Q_INVOKABLE void toggle(int change);
+    Q_INVOKABLE bool amend();
+    Q_INVOKABLE void readAgain(bool full);  // as a whole notice, or as a list of changes
     Q_INVOKABLE bool create(const QVariantMap &values);
+
+    // More than this is read in blocks; the tests lower them.
+    inline static int maxCharacters = 400000, blockCharacters = 300000;
 
     void refresh();  // texts, after a change of language
 
@@ -68,7 +80,15 @@ private:
     void load();
     void setStep(const QString &step, const QString &error = {});
     void extracted(const QString &name, const QByteArray &bytes, const QString &raw, const QString &layout, int pages);
+    void begin();
     void identify();
+    void readChanges();
+    void triage();
+    void nextBlock();
+    void askSyllabus();
+    void mergeOverview(const QJsonObject &answer);
+    void draft(const QString &message);
+    void buildChanges();
     void readSyllabus();
     void answered(const QJsonObject &answer);
     void failed(const QString &code, qint64 resumeAt);
@@ -90,6 +110,17 @@ private:
     DocumentText m_text;
     QJsonObject m_overview;
     Proposal m_proposal;
+    Amendment m_amendment;
+    QList<Amendment> m_changesBefore;
+    bool m_amending = false, m_full = false;
+    int m_plan = 0;
+    // A document too long to be read at once goes in parts.
+    QString m_asking;  // overview, changes, triage or syllabus
+    QList<QSet<int>> m_blocks;
+    int m_block = 0;
+    QJsonObject m_current;
+    QSet<int> m_useful;
+    QString m_usefulFor;
     QList<Proposal> m_before;
     QVariantMap m_view;
     QVariantList m_roles;

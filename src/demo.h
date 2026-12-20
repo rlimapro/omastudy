@@ -19,6 +19,7 @@ public:
     explicit ScriptedAgent(const QString &folder) : m_folder(folder) {}
     void ask(const Request &request) override;
     void cancel() override { ++m_turn; }
+    void answerFrom(const QString &folder) { m_folder = folder; }
     QList<Request> asked;
     QString trouble;  // fails with this code instead
 

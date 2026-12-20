@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "amendment.h"
 
 #include <QDir>
 #include <QJsonArray>
@@ -1169,6 +1170,166 @@ int Backend::createPlan(const QString &name, int options, const QString &start, 
     if (id)
         needRestart("first");
     return id;
+}
+
+bool Backend::amendPlan(const Amendment &amendment, int plan, int document, int import) {
+    if (!m_db || !amendment.chosen())
+        return false;
+    if (plan != m_plan) {
+        emit toast(tr("Make “%1” the active plan first.").arg(m_db->value("SELECT name FROM plans WHERE id = ?", {plan}).toString()), false);
+        return false;
+    }
+    if (m_timer.active()) {
+        emit toast(tr("Finish the current task first."), false);
+        return false;
+    }
+    auto optional = [](const QString &value) { return value.isEmpty() ? QVariant() : QVariant(value); };
+    auto amount = [](const QString &value) { return value.isEmpty() ? QVariant() : QVariant(value.toDouble()); };
+    auto whole = [](const QString &value) { return value.toInt() > 0 ? QVariant(value.toInt()) : QVariant(); };
+    QHash<QString, int> made;
+    // An id of the plan as it was read, or of something added just now. What
+    // has left the plan since is no longer there.
+    auto idOf = [&](const QString &id, const char *table) {
+        if (made.contains(id))
+            return made[id];
+        return m_db->value(QString("SELECT id FROM %1 WHERE id = ?").arg(QLatin1String(table)), {id.mid(1).toInt()}).toInt();
+    };
+    bool fresh = false;
+    for (const Amendment::Change &change : amendment.changes)
+        fresh = fresh || (change.on && change.op == "add" && change.target == "subject");
+    return performThenRestart("syllabus_changed", tr("update the plan"), [&] {
+        if (m_db->value("SELECT 1 FROM plan_documents WHERE plan_id = ? AND document_id = ?", {plan, document}).isNull())
+            m_db->insert("plan_documents", {{"plan_id", plan}, {"document_id", document}, {"kind", amendment.full ? "syllabus" : "amendment"}, {"added_at", m_clock->secs()}});
+        auto link = [&](int item, int subject, const QList<Amendment::Topic> &topics) {
+            QSet<int> linked;
+            for (const Amendment::Topic &topic : topics) {
+                const int id = topic.id && !m_db->value("SELECT 1 FROM topics WHERE id = ?", {topic.id}).isNull() ? topic.id : topicFor(subject, topic.name, topic.size, false);
+                if (linked.contains(id))
+                    continue;
+                linked << id;
+                m_db->insert("syllabus_item_topics", {{"item_id", item}, {"topic_id", id}});
+            }
+        };
+        // Tests, then subjects, then the rest, which may belong to them.
+        for (const char *target : {"plan", "part", "date", "subject", "item"})
+            for (const Amendment::Change &change : amendment.changes) {
+                if (!change.on || change.target != QLatin1String(target))
+                    continue;
+                const QString &now = change.after, &field = change.field;
+                if (change.target == "plan") {
+                    if (field == "data_prova") {
+                        // The plan can't start after its exam.
+                        m_db->run("UPDATE plans SET start_on = ? WHERE id = ? AND start_on > ?", {qMin(now, Store::iso(todayNumber())), plan, now});
+                        m_db->update("plans", plan, {{"exam_on", now}, {"exam_is_tentative", 0}});
+                    } else if (field == "edital_publicado") {
+                        m_db->update("plans", plan, {{"notice_out", 1}});
+                    } else {
+                        m_db->update("plans", plan, field == "cargo" ? Row{{"role_name", now}}
+                                                    : field == "duracao_minutos" ? Row{{"exam_minutes", whole(now)}}
+                                                    : field == "minimo_pontos" ? Row{{"min_total_points", amount(now)}} : Row{{"min_essay_points", amount(now)}});
+                    }
+                } else if (change.target == "part") {
+                    if (change.op == "add") {
+                        const QJsonObject from = change.value;
+                        const QString kind = from["kind"].toString();
+                        made[change.id] = m_db->insert("exam_parts", {{"plan_id", plan}, {"position", m_db->value("SELECT COALESCE(MAX(position), 0) + 1 FROM exam_parts WHERE plan_id = ?", {plan})},
+                                                                     {"name", change.name}, {"kind", kind}, {"question_count", from["questions"].toInt() ? QVariant(from["questions"].toInt()) : QVariant()},
+                                                                     {"option_count", kind == "objective" ? QVariant(from["options"].toInt()) : QVariant()}, {"points_right", from["right"].toDouble(1)},
+                                                                     {"points_wrong", from["wrong"].toDouble()}, {"points_blank", from["blank"].toDouble()}, {"min_points", amount(from["least"].toString())},
+                                                                     {"essay_rule", kind == "essay" && !from["essay"].toObject().isEmpty() ? QVariant(toJson(from["essay"].toObject().toVariantMap())) : QVariant()}});
+                        continue;
+                    }
+                    const int id = idOf(change.id, "exam_parts");
+                    if (!id)
+                        continue;
+                    if (change.op == "remove") {
+                        m_db->run("DELETE FROM exam_parts WHERE id = ?", {id});
+                    } else if (field == "linhas_max" || field == "pontos") {
+                        QJsonObject rule = QJsonDocument::fromJson(m_db->value("SELECT essay_rule FROM exam_parts WHERE id = ?", {id}).toString().toUtf8()).object();
+                        rule[field] = QJsonObject{{"valor", now}, {"trecho", change.quote}, {"pagina", change.page}};
+                        m_db->update("exam_parts", id, {{"essay_rule", toJson(rule.toVariantMap())}});
+                    } else {
+                        m_db->update("exam_parts", id, field == "nome" ? Row{{"name", now}} : field == "questoes" ? Row{{"question_count", whole(now)}}
+                                                       : field == "alternativas" ? Row{{"option_count", whole(now)}} : field == "pontos_por_acerto" ? Row{{"points_right", now.toDouble()}}
+                                                       : field == "pontos_por_erro" ? Row{{"points_wrong", now.toDouble()}} : Row{{"min_points", amount(now)}});
+                    }
+                } else if (change.target == "date") {
+                    const QVariant page = change.page > 0 ? QVariant(change.page) : QVariant();
+                    if (change.op == "add") {
+                        m_db->insert("plan_dates", {{"plan_id", plan}, {"document_id", document}, {"kind", change.value["tipo"].toString()}, {"name", change.name},
+                                                    {"starts_on", change.value["inicio"].toString()}, {"ends_on", optional(change.value["fim"].toString())},
+                                                    {"quote", optional(change.quote)}, {"page", page}});
+                        continue;
+                    }
+                    const int id = idOf(change.id, "plan_dates");
+                    if (!id)
+                        continue;
+                    if (change.op == "remove") {
+                        m_db->run("DELETE FROM plan_dates WHERE id = ?", {id});
+                        continue;
+                    }
+                    // One end may move past the other before its own turn comes.
+                    Row row{{"document_id", document}, {"quote", optional(change.quote)}, {"page", page}};
+                    if (field == "nome")
+                        row["name"] = now;
+                    const Row was = m_db->row("SELECT starts_on, ends_on FROM plan_dates WHERE id = ?", {id});
+                    if (field == "inicio") {
+                        row["starts_on"] = now;
+                        if (was["ends_on"].toString() < now)
+                            row["ends_on"] = QVariant();
+                    }
+                    if (field == "fim")
+                        row["ends_on"] = now >= was["starts_on"].toString() ? QVariant(now) : QVariant();
+                    m_db->update("plan_dates", id, row);
+                } else if (change.target == "subject") {
+                    if (change.op == "add") {
+                        const int id = made[change.id] = addPlanSubject(change.name);
+                        const int part = idOf(change.value["prova_id"].toString(), "exam_parts");
+                        Row row{{"question_count", whole(change.value["questoes"].toString())}, {"scope", change.value["cobrada_em"].toString()}};
+                        if (part)
+                            row["exam_part_id"] = part;
+                        m_db->update("plan_subjects", id, row);
+                        continue;
+                    }
+                    const int id = idOf(change.id, "plan_subjects");
+                    if (!id)
+                        continue;
+                    if (change.op == "remove")
+                        m_db->run("DELETE FROM plan_subjects WHERE id = ?", {id});
+                    else if (field == "prova_id") {
+                        if (const int part = idOf(now, "exam_parts"))
+                            m_db->update("plan_subjects", id, {{"exam_part_id", part}});
+                    } else
+                        m_db->update("plan_subjects", id, field == "nome" ? Row{{"label", now}} : field == "questoes" ? Row{{"question_count", whole(now)}} : Row{{"scope", now}});
+                } else {
+                    if (change.op == "add") {
+                        const int subject = idOf(change.parent, "plan_subjects");
+                        if (!subject)
+                            continue;
+                        const int id = m_db->insert("syllabus_items", {{"plan_subject_id", subject}, {"position", m_db->value("SELECT COALESCE(MAX(position), 0) + 1 FROM syllabus_items WHERE plan_subject_id = ?", {subject})},
+                                                                       {"number_label", optional(change.value["numero"].toString())}, {"text", now}, {"document_id", document},
+                                                                       {"page_start", change.page > 0 ? QVariant(change.page) : QVariant()}, {"page_end", change.page > 0 ? QVariant(change.page) : QVariant()},
+                                                                       {"check_status", change.doubt.isEmpty() ? "verified" : "accepted"}});
+                        link(id, subject, change.topics);
+                        continue;
+                    }
+                    const int id = idOf(change.id, "syllabus_items");
+                    if (!id)
+                        continue;
+                    if (change.op == "remove") {
+                        m_db->update("syllabus_items", id, {{"removed_at", m_clock->secs()}});
+                        continue;
+                    }
+                    m_db->update("syllabus_items", id, {{"text", now}, {"document_id", document}, {"page_start", change.page > 0 ? QVariant(change.page) : QVariant()},
+                                                        {"page_end", change.page > 0 ? QVariant(change.page) : QVariant()}, {"check_status", change.doubt.isEmpty() ? "verified" : "accepted"}});
+                    if (!change.topics.isEmpty()) {
+                        m_db->run("DELETE FROM syllabus_item_topics WHERE item_id = ?", {id});
+                        link(id, m_db->value("SELECT plan_subject_id FROM syllabus_items WHERE id = ?", {id}).toInt(), change.topics);
+                    }
+                }
+            }
+        m_db->update("imports", import, {{"status", "confirmed"}});
+    }, fresh ? tr("Plan updated. Set your level in the new subjects.") : tr("Plan updated. What you had studied is kept."));
 }
 
 bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, const QVariantMap &values, int document, int import) {

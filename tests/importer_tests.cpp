@@ -14,6 +14,37 @@ QString data(const char *name) {
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
 }
 
+// Answers what the test hands it, one task at a time.
+struct Canned : Agent {
+    QHash<QString, QList<QJsonObject>> answers;
+    QList<Request> asked;
+    int turn = 0;
+    void ask(const Request &request) override {
+        asked << request;
+        const QString task = request.prompt.section("TAREFA: ", 1).section(',', 0, 0);
+        const QJsonObject answer = answers[task].isEmpty() ? QJsonObject() : answers[task].size() > 1 ? answers[task].takeFirst() : answers[task].first();
+        QTimer::singleShot(0, this, [this, answer, mine = ++turn] { if (mine == turn) emit answered(answer); });
+    }
+    void cancel() override { ++turn; }
+};
+
+QJsonObject object(const QString &text) {
+    QJsonParseError error;
+    const QJsonObject out = QJsonDocument::fromJson(text.toUtf8(), &error).object();
+    if (error.error)
+        qFatal("%s", qPrintable(error.errorString() + " in " + text.mid(qMax(0, error.offset - 60), 100)));
+    return out;
+}
+
+// One change as the agent lists it; what isn't given stays empty.
+QJsonObject change(QJsonObject given) {
+    for (const char *key : {"operacao", "alvo", "alvo_id", "campo", "valor_novo", "disciplina_id", "nome", "inicio", "fim", "trecho"})
+        if (!given.contains(QLatin1String(key)))
+            given[QLatin1String(key)] = "";
+    given["pagina"] = 1;
+    return given;
+}
+
 struct NoPicker : FilePicker {
     void openPdf() override {}
 };
@@ -195,6 +226,184 @@ private slots:
         QTRY_COMPARE(importer->step(), QString("draft"));
     }
 
+    // A plan made from the fixture, with a little study in it.
+    void plan() {
+        toDraft();
+        for (int at = importer->nextPending(-1); at >= 0; at = importer->nextPending(-1))
+            importer->settle(importer->rows()->at(at), true);
+        app->setVisiting(true);
+        QVERIFY(importer->create({{"name", "IEX"}, {"options", 2}, {"start", "2027-02-01"}, {"exam", "2027-06-13"}}));
+        app->setVisiting(false);
+    }
+    QString idOf(const QString &item) { return "i" + app->database()->value("SELECT id FROM syllabus_items WHERE text LIKE ?", {item}).toString(); }
+    int rowOf(const QString &name) {
+        for (int i = 0; i < importer->rows()->count(); ++i)
+            if (importer->rows()->at(i)["name"].toString().contains(name))
+                return i;
+        return -1;
+    }
+
+    void anAmendmentChangesOnlyWhatItSays() {
+        plan();
+        const int subjects = count("SELECT COUNT(*) FROM plan_subjects"), items = count("SELECT COUNT(*) FROM syllabus_items");
+        const int git = count("SELECT id FROM topics WHERE name = 'Git'");
+        QVERIFY(git);
+        Canned canned;
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        importer->setAmending(true);
+        const QString text = "EDITAL Nº 2 – IEX. No item 5, onde se lê: Git, leia-se: Git, GitHub e GitLab. A prova objetiva passa para 20/6/2027. "
+                             "Fica incluído o item 9 Contêineres com Docker. Fica excluído o item Crase. Inclui-se a disciplina Ética no serviço público, com 5 questões: 1 Código de ética. "
+                             "As vagas para pessoas com deficiência passam a 4. A remuneração continua igual à do edital anterior, sem outras mudanças.";
+        const QString ti = "s" + app->database()->value("SELECT id FROM plan_subjects ORDER BY position DESC LIMIT 1").toString();
+        const QJsonArray changes{
+            change({{"operacao", "alterar"}, {"alvo", "plano"}, {"alvo_id", "plano"}, {"campo", "data_prova"}, {"valor_novo", "2027-06-20"}, {"trecho", "A prova objetiva passa para 20/6/2027"}}),
+            change({{"operacao", "alterar"}, {"alvo", "item"}, {"alvo_id", idOf("%Git%")}, {"campo", "texto"}, {"valor_novo", "Git, GitHub e GitLab."}, {"trecho", "Git, GitHub e GitLab."},
+                    {"assuntos", QJsonArray{QJsonObject{{"nome", "Git"}, {"tamanho", "normal"}}, QJsonObject{{"nome", "Plataformas de hospedagem"}, {"tamanho", "curto"}}}}}),
+            change({{"operacao", "incluir"}, {"alvo", "item"}, {"disciplina_id", "nova1"}, {"valor_novo", "Código de ética."}, {"trecho", "1 Código de ética."}}),
+            change({{"operacao", "incluir"}, {"alvo", "disciplina"}, {"alvo_id", "nova1"}, {"nome", "Ética no serviço público"}, {"valor_novo", "5"}, {"trecho", "Ética no serviço público, com 5 questões"}}),
+            change({{"operacao", "incluir"}, {"alvo", "item"}, {"disciplina_id", ti}, {"valor_novo", "Contêineres com Docker."}, {"trecho", "Contêineres com Docker."}}),
+            change({{"operacao", "excluir"}, {"alvo", "item"}, {"alvo_id", idOf("%crase%")}, {"trecho", "Fica excluído o item Crase"}}),
+            change({{"operacao", "alterar"}, {"alvo", "disciplina"}, {"alvo_id", ti}, {"campo", "questoes"}, {"valor_novo", "30"}, {"trecho", "esta frase ninguém escreveu"}}),
+            change({{"operacao", "excluir"}, {"alvo", "item"}, {"alvo_id", "i999"}, {"trecho", "sem outras mudanças"}}),
+            change({{"operacao", "alterar"}, {"alvo", "plano"}, {"alvo_id", "plano"}, {"campo", "cargo"}, {"valor_novo", "Analista de Sistemas"}, {"trecho", "EDITAL"}})};
+        canned.answers["amendment"] = {QJsonObject{{"tipo", "somente_alteracoes"}, {"alteracoes", changes}, {"avisos", QJsonArray{"Mudam as vagas para pessoas com deficiência."}}}};
+        QVERIFY(importer->openText(text));
+        QTRY_COMPARE(importer->step(), QString("draft"));
+        QCOMPARE(canned.asked.size(), 1);
+        QVERIFY(canned.asked[0].prompt.contains("PLANO_ATUAL") && canned.asked[0].prompt.contains(ti));
+        QVERIFY(!canned.asked[0].prompt.contains("correct"));  // nothing about the results
+        // What is the same already isn't a change, and what has no place is told.
+        QCOMPARE(importer->amendment().changes.size(), 7);
+        QCOMPARE(importer->view()["warnings"].toStringList().size(), 2);
+        const QVariantMap invented = importer->rows()->at(rowOf("Questions"));
+        QVERIFY(!invented["on"].toBool() && !invented["doubt"].toString().isEmpty());
+        // Nothing happens before the whole is confirmed; leaving loses nothing.
+        QCOMPARE(count("SELECT COUNT(*) FROM plan_subjects"), subjects);
+        importer->toggle(importer->rows()->at(rowOf("The whole subject"))["change"].toInt());
+        QVERIFY(!importer->rows()->at(rowOf("Código de ética"))["on"].toBool());
+        QVERIFY(importer->canUndo());
+        importer->undo();
+        QVERIFY(importer->rows()->at(rowOf("Código de ética"))["on"].toBool());
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        QCOMPARE(importer->step(), QString("draft"));
+        QVERIFY(importer->amending());
+        QVERIFY(importer->rows()->at(rowOf("Código de ética"))["on"].toBool());
+        QVERIFY(importer->amend());
+        QCOMPARE(importer->step(), QString("idle"));
+        QCOMPARE(app->database()->value("SELECT exam_on FROM plans").toString(), QString("2027-06-20"));
+        QCOMPARE(count("SELECT COUNT(*) FROM plan_subjects"), subjects + 1);
+        QCOMPARE(count("SELECT question_count FROM plan_subjects ORDER BY position DESC LIMIT 1"), 5);
+        QCOMPARE(count("SELECT COUNT(*) FROM syllabus_items WHERE removed_at IS NULL"), items + 2 - 1);
+        QCOMPARE(count("SELECT COUNT(*) FROM syllabus_items WHERE removed_at IS NOT NULL"), 1);
+        // The topic is the same one, with one more beside it.
+        QCOMPARE(count("SELECT COUNT(*) FROM syllabus_item_topics x JOIN syllabus_items i ON i.id = x.item_id WHERE i.text LIKE 'Git,%'"), 2);
+        QCOMPARE(count("SELECT COUNT(*) FROM syllabus_item_topics WHERE topic_id = " + QString::number(git)), 1);
+        QCOMPARE(count("SELECT COUNT(*) FROM plan_documents WHERE kind = 'amendment'"), 1);
+        QCOMPARE(app->database()->rows("PRAGMA foreign_key_check").size(), 0);
+        app->undo();
+        QCOMPARE(count("SELECT COUNT(*) FROM plan_subjects"), subjects);
+        QCOMPARE(count("SELECT COUNT(*) FROM syllabus_items WHERE removed_at IS NULL"), items);
+        QCOMPARE(importer->step(), QString("draft"));
+    }
+
+    void aWholeNoticeIsComparedHere() {
+        plan();
+        app->database()->run("UPDATE plans SET notice_out = 0, exam_on = NULL");
+        const int items = count("SELECT COUNT(*) FROM syllabus_items"), git = count("SELECT id FROM topics WHERE name = 'Git'");
+        Canned canned;
+        canned.answers["amendment"] = {QJsonObject{{"tipo", "edital_completo"}}};
+        canned.answers["overview"] = {object(data("overview.json"))};
+        QJsonObject same = object(data("syllabus.json"));
+        canned.answers["syllabus"] = {same};
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        importer->setAmending(true);
+        QVERIFY(importer->openText(data("edital.txt") + "\nNova edição."));
+        QTRY_COMPARE(importer->step(), QString("role"));
+        QVERIFY(canned.asked.last().prompt.contains("ÁREA PREFERIDA: Analista de Sistemas"));
+        importer->pickRole("Analista de Sistemas");
+        QTRY_COMPARE(importer->step(), QString("draft"));
+        // The same notice again: the date and the notice being out, and
+        // nothing about what is asked.
+        for (const Amendment::Change &one : importer->amendment().changes)
+            QVERIFY2(one.target == "plan" || !one.on, qPrintable(one.op + ' ' + one.target + ' ' + one.field + ' ' + one.name + ": " + one.before + " > " + one.after));
+        QVERIFY(rowOf("Exam date") >= 0 && rowOf("Notice") >= 0);
+
+        // Another one: an item reworded, one gone, one new, a subject renamed.
+        QString other = data("syllabus.json"), text = data("edital.txt");
+        importer->discard();
+        QJsonArray subjects = same["disciplinas"].toArray();
+        QJsonObject last = subjects.last().toObject();
+        QJsonArray list = last["itens"].toArray();
+        const QString gone = list[0].toObject()["trecho"].toString();
+        list.removeAt(0);
+        list << QJsonObject{{"numero", "9"}, {"trecho", "Inteligência artificial generativa."}, {"pagina", 2}, {"assuntos", QJsonArray{QJsonObject{{"nome", "IA generativa"}, {"tamanho", "longo"}}}}};
+        last["itens"] = list;
+        subjects[subjects.size() - 1] = last;
+        same["disciplinas"] = subjects;
+        canned.answers["syllabus"] = {same};
+        importer->setAmending(true);
+        text.replace(gone, "Inteligência artificial generativa.");
+        QVERIFY(importer->openText(text));
+        QTRY_COMPARE(importer->step(), QString("role"));
+        importer->pickRole("Analista de Sistemas");
+        QTRY_COMPARE(importer->step(), QString("draft"));
+        QCOMPARE(importer->rows()->at(rowOf("Inteligência"))["op"].toString(), QString("add"));
+        QCOMPARE(importer->rows()->at(rowOf(gone))["op"].toString(), QString("remove"));
+        QVERIFY(importer->amend());
+        QCOMPARE(count("SELECT notice_out FROM plans"), 1);
+        QCOMPARE(count("SELECT COUNT(*) FROM syllabus_items WHERE removed_at IS NULL"), items);
+        QCOMPARE(count("SELECT id FROM topics WHERE name = 'Git'"), git);
+    }
+
+    void anUnrelatedDocumentIsRefused() {
+        plan();
+        Canned canned;
+        canned.answers["amendment"] = {QJsonObject{{"tipo", "nao_relacionado"}}};
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        importer->setAmending(true);
+        QVERIFY(importer->openText(QString("Receita de bolo de cenoura. ").repeated(20)));
+        QTRY_COMPARE(importer->step(), QString("failed"));
+        QVERIFY(importer->view()["error"].toString().contains("this plan"));
+        importer->discard();
+        QVERIFY(!importer->amending());
+    }
+
+    void aLongNoticeIsReadInParts() {
+        // 150 pages of other roles, then the fixture.
+        QStringList pages;
+        for (int i = 0; i < 150; ++i)
+            pages << QString("Cargo %1. ").arg(i) + QString("Conteúdo específico de outro cargo, que não interessa aqui. ").repeated(55);
+        const QString text = pages.join('\f') + '\f' + data("edital.txt");
+        Canned canned;
+        QJsonObject first = object(data("overview.json")), second = first, middle = first;
+        const QJsonArray roles = first["cargos"].toArray();
+        first["cargos"] = QJsonArray{roles[1]};
+        first["sugerido_id"] = "";
+        canned.answers["overview"] = {first, second};
+        canned.answers["triage"] = {QJsonObject{{"paginas", QJsonArray()}}, QJsonObject{{"paginas", QJsonArray{151, 152}}}};
+        canned.answers["syllabus"] = {object(data("syllabus.json"))};
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        QVERIFY(importer->openText(text));
+        importer->agree();
+        QTRY_COMPARE(importer->step(), QString("role"));
+        QCOMPARE(canned.asked.size(), 2);
+        QCOMPARE(importer->roles().size(), 2);  // each once
+        QVERIFY(importer->roles().first().toMap()["suggested"].toBool());
+        importer->pickRole("Analista de Sistemas");
+        QVERIFY(!importer->view()["part"].toString().isEmpty());
+        QTRY_COMPARE(importer->step(), QString("draft"));
+        QCOMPARE(canned.asked.size(), 5);
+        const QString sent = canned.asked.last().prompt;
+        QVERIFY(sent.contains("[[PÁGINA 1]]") && sent.contains("[[PÁGINA 150]]") && sent.contains("[[PÁGINA 152]]"));
+        QVERIFY(!sent.contains("[[PÁGINA 40]]"));
+        QVERIFY(sent.size() < 60000);
+        // Quotes are still looked for in all of it.
+        QCOMPARE(importer->view()["pending"].toInt(), 3);
+        importer->discard();
+        QVERIFY(importer->openText(QString("palavra ").repeated(60000)));
+        QCOMPARE(importer->step(), QString("failed"));
+    }
+
     // Asks the real Claude, so only by hand: OMASTUDY_REAL=1. It spends a
     // little of the plan's limit.
     void theRealAgentAnswers() {
@@ -213,6 +422,56 @@ private slots:
             qInfo() << qPrintable(row["row"].toString() + ": " + row["name"].toString() + " (" + row["detail"].toString() + ')');
         QCOMPARE(real.view()["options"].toInt(), 2);
         QCOMPARE(real.view()["pending"].toInt(), 0);
+    }
+
+    // The user's own plan and the real amendment to it: by hand, with
+    // OMASTUDY_REAL_DB (a folder with a copy) and OMASTUDY_REAL_PDF.
+    void theRealAmendment() {
+        if (!qEnvironmentVariableIsSet("OMASTUDY_REAL_PDF"))
+            return;
+        FixedClock now(QDateTime::currentDateTime());
+        Backend mine(qEnvironmentVariable("OMASTUDY_REAL_DB"), &now);
+        mine.open();
+        QVERIFY(mine.hasPlan());
+        if (const int most = qEnvironmentVariableIntValue("OMASTUDY_REAL_MOST")) {
+            Importer::maxCharacters = most;
+            Importer::blockCharacters = most * 3 / 4;
+        }
+        Agent claude;
+        Importer real(&mine, &claude, &picker, qEnvironmentVariable("OMASTUDY_REAL_DB"), &now);
+        if (real.step() != "idle")
+            real.discard();
+        real.setAmending(qEnvironmentVariable("OMASTUDY_REAL_KIND") != "new");
+        QElapsedTimer time;
+        time.start();
+        auto wait = [&] {
+            QTRY_VERIFY_WITH_TIMEOUT(!real.busy(), 1500000);
+            qInfo().noquote() << real.step() << time.elapsed() / 1000 << "s" << real.view()["error"].toString() << real.view()["note"].toString();
+        };
+        real.openFile(qEnvironmentVariable("OMASTUDY_REAL_PDF"));
+        wait();
+        if (real.step() == "consent") {
+            real.agree();
+            wait();
+        }
+        if (real.step() == "role") {
+            for (const QVariant &role : real.roles())
+                qInfo().noquote() << "  " << role.toMap()["name"].toString() << "|" << role.toMap()["area"].toString() << (role.toMap()["suggested"].toBool() ? "<-" : "");
+            if (qEnvironmentVariableIsSet("OMASTUDY_REAL_STOP"))
+                return;
+            real.pickRole(qEnvironmentVariable("OMASTUDY_REAL_ROLE", real.roles().first().toMap()["name"].toString()));
+            wait();
+        }
+        QVERIFY(real.step() == "draft");
+        qInfo().noquote() << real.view()["chosenText"].toString() << real.view()["alarm"].toString() << "pending" << real.view()["pending"].toInt();
+        for (const QVariantMap &row : real.rows()->rows())
+            qInfo().noquote() << (row["row"] == "change" ? (row["on"].toBool() ? "[x]" : "[ ]") : "") << row["sign"].toString() << row["name"].toString().left(90) << "|" << row["detail"].toString()
+                              << "|" << row["before"].toString().left(70) << "|" << row["topics"].toString().left(80) << "|" << row["doubt"].toString().left(30);
+        for (const QString &note : real.view()["warnings"].toStringList())
+            qInfo().noquote() << "note:" << note;
+        if (real.amending() && real.view()["chosen"].toInt())
+            QVERIFY(real.amend());
+        QCOMPARE(mine.database()->rows("PRAGMA foreign_key_check").size(), 0);
     }
 
     void whatIsNotAPdfIsRefused() {

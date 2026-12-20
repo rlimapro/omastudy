@@ -94,11 +94,26 @@ QString DocumentText::trouble() const {
     return odd * 100 > letters ? "garbled" : QString();
 }
 
-QString DocumentText::forAgent() const {
+QList<QSet<int>> DocumentText::blocks(int characters) const {
+    QList<QSet<int>> out{{}};
+    int used = 0;
+    for (int page = 1; page <= m_pages.size(); ++page) {
+        const int size = forAgent({page}).size();
+        if (used + size > characters && !out.last().isEmpty()) {
+            out << QSet<int>{page - 1};
+            used = forAgent({page - 1}).size();
+        }
+        out.last() << page;
+        used += size;
+    }
+    return out;
+}
+
+QString DocumentText::forAgent(const QSet<int> &only) const {
     static const QRegularExpression hole(R"(\S {4,}(?=\S))");
     QString out;
     for (int p = 0; p < m_pages.size(); ++p) {
-        if (m_pages[p].trimmed().isEmpty())
+        if (m_pages[p].trimmed().isEmpty() || (!only.isEmpty() && !only.contains(p + 1)))
             continue;
         out += QString("[[PÁGINA %1]]\n").arg(p + 1) + m_pages[p] + '\n';
         int columns = 0;

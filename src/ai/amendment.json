@@ -1,0 +1,135 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo",
+    "alteracoes",
+    "avisos"
+  ],
+  "properties": {
+    "tipo": {
+      "type": "string",
+      "enum": [
+        "somente_alteracoes",
+        "edital_completo",
+        "nao_relacionado"
+      ]
+    },
+    "alteracoes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operacao",
+          "alvo",
+          "alvo_id",
+          "campo",
+          "valor_novo",
+          "disciplina_id",
+          "nome",
+          "inicio",
+          "fim",
+          "assuntos",
+          "trecho",
+          "pagina"
+        ],
+        "properties": {
+          "operacao": {
+            "type": "string",
+            "enum": [
+              "alterar",
+              "incluir",
+              "excluir"
+            ]
+          },
+          "alvo": {
+            "type": "string",
+            "enum": [
+              "plano",
+              "prova",
+              "data",
+              "disciplina",
+              "item"
+            ]
+          },
+          "alvo_id": {
+            "type": "string"
+          },
+          "campo": {
+            "type": "string",
+            "enum": [
+              "",
+              "cargo",
+              "data_prova",
+              "duracao_minutos",
+              "minimo_pontos",
+              "minimo_discursivas",
+              "nome",
+              "questoes",
+              "alternativas",
+              "pontos_por_acerto",
+              "pontos_por_erro",
+              "linhas_max",
+              "pontos",
+              "inicio",
+              "fim",
+              "texto"
+            ]
+          },
+          "valor_novo": {
+            "type": "string"
+          },
+          "disciplina_id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "inicio": {
+            "type": "string"
+          },
+          "fim": {
+            "type": "string"
+          },
+          "assuntos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "nome",
+                "tamanho"
+              ],
+              "properties": {
+                "nome": {
+                  "type": "string"
+                },
+                "tamanho": {
+                  "type": "string",
+                  "enum": [
+                    "curto",
+                    "normal",
+                    "longo"
+                  ]
+                }
+              }
+            }
+          },
+          "trecho": {
+            "type": "string"
+          },
+          "pagina": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "avisos": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

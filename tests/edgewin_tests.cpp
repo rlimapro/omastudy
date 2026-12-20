@@ -158,6 +158,90 @@ private slots:
     }
     void searchNothing() { Win w([](Win &w) { w.plan(); }); w.type("3/"); QTRY_VERIFY(w.open("searchPanel")); w.type("zzz"); w.key(Qt::Key_Down); w.key(Qt::Key_Up); w.key(Qt::Key_Return); QTest::qWait(30); QVERIFY(w.open("searchPanel")); w.closeAll(); CLEAN(w); }
     void removeEverythingInSyllabus() { Win w([](Win &w) { w.plan(); }); w.type("3"); w.key(Qt::Key_Right); for (int i = 0; i < 12; ++i) w.key(Qt::Key_Delete); qInfo() << w.backend.subjectRows()->count() << w.screen(); w.type("+e"); QTest::qWait(30); w.closeAll(); w.type("1"); qInfo() << w.backend.today()["kind"]; w.type("3"); w.key(Qt::Key_Z, Qt::ControlModifier); qInfo() << w.backend.subjectRows()->count() << w.backend.notice(); CLEAN(w); }
+    void oneRoleAmongDozens() {
+        Win w([](Win &w) {
+            w.plan();
+            QJsonArray roles;
+            for (int i = 1; i <= 90; ++i)
+                roles << QJsonObject{{"id", QString("c%1").arg(i)}, {"nome", i == 70 ? QString("Técnico – Tecnologia da Informação") : QString("Cargo %1").arg(i)}, {"area", i == 70 ? "TI" : "Outra"}, {"pagina", i}};
+            QDir().mkpath(w.dir.path() + "/answers");
+            QFile file(w.dir.path() + "/answers/overview.json");
+            if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(QJsonObject{{"situacao", "ok"}, {"cargos", roles}}).toJson()) < 0)
+                qFatal("no answer");
+            w.agent.answerFrom(w.dir.path() + "/answers");
+        });
+        w.type("i");
+        QVERIFY(w.importer->openText(text()));
+        w.importer->agree();
+        QTRY_COMPARE(w.importer->step(), QString("role"));
+        QTest::qWait(50);
+        auto *page = w.it("importPage");
+        for (int i = 0; i < 40; ++i)
+            w.key(Qt::Key_Down);
+        QTest::qWait(50);
+        w.shot("roles");
+        QCOMPARE(page->property("role").toInt(), 39);
+        auto *field = qobject_cast<QQuickItem *>(w.it("roleName"));
+        field->forceActiveFocus();
+        w.type("tecnologia");
+        QTest::qWait(50);
+        w.shot("roles-found");
+        QCOMPARE(page->property("found").toList().size(), 1);
+        w.key(Qt::Key_Return);
+        QVERIFY(w.agent.asked.last().prompt.contains("CARGO: Técnico – Tecnologia da Informação"));
+        CLEAN(w);
+    }
+    void thePlanIsAmendedFromTheKeyboard() {
+        Win w([](Win &w) {
+            w.plan();
+            Database *db = w.backend.database();
+            const QString subject = "s" + db->value("SELECT id FROM plan_subjects LIMIT 1").toString(), item = "i" + db->value("SELECT id FROM syllabus_items LIMIT 1").toString();
+            const QByteArray answer = QString(R"({"tipo":"somente_alteracoes","avisos":["As vagas para pessoas com deficiência passam a 4."],"alteracoes":[
+                {"operacao":"alterar","alvo":"plano","alvo_id":"plano","campo":"data_prova","valor_novo":"2027-06-20","trecho":"a prova passa para 20/6/2027","pagina":1},
+                {"operacao":"alterar","alvo":"item","alvo_id":"%2","campo":"texto","valor_novo":"Git, GitHub e GitLab.","trecho":"Git, GitHub e GitLab.","pagina":1,"assuntos":[{"nome":"Plataformas Git","tamanho":"curto"}]},
+                {"operacao":"incluir","alvo":"item","disciplina_id":"%1","valor_novo":"Contêineres com Docker.","trecho":"Contêineres com Docker","pagina":1,"assuntos":[{"nome":"Docker","tamanho":"normal"}]},
+                {"operacao":"alterar","alvo":"disciplina","alvo_id":"%1","campo":"questoes","valor_novo":"30","trecho":"não está aqui","pagina":1}]})").arg(subject, item).toUtf8();
+            QDir().mkpath(w.dir.path() + "/answers");
+            QFile file(w.dir.path() + "/answers/amendment.json");
+            if (!file.open(QIODevice::WriteOnly) || file.write(answer) < 0)
+                qFatal("no answer");
+            w.backend.setState("aiConsent", true);
+            w.agent.answerFrom(w.dir.path() + "/answers");
+        });
+        w.type("i");
+        QTest::qWait(30);
+        w.shot("import-idle");
+        QVERIFY(w.importer->property("amending").toBool() == false);
+        w.importer->setAmending(true);
+        QTest::qWait(30);
+        w.shot("amend-idle");
+        QVERIFY(w.importer->openText(QString("EDITAL Nº 2. Torna pública a retificação: a prova passa para 20/6/2027. Leia-se Git, GitHub e GitLab. Inclui-se Contêineres com Docker. ").repeated(3)));
+        QTRY_COMPARE(w.importer->step(), QString("draft"));
+        QTest::qWait(50);
+        const int chosen = w.importer->view()["chosen"].toInt();
+        QCOMPARE(chosen, 3);
+        w.key(Qt::Key_Return);
+        QCOMPARE(w.importer->view()["chosen"].toInt(), 2);
+        w.key(Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.importer->view()["chosen"].toInt(), 3);
+        w.key(Qt::Key_Down);
+        w.key(Qt::Key_Down);
+        w.shot("amend");
+        w.window->resize(560, 760);
+        QVERIFY(w.language.choose("pt-BR"));
+        QTest::qWait(100);
+        w.shot("amend-narrow");
+        w.window->resize(1080, 675);
+        w.key(Qt::Key_Return, Qt::ControlModifier);
+        QTest::qWait(300);
+        w.shot("amend-confirm");
+        auto *yes = w.window->findChild<QObject *>("confirm");
+        QVERIFY(yes);
+        QMetaObject::invokeMethod(yes, "clicked");
+        QTRY_COMPARE(w.screen(), QString("syllabus"));
+        QCOMPARE(w.backend.database()->value("SELECT exam_on FROM plans WHERE is_active = 1").toString(), QString("2027-06-20"));
+        CLEAN(w);
+    }
     void toastUnderPanel() { Win w([](Win &w) { w.plan(); w.draft(); w.backend.startTask(w.backend.todayRows()->at(0)["task"].toInt()); }); w.type("i"); w.key(Qt::Key_Return, Qt::ControlModifier); QTRY_VERIFY(w.open("importPlanPanel")); w.key(Qt::Key_Tab); w.key(Qt::Key_Return); QTest::qWait(60); qInfo() << w.openPanels() << w.said(); w.shot("criar-com-sessao"); CLEAN(w); }
 };
 QTEST_MAIN(EdgeWin)

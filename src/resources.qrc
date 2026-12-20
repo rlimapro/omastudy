@@ -4,5 +4,6 @@
         <file alias="omastudy.svg">../share/omastudy.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
+        <file alias="schema/1.sql">schema/1.sql</file>
     </qresource>
 </RCC>

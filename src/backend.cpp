@@ -406,6 +406,8 @@ State Backend::afterToday() const {
                                    {Store::iso(now)}).toInt();
     if (!m_db->value("SELECT 1 FROM tasks WHERE kind = 'essay' AND status = 'planned' AND planned_on = ? AND plan_id = ?", {Store::iso(now), m_plan}).isNull())
         ahead.essays.last = now;
+    if (!m_db->value("SELECT 1 FROM tasks WHERE kind = 'practice' AND status = 'planned' AND planned_on = ? AND plan_id = ?", {Store::iso(now), m_plan}).isNull())
+        ahead.practice.removeIf([&](Day due) { return due <= now; });
     if (!m_db->value("SELECT 1 FROM tasks WHERE kind = 'mock' AND status = 'planned' AND planned_on = ? AND plan_id = ?", {Store::iso(now), m_plan}).isNull())
         ahead.mocks.last = now;
     return ahead;
@@ -420,6 +422,7 @@ Used Backend::usedToday(const State &ahead) const {
         if (turn)
             used.turns << turn;
         used.mock = used.mock || row["kind"] == "mock";
+        used.practice = used.practice || row["kind"] == "practice";
         used.essay = used.essay || row["kind"] == "essay";
         used.lesson = used.lesson || row["kind"] == "lesson";
         if (row["status"] == "skipped") {
@@ -480,7 +483,7 @@ void Backend::fillToday() {
     addExtras(position);
     State ahead = afterToday();
     Used used = usedToday(ahead);
-    used.mock = used.lesson = used.essay = true;  // decided just above
+    used.mock = used.lesson = used.essay = used.practice = true;  // decided just above
     for (const Task &task : buildDay(ahead, now, used)) {
         addTask(task, now, ++position, ahead);
         if (task.kind == Activity::Theory)  // the next one on it continues, rather than starts
@@ -669,7 +672,7 @@ QVariantMap Backend::formFor(int topicId, const QString &kind) const {
     const Row topic = m_db->row("SELECT t.name, t.theory_done_on, s.name AS subject, m.theory_done_min, m.practice_done_min, "
                                 "m.reinforce_min, m.stability, m.last_reviewed_on FROM topics t JOIN subjects s ON s.id = t.subject_id "
                                 "LEFT JOIN topic_memory m ON m.topic_id = t.id WHERE t.id = ?", {topicId});
-    const bool mock = kind.startsWith("mock") || kind == "essay";
+    const bool mock = !topicId;
     return {{"task", 0}, {"session", 0}, {"topic", topicId}, {"title", mock ? kindName(kind) : topic["name"]}, {"subject", topic["subject"]},
             {"kind", kind}, {"kindName", kindName(kind)}, {"date", openDate().toString(Qt::ISODate)}, {"minutes", 0},
             {"secs", 0}, {"correct", 0}, {"wrong", 0}, {"blank", 0}, {"rating", 0},
@@ -1058,7 +1061,7 @@ bool Backend::setDayMinutes(const QString &date, int minutes) {
         addExtras(position);
         const State ahead = afterToday();
         Used had = usedToday(ahead);
-        had.mock = had.lesson = had.essay = true;
+        had.mock = had.lesson = had.essay = had.practice = true;
         for (const Task &task : buildDay(ahead, now, had))
             addTask(task, now, ++position, ahead);
     }, tr("Hours changed."));

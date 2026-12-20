@@ -5,6 +5,7 @@
 #include "backend.h"
 #include "essays.h"
 #include "importer.h"
+#include "notebook.h"
 
 namespace {
 
@@ -182,4 +183,18 @@ void fillDemoEssays(Essays &essays, Backend &backend) {
     db->run("UPDATE essays SET body = ?, finished_at = 1, line_count = 9, feedback = ?, score_points = 20.67, max_points = 30, graded_at = 1 WHERE prompt_id = ?",
             {body, QString(feedback).replace("AT", QString::number(body.indexOf("Portanto a"))), prompt});
     essays.refresh();
+}
+
+void fillDemoNotebook(Notebook &notebook, Backend &backend) {
+    Database *db = backend.database();
+    const int topic = db ? db->value("SELECT id FROM topics WHERE name = 'Crase'").toInt() : 0;
+    if (!topic)
+        return;
+    notebook.addMistakes(topic, "# Assinale a frase em que o sinal de crase está correto.\nA) Voltei à casa cedo.\nB) Refiro-me à aluna nova.\nC) Começou à chover.\nResposta: B\nMarquei: A\nMotivo: confundi\n"
+                                "Raciocínio: Achei que casa sempre leva artigo.\n# O acento é obrigatório em “fui a Bahia”. Certo ou errado?\nResposta: Certo\nMarquei: Errado", {}, 0);
+    notebook.addCard(topic, "Quando “casa” aceita crase?", "Só quando vem especificada: voltei à casa de meus pais. Sem especificação, não há artigo.");
+    notebook.addCard(topic, "Há crase antes de verbo?", "Nunca: verbo não aceita artigo feminino.");
+    notebook.saveSummary(topic, "Onde você escorrega\n• “Casa” sem especificação não tem artigo, então não há crase.\n\nRegra\n• Crase é a fusão da preposição a com o artigo a. Faltando um dos dois, não há acento.");
+    db->run("UPDATE summaries SET origin = 'agent'");
+    notebook.refresh();
 }

@@ -1,0 +1,204 @@
+#include "demo.h"
+#include "notebook.h"
+
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+class NotebookTests : public QObject {
+    Q_OBJECT
+
+    std::unique_ptr<QTemporaryDir> dir;
+    std::unique_ptr<FixedClock> clock;
+    std::unique_ptr<Backend> app;
+    std::unique_ptr<ScriptedAgent> agent;
+    std::unique_ptr<Notebook> notes;
+    const QDate monday{2026, 12, 21};
+
+    QVariant value(const QString &sql) const { return app->database()->value(sql); }
+    int count(const QString &sql) const { return value(sql).toInt(); }
+    int topic(const QString &name = "Crase") const { return count("SELECT id FROM topics WHERE name = '" + name + "'"); }
+    QString day(int after) const { return monday.addDays(after).toString(Qt::ISODate); }
+    void go(int after) {
+        clock->jumpTo(QDateTime(monday.addDays(after), QTime(19, 0)));
+        app->dayMayHaveTurned();
+    }
+
+private slots:
+    void init() {
+        dir = std::make_unique<QTemporaryDir>();
+        clock = std::make_unique<FixedClock>(QDateTime(monday, QTime(19, 0)));
+        app = std::make_unique<Backend>(dir->path(), clock.get());
+        app->open();
+        QVERIFY(app->createPlan("BACEN", 2, {}, {}) > 0);
+        app->setVisiting(true);
+        QVERIFY(app->paste("# Port\nCrase\nVerbo\n# Software\nTestes\nGit\n# Redes\nDNS\nTCP\n", {}));
+        app->setVisiting(false);
+        agent = std::make_unique<ScriptedAgent>(QFINDTESTDATA("data/import"));
+        notes = std::make_unique<Notebook>(app.get(), agent.get(), clock.get());
+    }
+    void cleanup() {
+        notes.reset();
+        agent.reset();
+        app.reset();
+    }
+
+    void questionsAreReadAsPasted() {
+        const auto found = Notebook::parse("\n# 12345\r\nEnunciado\nA) um\nB) dois\nResposta: B\nMarquei: A\nMotivo: Confundi os dois\nRaciocínio: achei que\nera A\n\n#\nOutra?\nGabarito: Certo\n# \n");
+        QCOMPARE(found.size(), 2);
+        QCOMPARE(found[0].text, QString("12345\nEnunciado\nA) um\nB) dois"));
+        QCOMPARE(found[0].answer, QString("B"));
+        QCOMPARE(found[0].chosen, QString("A"));
+        QCOMPARE(found[0].reason, QString("confused"));
+        QCOMPARE(found[0].reasoning, QString("achei que\nera A"));
+        QCOMPARE(found[1].text, QString("Outra?"));
+        QCOMPARE(found[1].answer, QString("Certo"));
+        QCOMPARE(Notebook::parse("Uma só, sem marca").size(), 1);
+        QCOMPARE(Notebook::parse(" \n\n").size(), 0);
+        QCOMPARE(Notebook::parse("Link: https://tec/1").size(), 1);
+    }
+
+    void aMistakeComesBackUntilItIsSettled() {
+        QCOMPARE(notes->addMistakes(0, "x", {}, 0), 0);
+        QCOMPARE(notes->addMistakes(topic(), "Enunciado", {{"reasoning", "porque sim"}}, 0), 1);
+        QCOMPARE(value("SELECT due_on FROM mistakes").toString(), day(2));
+        QCOMPARE(value("SELECT reasoning FROM mistakes").toString(), QString("porque sim"));
+        int at = 2;
+        auto attempt = [&](int rating) {
+            go(at);
+            QVERIFY(notes->begin(topic()));
+            QCOMPARE(notes->step()["kind"].toString(), QString("mistake"));
+            notes->answer(rating);  // not before it is shown
+            QCOMPARE(count(QString("SELECT COUNT(*) FROM mistake_attempts WHERE answered_on = '%1'").arg(day(at))), 0);
+            notes->reveal();
+            notes->answer(rating);
+            QVERIFY(notes->step()["over"].toBool());
+        };
+        attempt(3);
+        QCOMPARE(value("SELECT due_on FROM mistakes").toString(), day(9));
+        at = 9;
+        attempt(1);  // back to the start
+        QCOMPARE(value("SELECT due_on FROM mistakes").toString(), day(11));
+        for (const auto &[on, next] : std::initializer_list<std::pair<int, int>>{{11, 18}, {18, 39}}) {
+            at = on;
+            attempt(3);
+            QCOMPARE(value("SELECT due_on FROM mistakes").toString(), day(next));
+        }
+        at = 39;
+        attempt(3);
+        QVERIFY(value("SELECT due_on FROM mistakes").isNull());
+        QVERIFY(!notes->has(topic()));
+        QCOMPARE(notes->topics()->count(), 1);  // kept, as settled
+        // None of it counts as new questions.
+        QCOMPARE(count("SELECT COUNT(*) FROM question_results"), 0);
+    }
+
+    void aReviewGoesThroughEverything() {
+        QVERIFY(!notes->begin(topic()));
+        QVERIFY(notes->addCard(topic(), "Frente?", "Verso"));
+        QCOMPARE(notes->addMistakes(topic(), "# Um\n# Dois", {}, 0), 2);
+        QVERIFY(notes->saveSummary(topic(), "Resumo"));
+        QVERIFY(notes->begin(topic()));
+        QStringList seen;
+        while (!notes->step()["over"].toBool()) {
+            seen << notes->step()["kind"].toString();
+            if (seen.last() == "summary") {
+                notes->next();
+                continue;
+            }
+            notes->reveal();
+            notes->answer(3);
+        }
+        QCOMPARE(seen, QStringList({"card", "mistake", "mistake", "summary"}));
+        QCOMPARE(value("SELECT last_reviewed_on FROM flashcards").toString(), day(0));
+        QVERIFY(value("SELECT due_on FROM flashcards").toString() > day(0));
+        // Again the same day, only the summary is left.
+        QVERIFY(notes->begin(topic()));
+        QCOMPARE(notes->step()["kind"].toString(), QString("summary"));
+    }
+
+    void whatIsAskedOfClaude() {
+        notes->addMistakes(topic(), "# Enunciado secreto\nResposta: B\nRaciocínio: errei a regra", {}, 0);
+        notes->open(topic());
+        notes->generate(topic(), "summary", false);
+        QVERIFY(!agent->asked.last().prompt.contains("secreto"));  // left out when the user says so
+        QTRY_COMPARE(notes->busy(), QString());
+        QCOMPARE(notes->current()["fresh"].toInt(), 1);
+        notes->generate(topic(), "summary", true);
+        QVERIFY(agent->asked.last().prompt.contains("secreto"));
+        QVERIFY(agent->asked.last().prompt.contains("errei a regra"));
+        QTRY_COMPARE(notes->busy(), QString());
+        QCOMPARE(notes->current()["fresh"].toInt(), 0);
+        QCOMPARE(count("SELECT COUNT(*) FROM summaries"), 1);
+        const QString body = value("SELECT body FROM summaries").toString();
+        QVERIFY(body.contains("Confunde A com B.") && body.contains("Dois"));
+        notes->generate(topic(), "flashcards", true);
+        QTRY_COMPARE(notes->busy(), QString());
+        QCOMPARE(count("SELECT COUNT(*) FROM flashcards"), 2);  // not the empty one
+        // Never more than ten, nor those of another topic.
+        QString many;
+        for (int i = 0; i < 15; ++i)
+            many += QString("# Questao %1\n").arg(i);
+        notes->addMistakes(topic("Verbo"), many, {}, 0);
+        notes->open(topic("Verbo"));
+        QCOMPARE(notes->current()["sending"].toInt(), 10);
+        notes->generate(topic("Verbo"), "flashcards", true);
+        QCOMPARE(agent->asked.last().prompt.count("ERRO "), 10);
+        QVERIFY(!agent->asked.last().prompt.contains("secreto"));
+        notes->cancel();
+        agent->trouble = "limit";
+        notes->generate(topic("Verbo"), "flashcards", true);
+        QTRY_VERIFY(!notes->error().isEmpty());
+    }
+
+    void practiceJoinsTheDay() {
+        notes->addMistakes(topic(), "# 1\n# 2\n# 3\n# 4\n# 5", {}, 0);
+        go(1);
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks WHERE kind = 'practice'"), 0);
+        go(2);
+        const int task = count("SELECT id FROM tasks WHERE kind = 'practice' AND status = 'planned'");
+        QVERIFY(task);
+        QCOMPARE(app->today()["planned"].toInt(), 8);
+        QVERIFY(notes->begin(0));
+        QVERIFY(app->startTask(task));
+        for (int i = 0; i < 5; ++i) {
+            notes->reveal();
+            notes->answer(3);
+        }
+        QVERIFY(notes->step()["over"].toBool());
+        clock->advance(12 * 60);
+        QVariantMap form = app->logForm(task);
+        QCOMPARE(form["kind"].toString(), QString("practice"));
+        QVERIFY(app->save(form));
+        QCOMPARE(count("SELECT focus_secs FROM sessions WHERE kind = 'practice'"), 720);
+        QVERIFY(app->replanToday());
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks WHERE kind = 'practice' AND status = 'planned'"), 0);
+        // A lone one waits two days for company, and then comes anyway.
+        notes->addMistakes(topic("DNS"), "Só uma", {}, 0);
+        go(4);
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks WHERE kind = 'practice' AND status = 'planned'"), 0);
+        go(6);  // a Sunday: light days practise too
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks WHERE kind = 'practice' AND status = 'planned'"), 1);
+        QCOMPARE(app->database()->rows("PRAGMA foreign_key_check").size(), 0);
+    }
+
+    void theRealOne() {
+        if (!qEnvironmentVariableIsSet("OMASTUDY_REAL"))
+            return;
+        Agent claude;
+        Notebook real(app.get(), &claude, clock.get());
+        real.addMistakes(topic(), "# Assinale a frase em que o sinal de crase está correto.\nA) Voltei à casa cedo.\nB) Refiro-me à aluna nova.\nC) Começou à chover.\nResposta: B\nMarquei: A\n"
+                                  "Raciocínio: Achei que casa sempre leva artigo.\n# Julgue: “Fui à Roma” está correto.\nMarquei: Certo\nRaciocínio: cidade é palavra feminina", {}, 0);
+        for (const char *what : {"summary", "flashcards"}) {
+            real.generate(topic(), what, true);
+            QTRY_VERIFY_WITH_TIMEOUT(real.busy().isEmpty(), 300000);
+            QVERIFY2(real.error().isEmpty(), qPrintable(real.error()));
+        }
+        qInfo().noquote() << value("SELECT body FROM summaries").toString();
+        for (const Row &row : app->database()->rows("SELECT front, back FROM flashcards"))
+            qInfo().noquote() << row["front"].toString() << "=>" << row["back"].toString();
+    }
+};
+
+QTEST_MAIN(NotebookTests)
+#include "notebook_tests.moc"

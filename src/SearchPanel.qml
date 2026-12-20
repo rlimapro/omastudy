@@ -6,6 +6,7 @@ Panel {
     property var app
     property var all: []
     property int at: 0
+    property bool notes: false  // to the topic's notebook, rather than its page
     readonly property var found: {
         const plain = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
         const wanted = plain(field.text.trim())
@@ -14,7 +15,7 @@ Panel {
     title: qsTr("Find a topic")
     firstFocus: field
     onAboutToShow: { all = backend.otherTopics(0); field.text = ""; at = 0 }
-    onAccepted: if (found[at]) { close(); app.openTopic(found[at].topic) }
+    onAccepted: if (found[at]) { close(); notes ? app.openNotes(found[at].topic) : app.openTopic(found[at].topic) }
     Shortcut { sequence: "Down"; enabled: panel.opened; onActivated: panel.at = Math.min(panel.found.length - 1, panel.at + 1) }
     Shortcut { sequence: "Up"; enabled: panel.opened; onActivated: panel.at = Math.max(0, panel.at - 1) }
 

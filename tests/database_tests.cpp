@@ -65,6 +65,8 @@ private slots:
             raw.setDatabaseName(path);
             QVERIFY(raw.open());
             QSqlQuery query(raw);
+            for (const char *table : {"mistake_attempts", "mistakes", "flashcards", "summaries"})
+                QVERIFY(query.exec(QString("DROP TABLE %1").arg(table)));
             QVERIFY(query.exec("ALTER TABLE plans DROP COLUMN notice_out"));
             QVERIFY(query.exec("PRAGMA user_version = 1"));
         }

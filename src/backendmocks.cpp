@@ -54,6 +54,9 @@ void Backend::addExtras(int &position) {
         add("mock", extra.mock, QVariant(), {{"questions", extra.questions}, {"full", extra.full}, {"minutes", minutes}});
         add("mock_fix", extra.fix, QVariant(), {});
     }
+    if (extra.practice)
+        m_db->insert("tasks", {{"plan_id", m_plan}, {"kind", "practice"}, {"planned_on", Store::iso(now)}, {"position", ++position}, {"planned_min", m_settings.study.focusMin},
+                               {"planned_focus_count", 1}, {"reason_code", "notebook"}});
     if (extra.essay) {
         const Row part = m_store->nextEssayPart(m_plan);
         add("essay", extra.essay, QVariant(), {{"part", part["id"]}, {"name", part["name"]}});

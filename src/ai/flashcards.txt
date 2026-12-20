@@ -1,0 +1,7 @@
+REGRAS:
+- Faça de 3 a 8 cartões sobre o ASSUNTO, para lembrar antes de ler. Comece pelos ERROS recebidos: um cartão para o conceito que cada um revela, sem repetir a questão.
+- Quando houver raciocínio do estudante, faça o cartão atacar exatamente o ponto em que ele falhou.
+- Se a resposta certa de uma questão não foi informada, não afirme qual é. Trate só do conceito, e só se for seguro.
+- frente: uma pergunta só, com uma resposta só, até 160 caracteres. verso: a resposta direta, até 300 caracteres, com a razão em uma frase se ajudar.
+- Não repita os CARTÕES QUE JÁ EXISTEM.
+- Fale com o estudante por "você", nunca "o aluno" nem "o estudante".

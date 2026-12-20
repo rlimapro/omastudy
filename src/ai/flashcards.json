@@ -1,0 +1,28 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "cartoes"
+ ],
+ "properties": {
+  "cartoes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "frente",
+     "verso"
+    ],
+    "properties": {
+     "frente": {
+      "type": "string"
+     },
+     "verso": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

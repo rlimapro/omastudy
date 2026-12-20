@@ -1,0 +1,7 @@
+REGRAS:
+- Escreva um resumo de revisão do ASSUNTO, para ler em até 4 minutos: no máximo 350 palavras no total.
+- cuidados: de 0 a 6. Um para cada padrão de erro do estudante, em uma ou duas frases: o que ele costuma confundir, onde o raciocínio falha e a regra certa. Só a partir dos ERROS recebidos; sem erros, lista vazia.
+- secoes: de 2 a 4, cada uma com título curto e de 2 a 5 linhas. Dê mais espaço ao que os erros mostram que falta. Não explique o que é óbvio para quem já estudou a teoria.
+- Se a resposta certa de uma questão não foi informada, diga em faltando_gabarito e não afirme qual é.
+- Texto simples, sem marcação, sem emojis.
+- Fale com o estudante por "você", nunca "o aluno" nem "o estudante".

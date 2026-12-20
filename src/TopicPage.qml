@@ -60,6 +60,7 @@ Item {
                 delegate: AppText { required property var modelData; text: modelData.name }
             }
         }
+        AppButton { text: qsTr("Notebook of this topic"); key: "B"; onClicked: page.app.openNotes(page.topic) }
         RowLayout {
             Layout.fillWidth: true
             AppText { text: qsTr("Sessions"); font.bold: true; Layout.fillWidth: true }

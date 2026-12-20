@@ -12,7 +12,9 @@ T.Popup {
     property list<Item> buttons
     property Item firstFocus: null
     default property alias body: column.data
+    property bool second: false     // Ctrl+Enter does something else than Enter
     signal accepted()
+    signal acceptedSecond()
 
     parent: T.Overlay.overlay
     x: Math.round((parent.width - width) / 2)
@@ -43,8 +45,8 @@ T.Popup {
 
         Shortcut { sequence: "Return"; enabled: panel.opened && panel.enterAccepts && !panel.multiline && !panel.onButton; onActivated: panel.accepted() }
         Shortcut { sequence: "Enter"; enabled: panel.opened && panel.enterAccepts && !panel.multiline && !panel.onButton; onActivated: panel.accepted() }
-        Shortcut { sequence: "Ctrl+Return"; enabled: panel.opened && panel.enterAccepts; onActivated: panel.accepted() }
-        Shortcut { sequence: "Ctrl+Enter"; enabled: panel.opened && panel.enterAccepts; onActivated: panel.accepted() }
+        Shortcut { sequence: "Ctrl+Return"; enabled: panel.opened && panel.enterAccepts; onActivated: panel.second ? panel.acceptedSecond() : panel.accepted() }
+        Shortcut { sequence: "Ctrl+Enter"; enabled: panel.opened && panel.enterAccepts; onActivated: panel.second ? panel.acceptedSecond() : panel.accepted() }
 
         Column {
             id: head

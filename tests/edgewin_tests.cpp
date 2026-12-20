@@ -10,6 +10,7 @@
 #include "demo.h"
 #include "essays.h"
 #include "importer.h"
+#include "notebook.h"
 #include "languagechoice.h"
 #include "roles.h"
 #include "theme.h"
@@ -31,6 +32,8 @@ struct Win {
     std::unique_ptr<Importer> importer;
     ScriptedAgent examiner{QFINDTESTDATA("data/import")};
     std::unique_ptr<Essays> essays;
+    ScriptedAgent helper{QFINDTESTDATA("data/import")};
+    std::unique_ptr<Notebook> notebook;
     QQmlApplicationEngine engine;
     QStringList warnings;
     QQuickWindow *window = nullptr;
@@ -39,11 +42,12 @@ struct Win {
         backend.open();
         importer = std::make_unique<Importer>(&backend, &agent, &picker, dir.path() + "/data", &clock);
         essays = std::make_unique<Essays>(&backend, &examiner, &clock);
+        notebook = std::make_unique<Notebook>(&backend, &helper, &clock);
         if (prepare) prepare(*this);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &e) { for (auto &x : e) warnings << x.toString(); });
         QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         QObject::connect(&translator, &Translator::changed, &backend, &Backend::refresh);
-        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}}) engine.rootContext()->setContextProperty(n, o);
+        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}, {"notebook", notebook.get()}}) engine.rootContext()->setContextProperty(n, o);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -126,8 +130,8 @@ private slots:
         for (const char *syl : {"", "# Vazia\n# Outra"}) {
             Win w([syl](Win &w) { w.plan("A", syl); });
             const QList<int> keys{Qt::Key_Space, Qt::Key_Return, Qt::Key_Up, Qt::Key_Down, Qt::Key_Left, Qt::Key_Right, Qt::Key_Delete, Qt::Key_Home, Qt::Key_D, Qt::Key_R, Qt::Key_A, Qt::Key_X, Qt::Key_T, Qt::Key_F, Qt::Key_H, Qt::Key_M, Qt::Key_N, Qt::Key_E, Qt::Key_U, Qt::Key_O, Qt::Key_C, Qt::Key_P, Qt::Key_Comma, Qt::Key_I, Qt::Key_Slash, Qt::Key_Question, Qt::Key_Plus, Qt::Key_Minus, Qt::Key_F1};
-            for (const char *tab : {"1", "2", "3", "4"}) for (int k : keys) { w.type(tab); w.key(k); QTest::qWait(5); if (!w.openPanels().isEmpty()) { w.key(Qt::Key_Down); w.key(Qt::Key_Up); } w.closeAll(); for (int i = 0; i < 3; ++i) w.key(Qt::Key_Escape); }
-            for (const char *tab : {"1", "2", "3", "4"}) for (auto [k, m] : std::initializer_list<std::pair<int, Qt::KeyboardModifiers>>{{Qt::Key_Left, Qt::ShiftModifier}, {Qt::Key_Right, Qt::ShiftModifier}, {Qt::Key_N, Qt::ShiftModifier}, {Qt::Key_R, Qt::ControlModifier}, {Qt::Key_V, Qt::ControlModifier}, {Qt::Key_Return, Qt::ControlModifier}, {Qt::Key_Z, Qt::ControlModifier}, {Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier}}) { w.type(tab); w.key(k, m); QTest::qWait(5); w.closeAll(); }
+            for (const char *tab : {"1", "2", "3", "4", "5"}) for (int k : keys) { w.type(tab); w.key(k); QTest::qWait(5); if (!w.openPanels().isEmpty()) { w.key(Qt::Key_Down); w.key(Qt::Key_Up); } w.closeAll(); for (int i = 0; i < 3; ++i) w.key(Qt::Key_Escape); }
+            for (const char *tab : {"1", "2", "3", "4", "5"}) for (auto [k, m] : std::initializer_list<std::pair<int, Qt::KeyboardModifiers>>{{Qt::Key_Left, Qt::ShiftModifier}, {Qt::Key_Right, Qt::ShiftModifier}, {Qt::Key_N, Qt::ShiftModifier}, {Qt::Key_R, Qt::ControlModifier}, {Qt::Key_V, Qt::ControlModifier}, {Qt::Key_Return, Qt::ControlModifier}, {Qt::Key_Z, Qt::ControlModifier}, {Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier}}) { w.type(tab); w.key(k, m); QTest::qWait(5); w.closeAll(); }
             CLEAN(w);
         }
     }

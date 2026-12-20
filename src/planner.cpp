@@ -17,6 +17,7 @@ constexpr double ReviewShareFull = .60;
 constexpr int BacklogDays = 3, VeryLateDays = 7, ReviewMin = 12;
 constexpr double ReviewReserve = .30, Slack = .25;
 constexpr int EssentialMin = 25;
+constexpr int PracticeEnough = 5;
 constexpr double MockCoverage = .20;
 
 const double decayExponent = -W[20];
@@ -423,7 +424,21 @@ Extras extras(const State &state, Day day, const Used &used) {
     const Phase now = phase(state, day);
     const DayKind kind = dayKind(state, day);
     int room = capacity(state, day) - used.focuses;
-    if (room <= 0 || day < state.start || now == Phase::Over || now == Phase::Eve || kind == DayKind::Light || kind == DayKind::Off)
+    if (room <= 0 || day < state.start || now == Phase::Over || now == Phase::Eve || kind == DayKind::Off)
+        return out;
+
+    // Cards and questions wait until there is enough for a focus, or one has
+    // waited two days.
+    int due = 0, late = 0;
+    for (Day d : state.practice) {
+        due += d <= day;
+        late += d <= day - 2;
+    }
+    if (!used.practice && (due >= PracticeEnough || late)) {
+        out.practice = 1;
+        --room;
+    }
+    if (kind == DayKind::Light || room <= 0)
         return out;
 
     const Mocks &m = state.mocks;
@@ -444,7 +459,7 @@ Extras extras(const State &state, Day day, const Used &used) {
         while (cost(out.questions) > room && !out.full && out.questions > 20)
             out.questions -= 10;
         if (out.mock + out.fix > room && (!out.full || out.mock > room + 2))
-            out = {};  // too short a day for one worth taking
+            out.questions = out.mock = out.fix = 0, out.full = false;  // too short a day for one worth taking
         else if (out.mock + out.fix > room)  // a whole one may run over; its correction takes what is left
             out.fix = std::max(1, room - out.mock);
         room -= out.mock + out.fix;
@@ -735,6 +750,8 @@ Forecast forecast(State state, Day from, int days) {
             plan.cycleEnded = first;
         if (plan.extras.questions)
             state.mocks.last = day;
+        if (plan.extras.practice)
+            state.practice.removeIf([&](Day due) { return due <= day; });
         if (plan.extras.essay)
             state.essays.last = day;
         if (plan.extras.lesson) {

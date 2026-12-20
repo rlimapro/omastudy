@@ -124,6 +124,7 @@ struct State {
     Mocks mocks;
     Foundation base;
     EssayDays essays;
+    QList<Day> practice;  // when each card and question of the notebook falls due (T57)
 };
 
 struct Task {
@@ -142,15 +143,15 @@ struct Used {
     QHash<int, int> subjects;
     QSet<int> topics;
     QSet<int> turns;
-    bool mock = false, lesson = false, essay = false;  // had their chance today
+    bool mock = false, lesson = false, essay = false, practice = false;  // had their chance today
 };
 
 // What a day holds besides topics, in focuses.
 struct Extras {
     int questions = 0;  // of the mock exam
     bool full = false;
-    int mock = 0, fix = 0, lesson = 0, essay = 0;
-    int total() const { return mock + fix + lesson + essay; }
+    int mock = 0, fix = 0, lesson = 0, essay = 0, practice = 0;
+    int total() const { return mock + fix + lesson + essay + practice; }
 };
 
 struct Forecast {

@@ -114,6 +114,7 @@ public:
 
     // An essay was written: its task, today's or none, is done.
     bool logEssay(int essay, int task, int minutes);
+    QDate studyDay() const { return openDate(); }
     Clock *clock() const { return m_clock; }
     int planId() const { return m_plan; }
     const Store::Loaded &loaded() const { return m_loaded; }

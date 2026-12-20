@@ -1,0 +1,42 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "cuidados",
+  "secoes",
+  "faltando_gabarito"
+ ],
+ "properties": {
+  "cuidados": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "secoes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "titulo",
+     "linhas"
+    ],
+    "properties": {
+     "titulo": {
+      "type": "string"
+     },
+     "linhas": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "faltando_gabarito": {
+   "type": "boolean"
+  }
+ }
+}

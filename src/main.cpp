@@ -24,6 +24,7 @@
 #include "notifier.h"
 #include "essays.h"
 #include "importer.h"
+#include "notebook.h"
 #include "portalfilepicker.h"
 #include "reminders.h"
 #include "roles.h"
@@ -164,6 +165,13 @@ int main(int argc, char *argv[]) {
         fillDemoEssays(essays, backend);
     QObject::connect(&translator, &Translator::changed, &essays, &Essays::refresh);
 
+    Agent helper;
+    ScriptedAgent scriptedHelper(scripted);
+    Notebook notebook(&backend, look ? static_cast<Agent *>(&scriptedHelper) : &helper, clock);
+    if (look)
+        fillDemoNotebook(notebook, backend);
+    QObject::connect(&translator, &Translator::changed, &notebook, &Notebook::refresh);
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
@@ -173,6 +181,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("importer", &importer);
     engine.rootContext()->setContextProperty("essays", &essays);
+    engine.rootContext()->setContextProperty("notebook", &notebook);
     engine.rootContext()->setContextProperty("soundAvailable", !Notifier::soundFile().isEmpty());
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
@@ -193,6 +202,10 @@ int main(int argc, char *argv[]) {
         QObject::connect(&instance, &SingleInstance::activated, window, raise);
         QObject::connect(&notifier, &Notifier::clicked, window, raise);
         QObject::connect(&backend, &Backend::notify, &notifier, &Notifier::send);
+        QObject::connect(&notebook, &Notebook::notify, &notifier, [window, &notifier](const QString &title, const QString &body, bool sound) {
+            if (!window->isActive())
+                notifier.send(title, body, sound);
+        });
         QObject::connect(&essays, &Essays::notify, &notifier, [window, &notifier](const QString &title, const QString &body, bool sound) {
             if (!window->isActive())
                 notifier.send(title, body, sound);

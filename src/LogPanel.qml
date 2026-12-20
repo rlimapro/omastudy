@@ -36,7 +36,7 @@ Panel {
         return Object.assign({}, form, { kind: kind, minutes: spent, correct: right, wrong: wrongs, blank: blanks, rating: chosen, theoryDone: finished.checked, date: date })
     }
     function openFor(values, session) {
-        if (!values || !values.kind || (!values.topic && values.kind !== "mock_fix"))
+        if (!values || !values.kind || (!values.topic && values.kind !== "mock_fix" && values.kind !== "practice"))
             return
         form = values
         kind = values.kind
@@ -60,6 +60,10 @@ Panel {
         touched = rating > 0
         open()
     }
+    // The questions got wrong may go to the notebook.
+    property bool attach: false
+    second: wrongs > 0 && (form.topic || 0) > 0
+    onAcceptedSecond: { attach = true; accepted(); attach = false }
     onAccepted: {
         if (own && (day.iso === "" || day.iso > backend.today.date)) {
             day.forceActiveFocus()
@@ -76,8 +80,11 @@ Panel {
         }
         if (backend.save(result(rating))) {
             saved = true
+            const topic = attach ? form.topic : 0
             close()
             app.logged()
+            if (topic)
+                app.attach(topic, 0)
         }
     }
     onClosed: {
@@ -161,6 +168,7 @@ Panel {
 
     buttons: [
         AppButton { id: saveButton; objectName: "save"; primary: true; text: qsTr("Save"); key: "Enter"; onClicked: panel.accepted() },
+        AppButton { visible: panel.second; text: qsTr("Save and attach mistakes"); key: "Ctrl+Enter"; onClicked: panel.acceptedSecond() },
         AppButton { visible: panel.editing; danger: true; text: qsTr("Delete"); onClicked: { panel.close(); backend.removeSession(panel.form.session) } },
         AppButton { visible: panel.fromSession; text: qsTr("Discard this time"); onClicked: { panel.saved = true; panel.close(); backend.discardSession() } }
     ]

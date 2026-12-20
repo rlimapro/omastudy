@@ -5,6 +5,7 @@
         <file>AppCheck.qml</file>
         <file>AppField.qml</file>
         <file>AppText.qml</file>
+        <file>AskPanel.qml</file>
         <file>Choice.qml</file>
         <file>ConfirmPanel.qml</file>
         <file>CycleRuler.qml</file>
@@ -28,6 +29,8 @@
         <file>MockPage.qml</file>
         <file>NewPlanPanel.qml</file>
         <file>PagePanel.qml</file>
+        <file>NotePanel.qml</file>
+        <file>NotebookPage.qml</file>
         <file>Panel.qml</file>
         <file>PastePanel.qml</file>
         <file>PlanForm.qml</file>
@@ -42,9 +45,11 @@
         <file>SessionCard.qml</file>
         <file>SettingsPage.qml</file>
         <file>ShortcutsPanel.qml</file>
+        <file>StudyPage.qml</file>
         <file>SwapPanel.qml</file>
         <file>SyllabusPage.qml</file>
         <file>TaskPanel.qml</file>
+        <file>TextBox.qml</file>
         <file>TodayPage.qml</file>
         <file>TopicPage.qml</file>
         <file>TrailPage.qml</file>
@@ -56,6 +61,11 @@
         <file>ai/essay_prompts.json</file>
         <file>ai/essay_prompts.txt</file>
         <file>ai/essay_system.txt</file>
+        <file>ai/flashcards.json</file>
+        <file>ai/flashcards.txt</file>
+        <file>ai/notebook_system.txt</file>
+        <file>ai/summary.json</file>
+        <file>ai/summary.txt</file>
         <file>ai/overview.json</file>
         <file>ai/overview.txt</file>
         <file>ai/syllabus.json</file>
@@ -65,5 +75,6 @@
         <file>i18n/pt.json</file>
         <file>schema/1.sql</file>
         <file>schema/2.sql</file>
+        <file>schema/3.sql</file>
     </qresource>
 </RCC>

@@ -39,7 +39,7 @@ Item {
         width: side
         height: mark.kind === "essay" ? Ui.px(5) : side
         rotation: mark.kind === "questions" ? 45 : 0
-        radius: mark.kind === "review" || mark.kind === "mock_fix" ? side / 2 : 0
+        radius: mark.kind === "review" || mark.kind === "mock_fix" || mark.kind === "practice" ? side / 2 : 0
         color: mark.ink
         antialiasing: true
     }

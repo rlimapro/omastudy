@@ -123,6 +123,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Ui.px(12)
                             AppText { anchors.verticalCenter: parent.verticalCenter; text: exam.modelData.text; muted: true }
+                            AppButton { bare: true; text: qsTr("Attach mistakes"); onClicked: page.app.attach(0, exam.modelData.mock) }
                             AppButton { bare: true; text: qsTr("Delete"); onClicked: backend.removeMock(exam.modelData.mock) }
                         }
                     }

@@ -27,7 +27,7 @@ ApplicationWindow {
     readonly property bool planned: backend.hasPlan
     readonly property string screen_: failed ? "failure" : !planned ? (over === "import" || over === "settings" ? over : "welcome") : over || page
     readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, pagePanel, lessonPanel, promptPanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -48,6 +48,8 @@ ApplicationWindow {
             lessonsPage.load()
         else if (screen_ === "essay")
             essayPage.load()
+        else if (screen_ === "notes")
+            notesPage.first()
         else if (screen_ === "today")
             todayPage.toNext()
     }
@@ -94,6 +96,8 @@ ApplicationWindow {
         const task = at ? at.task : 0
         if (task && at.kind === "essay")
             writeToday(task)
+        else if (task && at.kind === "practice" && studies(at))
+            openStudy(0, task)
         else if (task)
             backend.startTask(task)
         else if (backend.today.kind === "empty")
@@ -121,8 +125,8 @@ ApplicationWindow {
     }
     function newPrompt(part) { promptPanel.openFor(part) }
     function askFirst(run) {
-        if (importer.busy)
-            return say(qsTr("Wait for the syllabus to be read first."))
+        if (importer.busy || notebook.busy)
+            return say(qsTr("Claude is already busy with something else."))
         if (backend.state("essayConsent"))
             return run()
         confirmPanel.ask(qsTr("Send it to Claude?"), qsTr("What you write in essays, the prompts and the names of your topics go to Claude, through the Claude Code installed here and your own plan. It uses part of your plan's limit. The privacy settings of your Claude account apply. This is asked only once."),
@@ -130,6 +134,35 @@ ApplicationWindow {
     }
     function confirmRemovePrompt(row) {
         confirmPanel.ask(qsTr("Delete “%1”?").arg(row.title), qsTr("What you wrote for it and its marks go too. The time you spent stays in your history."), qsTr("Delete"), () => essays.removePrompt(row.prompt))
+    }
+    function openNotes(topic) { notebook.open(topic); push("notes") }
+    function attach(topic, mock) { notePanel.attach(topic, mock) }
+    function newCard() { notePanel.edit({ row: "card" }) }
+    function editNote(row) { notePanel.edit(row) }
+    function askNotes() {
+        if (importer.busy || essays.busy || notebook.busy)
+            return say(qsTr("Claude is already busy with something else."))
+        askPanel.open()
+    }
+    function confirmRemoveNote(row) {
+        confirmPanel.ask(qsTr("Delete “%1”?").arg(row.title.slice(0, 60)), qsTr("It leaves the notebook for good."), qsTr("Delete"), () => notebook.remove(row))
+    }
+    function findTopic() { searchPanel.notes = true; searchPanel.open() }
+    // Once through for each task; after that Enter logs it.
+    property int studied: 0
+    function openStudy(topic, task) {
+        if (!notebook.begin(topic))
+            return say(qsTr("Nothing to go through here yet."))
+        if (task && !backend.timer.active)
+            backend.startTask(task)
+        studyPage.task = task
+        studied = task
+        push("study")
+    }
+    function logStudy(task) { backend.timer.active && backend.timer.taskId === task ? logSession() : logPanel.openFor(backend.logForm(task), false) }
+    function studies(row) {
+        return row && !row.done && row.task > 0 && row.task !== studied && (row.kind === "review" || row.kind === "practice") && (!backend.timer.active || backend.timer.taskId === row.task)
+               && notebook.has(row.kind === "practice" ? 0 : row.topic)
     }
     function editLesson(mode, row) { lessonPanel.openFor(mode, row) }
     function logSession() { backend.sessionTask.kind === "essay" ? writeToday(backend.timer.taskId) : backend.sessionTask.kind === "mock" ? openMock(backend.timer.taskId) : logPanel.openFor(backend.logForm(backend.timer.taskId), true) }
@@ -140,7 +173,9 @@ ApplicationWindow {
     function enter() {
         if (screen_ === "today") {
             const row = todayPage.row
-            if (row && row.kind === "essay" && row.done)
+            if (studies(row))
+                openStudy(row.kind === "practice" ? 0 : row.topic, row.task)
+            else if (row && row.kind === "essay" && row.done)
                 openEssays(0)
             else if (row && row.kind === "essay" && row.task && (!backend.timer.active || backend.timer.taskId === row.task))
                 writeToday(row.task)
@@ -161,6 +196,12 @@ ApplicationWindow {
                 openTopic(syllabusPage.topic.topic)
             else
                 syllabusPage.enterTopics()
+        } else if (screen_ === "notebook") {
+            notebookPage.enter()
+        } else if (screen_ === "notes") {
+            notesPage.enter()
+        } else if (screen_ === "study") {
+            studyPage.enter()
         } else if (screen_ === "essays") {
             essaysPage.enter()
         } else if (screen_ === "lessons") {
@@ -238,7 +279,7 @@ ApplicationWindow {
         what(row)
     }
     function move(by) {
-        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage, essays: essaysPage, essay: essayPage })[screen_]?.move(by)
+        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage, essays: essaysPage, essay: essayPage, notebook: notebookPage, notes: notesPage, study: studyPage })[screen_]?.move(by)
     }
     function sideways(by) {
         if (screen_ === "trail")
@@ -270,6 +311,7 @@ ApplicationWindow {
         function onToast(text) { win.show(text, false) }
         function onPageReady(image, page) { pagePanel.openFor(image, page) }
     }
+    Connections { target: notebook; function onToast(text) { win.show(text, false) } }
     Connections { target: essays; function onToast(text) { win.show(text, false) } }
     Timer { id: toastTimer; interval: 6000; onTriggered: win.notice = "" }
 
@@ -279,10 +321,16 @@ ApplicationWindow {
     component TrailKey: Key { enabled: win.ready && win.free && win.screen_ === "trail" }
     component SyllabusKey: Key { enabled: win.ready && win.free && win.screen_ === "syllabus" }
 
-    Key { sequence: "1"; enabled: win.planned && win.ready && win.free; onActivated: win.go("today") }
-    Key { sequence: "2"; enabled: win.planned && win.ready && win.free; onActivated: win.go("trail") }
-    Key { sequence: "3"; enabled: win.planned && win.ready && win.free; onActivated: win.go("syllabus") }
-    Key { sequence: "4"; enabled: win.planned && win.ready && win.free; onActivated: win.go("progress") }
+    Key { sequence: "1"; enabled: win.planned && win.ready && win.free && win.screen_ !== "study"; onActivated: win.go("today") }
+    Key { sequence: "2"; enabled: win.planned && win.ready && win.free && win.screen_ !== "study"; onActivated: win.go("trail") }
+    Key { sequence: "3"; enabled: win.planned && win.ready && win.free && win.screen_ !== "study"; onActivated: win.go("syllabus") }
+    Key { sequence: "4"; enabled: win.planned && win.ready && win.free && win.screen_ !== "study"; onActivated: win.go("progress") }
+    Key { sequence: "5"; enabled: win.planned && win.ready && win.free; onActivated: win.go("notebook") }
+    component StudyKey: Shortcut { enabled: win.ready && win.free && win.screen_ === "study" }
+    StudyKey { sequence: "1"; onActivated: studyPage.rate(1) }
+    StudyKey { sequence: "2"; onActivated: studyPage.rate(2) }
+    StudyKey { sequence: "3"; onActivated: studyPage.rate(3) }
+    StudyKey { sequence: "4"; onActivated: studyPage.rate(4) }
     Key { sequence: "Space"; onActivated: win.space() }
     Key { sequence: "Return"; onActivated: win.enter() }
     Key { sequence: "Enter"; onActivated: win.enter() }
@@ -355,6 +403,14 @@ ApplicationWindow {
     EssaysKey { sequence: "Delete"; onActivated: essaysPage.remove() }
     Key { sequence: "N"; enabled: win.ready && win.free && win.screen_ === "essay"; onActivated: essayPage.again() }
     Shortcut { sequence: "Ctrl+Space"; enabled: win.ready && !win.panelOpen && win.screen_ === "essay" && backend.timer.active; onActivated: backend.timer.toggle() }
+    Key { sequence: "B"; enabled: win.ready && win.free && win.screen_ === "topic"; onActivated: win.openNotes(topicPage.topic) }
+    component NotesKey: Key { enabled: win.ready && win.free && win.screen_ === "notes" }
+    NotesKey { sequence: "N"; onActivated: win.attach(notebook.current.topic, 0) }
+    NotesKey { sequence: "Shift+N"; onActivated: win.newCard() }
+    NotesKey { sequence: "G"; onActivated: win.askNotes() }
+    NotesKey { sequence: "V"; onActivated: notesPage.study() }
+    NotesKey { sequence: "E"; onActivated: notesPage.enter() }
+    NotesKey { sequence: "Delete"; onActivated: notesPage.remove() }
     component LessonKey: Key { enabled: win.ready && win.free && win.screen_ === "lessons" }
     LessonKey { sequence: "B"; onActivated: win.back() }
     LessonKey { sequence: "N"; onActivated: lessonsPage.add() }
@@ -364,7 +420,8 @@ ApplicationWindow {
     LessonKey { sequence: "Delete"; onActivated: lessonsPage.remove() }
     LessonKey { sequence: "Shift+Up"; onActivated: lessonsPage.shift(-1) }
     LessonKey { sequence: "Shift+Down"; onActivated: lessonsPage.shift(1) }
-    SyllabusKey { sequence: "/"; onActivated: searchPanel.open() }
+    SyllabusKey { sequence: "/"; onActivated: { searchPanel.notes = false; searchPanel.open() } }
+    Key { sequence: "/"; enabled: win.ready && win.free && win.screen_ === "notebook"; onActivated: win.findTopic() }
 
     // What the footer and the list of shortcuts say about each screen.
     readonly property var screenKeys: ({
@@ -397,13 +454,32 @@ ApplicationWindow {
             { key: "Shift+N", text: qsTr("New subject"), run: () => newSubject() },
             { key: "E", text: qsTr("Edit"), run: () => edit() },
             { key: "Del", text: qsTr("Remove"), run: () => removeHere() },
-            { key: "/", text: qsTr("Find a topic"), run: () => searchPanel.open() }
+            { key: "/", text: qsTr("Find a topic"), run: () => { searchPanel.notes = false; searchPanel.open() } }
         ],
         progress: [{ key: "←/→ ↑/↓", text: qsTr("Choose a day"), run: () => progressPage.move(-1) }, { key: "S", text: qsTr("Log a mock exam"), run: () => openMock(0) }, { key: "D", text: qsTr("Essays"), run: () => openEssays(0) }],
         mock: [
             { key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() },
             { key: "Ctrl+C", text: qsTr("Copy the list"), run: () => mockPage.copy() },
             { key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) },
+            { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ],
+        notebook: [
+            { key: "Enter", text: qsTr("Open"), run: () => enter() },
+            { key: "/", text: qsTr("Find a topic"), run: () => findTopic() }
+        ],
+        notes: [
+            { key: "Enter", text: qsTr("Edit"), run: () => enter() },
+            { key: "N", text: qsTr("Attach questions"), run: () => attach(notebook.current.topic, 0) },
+            { key: "G", text: qsTr("Ask Claude"), run: () => askNotes() },
+            { key: "V", text: qsTr("Review this"), run: () => notesPage.study() },
+            { key: "Shift+N", text: qsTr("New card"), run: () => newCard() },
+            { key: "Del", text: qsTr("Remove"), run: () => notesPage.remove() },
+            { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ],
+        study: [
+            { key: "Enter", text: qsTr("Show, or go on"), run: () => enter() },
+            { key: "1 2 3 4", text: qsTr("How well you remembered"), run: () => {} },
+            { key: "Space", text: qsTr("Pause or resume"), run: () => space() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],
         essays: [
@@ -432,6 +508,7 @@ ApplicationWindow {
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],
         topic: [
+            { key: "B", text: qsTr("Notebook"), run: () => openNotes(topicPage.topic) },
             { key: "R", text: qsTr("Log"), run: () => logHere() },
             { key: "+ -", text: qsTr("Level"), run: () => level(1) },
             { key: "E", text: qsTr("Edit"), run: () => edit() },
@@ -452,7 +529,7 @@ ApplicationWindow {
         settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
     })
     readonly property var globalKeys: [
-        { key: "1 2 3 4", text: qsTr("Change screens") },
+        { key: "1 2 3 4 5", text: qsTr("Change screens") },
         { key: "Space", text: qsTr("Start, pause or resume") },
         { key: "Enter", text: qsTr("In Today, log the session") },
         { key: "P", text: qsTr("Plans") },
@@ -495,7 +572,7 @@ ApplicationWindow {
                 height: parent.height
                 visible: win.planned
                 Repeater {
-                    model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }]
+                    model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }, { page: "notebook", name: qsTr("Notebook") }]
                     delegate: Item {
                         id: tab
                         required property var modelData
@@ -593,6 +670,9 @@ ApplicationWindow {
             LessonsPage { id: lessonsPage; app: win; anchors.fill: parent; visible: win.screen_ === "lessons" }
             EssaysPage { id: essaysPage; app: win; anchors.fill: parent; visible: win.screen_ === "essays" }
             EssayPage { id: essayPage; app: win; anchors.fill: parent; visible: win.screen_ === "essay" }
+            NotebookPage { id: notebookPage; app: win; anchors.fill: parent; visible: win.screen_ === "notebook" }
+            NotebookPage { id: notesPage; app: win; single: true; anchors.fill: parent; visible: win.screen_ === "notes" }
+            StudyPage { id: studyPage; app: win; anchors.fill: parent; visible: win.screen_ === "study" }
             WelcomePage { id: welcomePage; app: win; anchors.fill: parent; visible: win.screen_ === "welcome" }
             FailurePage { app: win; anchors.fill: parent; visible: win.screen_ === "failure" }
         }
@@ -665,5 +745,7 @@ ApplicationWindow {
     PagePanel { id: pagePanel; objectName: "pagePanel" }
     LessonPanel { id: lessonPanel; objectName: "lessonPanel" }
     PromptPanel { id: promptPanel; objectName: "promptPanel"; app: win }
+    NotePanel { id: notePanel; objectName: "notePanel"; app: win }
+    AskPanel { id: askPanel; objectName: "askPanel" }
     ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.screen_] || []; everywhere: win.globalKeys }
 }

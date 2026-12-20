@@ -18,6 +18,7 @@
 #include "demo.h"
 #include "essays.h"
 #include "importer.h"
+#include "notebook.h"
 #include "languagechoice.h"
 #include "reminders.h"
 #include "roles.h"
@@ -500,6 +501,8 @@ private slots:
 
         ScriptedAgent examiner(QFINDTESTDATA("data/import"));
         Essays essays(&backend, &examiner, &clock);
+        ScriptedAgent helper(QFINDTESTDATA("data/import"));
+        Notebook notebook(&backend, &helper, &clock);
         QQmlApplicationEngine engine;
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -513,6 +516,7 @@ private slots:
             engine.rootContext()->setContextProperty(name, object);
         engine.rootContext()->setContextProperty("importer", &importer);
         engine.rootContext()->setContextProperty("essays", &essays);
+        engine.rootContext()->setContextProperty("notebook", &notebook);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -727,9 +731,43 @@ private slots:
         type("m");
         QTRY_COMPARE(essays.rows()->count(), 3);
         key(Qt::Key_Escape);
+        // The notebook: a question, a card, Claude's summary, and the review of it all.
+        type("5");
+        QCOMPARE(screen(), QString("notebook"));
+        key(Qt::Key_Return);
+        QTRY_VERIFY(isOpen("searchPanel"));
+        key(Qt::Key_Return);
+        QTRY_COMPARE(screen(), QString("notes"));
+        QTRY_VERIFY(!panel("searchPanel")->property("visible").toBool());
+        type("n");
+        QTRY_VERIFY(isOpen("notePanel"));
+        type("Which one?\nResposta: B");
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!panel("notePanel")->property("visible").toBool());
+        QCOMPARE(notebook.rows()->count(), 1);
+        type("g");
+        QTRY_VERIFY(isOpen("askPanel"));
+        key(Qt::Key_Return);
+        QTRY_COMPARE(notebook.rows()->count(), 2);
+        QTRY_VERIFY(!panel("askPanel")->property("visible").toBool());
+        type("v");
+        QCOMPARE(screen(), QString("study"));
+        type("3");  // a rating here, and not a tab; but nothing is shown yet
+        QCOMPARE(screen(), QString("study"));
+        key(Qt::Key_Return);
+        type("3");
+        QCOMPARE(notebook.step()["kind"].toString(), QString("summary"));
+        key(Qt::Key_Return);
+        key(Qt::Key_Return);
+        QCOMPARE(screen(), QString("notes"));
+        key(Qt::Key_Return);
+        QTRY_VERIFY(isOpen("notePanel"));
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!panel("notePanel")->property("visible").toBool());
+        key(Qt::Key_Escape);
         for (const QSize &size : {QSize(700, 600), QSize(500, 520), QSize(1400, 900)}) {
             window->resize(size);
-            for (const char *name : {"1", "2", "3", "4"}) {
+            for (const char *name : {"1", "2", "3", "4", "5"}) {
                 type(name);
                 QTest::qWait(20);
             }

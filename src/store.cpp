@@ -198,6 +198,13 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
     state.essays.on = !essay.isEmpty() && !state.topics.isEmpty();
     state.essays.focuses = std::clamp(int(std::lround(EssayRule::read(essay["essay_rule"].toString()).lines * 2. / state.config.focusMin)), 1, 4);
     state.essays.last = day(m_db.value("SELECT MAX(planned_on) FROM tasks WHERE plan_id = ? AND kind = 'essay' AND status = 'done'", {plan}));
+    // What belongs to a topic with a review due is met in that review.
+    for (const Row &row : m_db.rows("SELECT topic_id, due_on FROM flashcards UNION ALL SELECT topic_id, due_on FROM mistakes WHERE due_on IS NOT NULL")) {
+        const Day due = day(row["due_on"]);
+        const int index = out.topicIndex.value(row["topic_id"].toInt(), -1);
+        if (index < 0 || state.topics[index].dueOn == NoDay || state.topics[index].dueOn > due + 2)
+            state.practice << due;
+    }
     state.base.weekly = rounded(state.config, state.config.baseMinutes);
     if (state.config.baseMinutes <= 0)
         state.base.weekly = 0;

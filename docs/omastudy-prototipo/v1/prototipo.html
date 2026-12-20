@@ -1,0 +1,87 @@
+<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>Omastudy</title>
+<style>
+:root{--bg:#1a1b26;--dk:#13141c;--lt:#24283b;--sel:#292e42;--mut:#414868;--fg:#a9b1d6;--dim:#7a83ad;--br:#c0caf5;--ac:#7aa2f7;--red:#f7768e;--yel:#e0af68;--grn:#9ece6a;--mag:#ad8ee6}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;background:var(--bg);color:var(--fg);font:15px/1.5 "JetBrainsMono Nerd Font",monospace;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;height:60px;padding:0 32px;gap:8px;border-bottom:1px solid var(--sel);flex:none}
+header b{color:var(--br);margin-right:32px;font-size:17px}
+.tab{padding:0 16px;height:60px;display:flex;align-items:center;gap:10px;color:var(--dim)}
+.tab.on{color:var(--br);box-shadow:inset 0 -2px var(--ac)}
+kbd{font:12px "JetBrainsMono Nerd Font";border:1px solid var(--mut);padding:1px 7px;color:var(--dim)}
+.plan{margin-left:auto;color:var(--br)} .plan span{color:var(--dim);margin-left:16px}
+main{flex:1;display:none;padding:32px;min-height:0}
+footer{height:44px;flex:none;border-top:1px solid var(--sel);display:flex;gap:28px;align-items:center;padding:0 32px;font-size:13px;color:var(--dim)}
+footer kbd{margin-right:8px}
+h1{font-size:24px;color:var(--br);font-weight:600;line-height:1.3} h2{font-size:15px;color:var(--br);font-weight:600;margin-bottom:16px}
+.dim{color:var(--dim)} .s{font-size:13px}
+.k{font-size:13px;white-space:nowrap}.k:before{content:"";display:inline-block;width:9px;height:9px;background:currentColor;margin-right:8px}
+.teo{color:var(--ac)}.que{color:var(--grn)}.rev{color:var(--yel)}.sim{color:var(--mag)}
+/* hoje */
+#hoje{grid-template-columns:1fr 460px;gap:40px}
+.task{display:grid;grid-template-columns:26px 104px 1fr auto;gap:14px;align-items:center;padding:15px 16px;border-bottom:1px solid var(--sel)}
+.task .t{color:var(--br)} .task.done{opacity:.55}.task.done .t{text-decoration:line-through}
+.task.now{background:var(--lt);outline:1px solid var(--ac);outline-offset:-1px}
+.f{display:flex;gap:5px}.f i{width:12px;height:12px;border:1px solid var(--dim)}.f i.x{background:var(--ac);border-color:var(--ac)}
+.f i.h{background:linear-gradient(90deg,var(--ac) 33%,transparent 33%);border-color:var(--ac)}
+.panel{background:var(--dk);border:1px solid var(--sel);padding:28px}
+.clock{font-size:92px;line-height:1.1;color:var(--br);font-weight:300;letter-spacing:-4px;margin:14px 0 14px}
+.bar{height:6px;background:var(--sel)}.bar i{display:block;height:100%;background:var(--ac)}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:10px 18px;border:1px solid var(--mut);color:var(--br)}.btn.p{background:var(--ac);border-color:var(--ac);color:#13141c;font-weight:600}.btn.p kbd{color:#13141c;border-color:#13141c88}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;height:112px}.week div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:13px;color:var(--dim);gap:6px}
+.week span{width:100%;background:var(--sel);display:flex;align-items:flex-end}.week span i{width:100%;background:var(--ac)}
+/* trilha */
+#trilha{flex-direction:column}
+.cols{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;flex:1;margin-top:24px}
+.col{background:var(--dk);border:1px solid var(--sel);padding:12px;display:flex;flex-direction:column;gap:10px}.col.on{border-color:var(--ac)}
+.hd{display:flex;justify-content:space-between;color:var(--br);padding-bottom:4px}.hd span{color:var(--dim);font-size:13px}
+.blk{background:var(--lt);padding:10px 11px;font-size:13px;line-height:1.45}.blk p{color:var(--br)}.blk.done{opacity:.5}
+.rest{margin:auto;text-align:center;color:var(--dim);font-size:13px}
+/* desempenho */
+#desempenho{flex-direction:column;gap:32px}
+.heat{display:grid;grid-template-rows:repeat(7,21px);grid-auto-flow:column;grid-auto-columns:21px;gap:5px}.heat i{background:var(--sel)}
+.heat .a{background:#33436d}.heat .b{background:#486199}.heat .c{background:#5f80c6}.heat .d{background:#7aa2f7}
+.mon{display:flex;font-size:13px;color:var(--dim);margin-bottom:8px}.mon span{flex:1}
+.stat{display:flex;gap:56px}.stat b{display:block;font-size:26px;color:var(--br);font-weight:500;line-height:1.3}
+.two{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:40px}
+.r{display:grid;grid-template-columns:190px 1fr 46px;gap:14px;align-items:center;margin-bottom:15px}.r b{color:var(--br);font-weight:500;text-align:right}
+.l{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--sel)}.l b{color:var(--br);font-weight:500}
+</style>
+<header><b>omastudy</b><div class="tab" data-t="hoje"><kbd>1</kbd>Hoje</div><div class="tab" data-t="trilha"><kbd>2</kbd>Trilha</div><div class="tab" data-t="edital"><kbd>3</kbd>Edital</div><div class="tab" data-t="desempenho"><kbd>4</kbd>Desempenho</div><div class="plan">BACEN · TI<span>prova sem data</span></div></header>
+
+<main id="hoje" data-d="grid"><section>
+<h1>Quarta, 23 de dezembro</h1><p class="dim" style="margin:4px 0 22px">8 focos planejados, 2 concluídos. Término previsto às 22h05.</p>
+<div id="tasks"></div></section>
+<aside style="display:flex;flex-direction:column;gap:28px">
+<div class="panel"><div style="display:flex;justify-content:space-between"><span class="k teo">Foco 1 de 2</span><span class="dim s">Pomodoro</span></div>
+<div class="clock">16:42</div><div class="bar"><i style="width:33%"></i></div>
+<p style="color:var(--br);margin-top:20px;font-size:17px">Proposições e conectivos</p><p class="dim s">Raciocínio Lógico. Depois: pausa de 5 min</p>
+<div style="display:flex;gap:12px;margin-top:22px"><span class="btn p">Pausar <kbd>Space</kbd></span><span class="btn">Concluir <kbd>Enter</kbd></span></div></div>
+<div><div style="display:flex;justify-content:space-between"><h2>Esta semana</h2><span class="dim s">7h13 de 21h</span></div><div class="week" id="week"></div></div>
+<div style="display:flex;justify-content:space-between;border-top:1px solid var(--sel);padding-top:20px"><div><span style="font-size:26px;color:var(--br)">12 dias</span><p class="dim s">em sequência</p></div><div style="text-align:right"><span style="font-size:26px;color:var(--br)">sáb, 26</span><p class="dim s">próximo simulado</p></div></div>
+</aside></main>
+
+<main id="trilha" data-d="flex"><div style="display:flex;justify-content:space-between;align-items:end"><div><h1>21 a 27 de dezembro</h1><p class="dim" style="margin-top:4px">A trilha se ajusta ao seu desempenho. Mova uma tarefa para fixá-la.</p></div><div style="display:flex;gap:24px"><span class="k teo">Teoria</span><span class="k que">Questões</span><span class="k rev">Revisão</span><span class="k sim">Simulado</span></div></div><div class="cols" id="cols"></div></main>
+
+<main id="desempenho" data-d="flex"><section><div style="display:flex;justify-content:space-between;align-items:end;margin-bottom:22px"><h1>Atividade em 2026</h1><div class="stat"><div><b>412h</b><span class="dim s">estudadas</span></div><div><b>5.280</b><span class="dim s">questões</span></div><div><b>12 dias</b><span class="dim s">sequência atual</span></div><div><b>31 dias</b><span class="dim s">maior sequência</span></div></div></div>
+<div style="width:1347px"><div class="mon" id="mon"></div><div class="heat" id="heat"></div></div>
+<div class="s dim" style="display:flex;gap:6px;align-items:center;margin-top:14px">Menos <span class="heat" style="grid-template-rows:21px"><i></i><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></span> Mais</div></section>
+<section class="two"><div><h2>Acerto por disciplina</h2><div id="disc"></div></div><div><h2>Assuntos para reforçar</h2><div id="weak"></div></div><div><h2>Simulados</h2><div id="mock"></div></div></section></main>
+<footer id="foot"></footer>
+<script>
+const v=location.hash.slice(1)||'hoje',$=i=>document.getElementById(i),m=$(v);m.style.display=m.dataset.d;
+document.querySelector(`[data-t=${v}]`).classList.add('on');
+const N={teo:'Teoria',que:'Questões',rev:'Revisão',sim:'Simulado'};
+$('tasks').innerHTML=[['done','rev','Crase','Português','Revisão vencida há 2 dias','x'],['done','rev','Testes de software','Engenharia de Software','Revisão prevista para hoje','x'],['now','teo','Proposições e conectivos','Raciocínio Lógico','Peso alto e domínio baixo','h,'],['','que','Padrões de projeto','Engenharia de Software','Maior peso do edital',','],['','que','Concordância verbal','Português','60% de acerto na última sessão',''],['','que','Proposições e conectivos','Raciocínio Lógico','Fixar a teoria de hoje','']]
+.map(([c,k,t,d,w,f])=>`<div class="task ${c}"><span style="color:var(--grn)">${c=='done'?'✓':''}</span><span class="k ${k}">${N[k]}</span><div><div class="t">${t}</div><div class="dim s">${d}. ${w}</div></div><div class="f">${f.split(',').map(x=>`<i class="${x}"></i>`).join('')}</div></div>`).join('');
+$('week').innerHTML=[['S',80,100],['T',80,88],['Q',80,29],['Q',80,0],['S',0,0],['S',80,0],['D',30,0]].map(([d,h,p],i)=>`<div style="${i==2?'color:var(--br)':''}"><span style="height:${h}px"><i style="height:${p}%"></i></span>${d}</div>`).join('');
+const C=[['Seg','21','3h20',[['teo','Crase','Português',1],['que','Scrum e Kanban','Eng. de Software',1],['teo','Porcentagem','Matemática básica',1]]],['Ter','22','2h55',[['rev','SOLID','Eng. de Software',1],['teo','Concordância verbal','Português',1],['que','APIs REST','Eng. de Software',1]]],['Qua','23','hoje',[['rev','Crase','Português',1],['rev','Testes de software','Eng. de Software',1],['teo','Proposições','Raciocínio Lógico'],['que','Padrões de projeto','Eng. de Software'],['que','Concordância verbal','Português']]],['Qui','24','3h20',[['rev','Scrum e Kanban','Eng. de Software'],['teo','Normalização','Banco de Dados'],['teo','Tabela-verdade','Raciocínio Lógico'],['que','Normalização','Banco de Dados']]],['Sex','25','',0],['Sáb','26','5h',[['sim','Simulado parcial','60 questões, assuntos já vistos'],['rev','Correção dos erros','Todas as disciplinas']]],['Dom','27','1h15',[['rev','Proposições','Raciocínio Lógico'],['teo','Razão e proporção','Matemática básica']]]];
+$('cols').innerHTML=C.map(([d,n,h,b])=>`<div class="col ${h=='hoje'?'on':''}"><div class="hd">${d} ${n}<span>${h}</span></div>${b?b.map(([k,t,s,x])=>`<div class="blk ${x?'done':''}"><span class="k ${k}">${N[k]}</span><p>${t}</p><span class="dim">${s}</span></div>`).join(''):'<div class="rest">Folga planejada<br>Não quebra a sequência</div>'}</div>`).join('');
+let s=7;const R=()=>(s=s*16807%2147483647)/2147483647;
+let h='';const st=new Date(2025,11,29);for(let i=0;i<364;i++){const d=new Date(st);d.setDate(d.getDate()+i);const past=d<=new Date(2026,11,23),ramp=i/364,last=i>=348;let c='';if(past&&(last||R()<.25+ramp*.65)){c='abcd'[Math.min(3,Math.floor(R()*2+ramp*2.2))]}h+=`<i class="${c}" style="${past?'':'opacity:.4'}"></i>`}
+$('heat').innerHTML=h;$('mon').innerHTML='jan fev mar abr mai jun jul ago set out nov dez'.split(' ').map(x=>`<span>${x}</span>`).join('');
+$('disc').innerHTML=[['Eng. de Software',86],['Banco de Dados',74],['Português',61],['Raciocínio Lógico',52]].map(([n,p])=>`<div class="r"><span>${n}</span><div class="bar" style="height:10px"><i style="width:${p}%"></i></div><b>${p}%</b></div>`).join('');
+const L=a=>a.map(([x,y])=>`<div class="l"><span>${x}</span><b>${y}</b></div>`).join('');
+$('weak').innerHTML=L([['Tabela-verdade','41%'],['Regência verbal','48%'],['Equivalências lógicas','50%'],['Concordância verbal','60%']]);
+$('mock').innerHTML=L([['12 dez','68%'],['28 nov','64%'],['14 nov','59%'],['31 out','55%']]);
+$('foot').innerHTML=[['I','Importar PDF'],[',','Configurações'],['Ctrl+Z','Desfazer'],['?','Atalhos'],['Q','Sair']].map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('');
+</script></html>

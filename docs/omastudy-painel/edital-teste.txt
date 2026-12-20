@@ -1,0 +1,32 @@
+# Português
+Compreensão de textos
+Crase
+Concordância verbal
+Pontuação
+
+# RLM e Matemática
+Razão e proporção
+Porcentagem
+Tabela-verdade
+Probabilidade
+
+# Engenharia de Software
+Padrões de projeto
+Testes automatizados
+APIs REST
+Métodos ágeis
+
+# Bancos de Dados
+Modelagem relacional
+SQL
+Índices e transações
+
+# Segurança da Informação
+Criptografia
+OWASP Top 10
+Autenticação e autorização
+
+# Direito Administrativo
+Atos administrativos
+Licitações
+Servidores públicos

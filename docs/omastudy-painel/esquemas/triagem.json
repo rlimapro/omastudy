@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paginas"
+  ],
+  "properties": {
+    "paginas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pagina",
+          "motivo"
+        ],
+        "properties": {
+          "pagina": {
+            "type": "integer"
+          },
+          "motivo": {
+            "type": "string",
+            "enum": [
+              "cargo",
+              "quadro_de_provas",
+              "pontuacao",
+              "data",
+              "conteudo_basico",
+              "conteudo_especifico",
+              "outro"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

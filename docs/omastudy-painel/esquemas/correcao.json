@@ -1,0 +1,118 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "fuga_ao_tema",
+    "aspectos",
+    "erros",
+    "afirmacoes_a_conferir",
+    "pontos_fortes",
+    "melhorias",
+    "roteiro_sugerido"
+  ],
+  "properties": {
+    "fuga_ao_tema": {
+      "type": "boolean"
+    },
+    "aspectos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "pontos",
+          "comentario",
+          "trechos"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "pontos": {
+            "type": "number"
+          },
+          "comentario": {
+            "type": "string"
+          },
+          "trechos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "erros": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "trecho",
+          "correcao",
+          "categoria",
+          "explicacao"
+        ],
+        "properties": {
+          "trecho": {
+            "type": "string"
+          },
+          "correcao": {
+            "type": "string"
+          },
+          "categoria": {
+            "type": "string",
+            "enum": [
+              "grafia",
+              "morfossintaxe",
+              "pontuacao",
+              "vocabulario"
+            ]
+          },
+          "explicacao": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "afirmacoes_a_conferir": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "trecho",
+          "motivo"
+        ],
+        "properties": {
+          "trecho": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "pontos_fortes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "melhorias": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "roteiro_sugerido": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

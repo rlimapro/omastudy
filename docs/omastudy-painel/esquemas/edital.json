@@ -1,0 +1,741 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "situacao",
+    "cargos_candidatos",
+    "idioma",
+    "orgao",
+    "banca",
+    "numero_edital",
+    "cargo",
+    "data_prova",
+    "duracao_objetivas",
+    "provas",
+    "minimo_conjunto_pontos",
+    "disciplinas",
+    "avisos",
+    "discursivas",
+    "minimo_discursivas"
+  ],
+  "properties": {
+    "situacao": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "cargo_ambiguo",
+        "cargo_nao_encontrado",
+        "nao_e_edital"
+      ]
+    },
+    "cargos_candidatos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nome",
+          "pagina",
+          "trecho"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string"
+          },
+          "pagina": {
+            "type": "integer"
+          },
+          "trecho": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "idioma": {
+      "type": "string",
+      "enum": [
+        "pt-BR",
+        "en",
+        "outro"
+      ]
+    },
+    "orgao": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "banca": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "numero_edital": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "cargo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "data_prova": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "certeza",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string",
+          "description": "AAAA-MM-DD da prova objetiva"
+        },
+        "certeza": {
+          "type": "string",
+          "enum": [
+            "confirmada",
+            "provavel",
+            "nao_informada"
+          ]
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "duracao_objetivas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "provas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "nome",
+          "tipo",
+          "formato",
+          "alternativas",
+          "questoes",
+          "pontos_por_acerto",
+          "pontos_por_erro",
+          "pontos_por_branco",
+          "minimo_pontos"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "objetiva",
+              "discursiva",
+              "outra"
+            ]
+          },
+          "formato": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string",
+                "enum": [
+                  "certo_errado",
+                  "multipla_escolha",
+                  "nao_informado"
+                ]
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "alternativas": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "questoes": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "pontos_por_acerto": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "pontos_por_erro": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "pontos_por_branco": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "minimo_pontos": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "minimo_conjunto_pontos": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "disciplinas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nome",
+          "pagina",
+          "trecho",
+          "prova_id",
+          "cobrada_em",
+          "questoes",
+          "peso",
+          "itens"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string"
+          },
+          "pagina": {
+            "type": "integer"
+          },
+          "trecho": {
+            "type": "string"
+          },
+          "prova_id": {
+            "type": "string"
+          },
+          "cobrada_em": {
+            "type": "string",
+            "enum": [
+              "objetiva",
+              "discursiva",
+              "ambas"
+            ]
+          },
+          "questoes": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "peso": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "numero",
+                "nivel",
+                "trecho",
+                "pagina"
+              ],
+              "properties": {
+                "numero": {
+                  "type": "string"
+                },
+                "nivel": {
+                  "type": "integer"
+                },
+                "trecho": {
+                  "type": "string"
+                },
+                "pagina": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "avisos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "texto",
+          "pagina",
+          "trecho"
+        ],
+        "properties": {
+          "texto": {
+            "type": "string"
+          },
+          "pagina": {
+            "type": "integer"
+          },
+          "trecho": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "discursivas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "prova_id",
+          "genero",
+          "tema",
+          "linhas_min",
+          "linhas_max",
+          "pontos",
+          "duracao",
+          "criterios",
+          "desconto"
+        ],
+        "properties": {
+          "prova_id": {
+            "type": "string"
+          },
+          "genero": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "tema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "linhas_min": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "linhas_max": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "pontos": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "duracao": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valor",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "valor": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          },
+          "criterios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "nome",
+                "pontos",
+                "pagina",
+                "trecho"
+              ],
+              "properties": {
+                "nome": {
+                  "type": "string"
+                },
+                "pontos": {
+                  "type": "string"
+                },
+                "pagina": {
+                  "type": "integer"
+                },
+                "trecho": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "desconto": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tipo",
+              "fator",
+              "pagina",
+              "trecho"
+            ],
+            "properties": {
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "por_linha",
+                  "por_erro",
+                  "nao_informado"
+                ]
+              },
+              "fator": {
+                "type": "string"
+              },
+              "pagina": {
+                "type": "integer"
+              },
+              "trecho": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "minimo_discursivas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

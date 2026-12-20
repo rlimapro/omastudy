@@ -1,0 +1,134 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "situacao",
+    "titulo",
+    "blocos",
+    "perguntas",
+    "lacunas"
+  ],
+  "properties": {
+    "situacao": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "fonte_insuficiente"
+      ]
+    },
+    "titulo": {
+      "type": "string"
+    },
+    "blocos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "secao",
+          "tipo",
+          "texto",
+          "linguagem",
+          "natureza",
+          "citacoes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "secao": {
+            "type": "string",
+            "enum": [
+              "objetivos",
+              "explicacao",
+              "exemplos",
+              "pegadinhas",
+              "resumo"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "titulo",
+              "paragrafo",
+              "lista",
+              "codigo",
+              "tabela",
+              "formula"
+            ]
+          },
+          "texto": {
+            "type": "string",
+            "description": "Markdown; em formula, LaTeX; em tabela, tabela Markdown"
+          },
+          "linguagem": {
+            "type": "string"
+          },
+          "natureza": {
+            "type": "string",
+            "enum": [
+              "afirmacao",
+              "didatico"
+            ]
+          },
+          "citacoes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fonte_id",
+                "trecho"
+              ],
+              "properties": {
+                "fonte_id": {
+                  "type": "string"
+                },
+                "trecho": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "perguntas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "pergunta",
+          "resposta",
+          "bloco_ids"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "pergunta": {
+            "type": "string"
+          },
+          "resposta": {
+            "type": "string"
+          },
+          "bloco_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "lacunas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

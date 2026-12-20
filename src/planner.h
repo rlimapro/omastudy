@@ -8,7 +8,7 @@
 
 // The study cycle, as pure functions: no clock, no database, no randomness.
 // Days are Julian day numbers, so weekday = day % 7 with 0 = Monday. The rule
-// behind each step is in omastudy-painel/trilha.md, cited here as T1, T2...
+// behind each step is in docs/omastudy-painel/trilha.md, cited here as T1, T2...
 namespace planner {
 
 using Day = int;

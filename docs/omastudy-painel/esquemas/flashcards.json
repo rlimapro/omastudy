@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "cartoes"
+  ],
+  "properties": {
+    "cartoes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "frente",
+          "verso",
+          "bloco_id"
+        ],
+        "properties": {
+          "frente": {
+            "type": "string"
+          },
+          "verso": {
+            "type": "string"
+          },
+          "bloco_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

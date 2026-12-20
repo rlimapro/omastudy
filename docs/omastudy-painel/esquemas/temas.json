@@ -1,0 +1,78 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "temas"
+  ],
+  "properties": {
+    "temas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "titulo",
+          "enunciado",
+          "texto_apoio",
+          "aspectos",
+          "disciplina",
+          "assunto_ids",
+          "fontes",
+          "motivo"
+        ],
+        "properties": {
+          "titulo": {
+            "type": "string"
+          },
+          "enunciado": {
+            "type": "string"
+          },
+          "texto_apoio": {
+            "type": "string"
+          },
+          "aspectos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "texto",
+                "pontos"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "texto": {
+                  "type": "string"
+                },
+                "pontos": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "disciplina": {
+            "type": "string"
+          },
+          "assunto_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fontes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

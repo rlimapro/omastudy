@@ -1,0 +1,85 @@
+<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>Omastudy</title>
+<style>
+:root{--bg:#0c0b0c;--sf:#090809;--card:#1f1e1f;--cur:#241f1e;--tx:#fafcfb;--mu:#8d8789;--ac:#b59790;--on:#0c0b0c;--ct:#736a6d;--bd:#2d2d2d;--teo:#b59790;--que:#87a9b0;--rev:#8f8595;--sim:#c4d8e2}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;background:var(--bg);color:var(--tx);font:15px/1.5 "JetBrainsMono Nerd Font",monospace;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;height:60px;padding:0 32px;gap:4px;border-bottom:1px solid var(--bd);flex:none}
+header b{margin-right:28px;font-size:17px}
+.tab{padding:0 16px;height:60px;display:flex;align-items:center;gap:10px;color:var(--mu)}.tab.on{color:var(--tx);box-shadow:inset 0 -2px var(--ac)}
+kbd{font:12px "JetBrainsMono Nerd Font";border:1px solid var(--ct);padding:1px 7px;color:var(--mu)}
+.plan{margin-left:auto}.plan span,.m{color:var(--mu)}.plan span{margin-left:16px}
+main{flex:1;display:none;padding:28px 32px;min-height:0}
+footer{height:44px;flex:none;border-top:1px solid var(--bd);display:flex;gap:28px;align-items:center;padding:0 32px;font-size:13px;color:var(--mu)}footer kbd{margin-right:8px}
+h1{font-size:24px;font-weight:600;line-height:1.3}h2{font-size:15px;font-weight:600}.s{font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:baseline}
+.k{font-size:13px;white-space:nowrap}.k:before{content:"";display:inline-block;width:10px;height:10px;background:currentColor;margin-right:9px}
+.teo{color:var(--teo)}.que{color:var(--que)}.rev{color:var(--rev)}.sim{color:var(--sim)}
+.que:before{clip-path:polygon(50% -10%,110% 50%,50% 110%,-10% 50%)}.rev:before{border-radius:50%}.sim:before{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.f{display:flex;gap:5px}.f i{width:12px;height:12px;border:1px solid var(--ct)}.f i.x{background:var(--ac);border-color:var(--ac)}.f i.h{background:linear-gradient(90deg,var(--ac) 33%,transparent 33%);border-color:var(--ac)}
+.ruler{display:flex;gap:2px;height:8px}.ruler i{border:1px solid var(--ct)}.ruler .x{background:var(--ac);border-color:var(--ac)}.ruler .n{border-color:var(--ac)}.ruler .h{border-color:var(--ac);background:linear-gradient(90deg,var(--ac) 33%,transparent 33%)}
+.bar{height:6px;background:var(--bd)}.bar i{display:block;height:100%;background:var(--ac)}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:9px 16px;border:1px solid var(--ct)}.btn.p{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:600}.btn.p kbd{color:var(--on);border-color:var(--on)}
+#hoje{grid-template-columns:1fr 460px;gap:40px}
+.task{display:grid;grid-template-columns:22px 110px 1fr auto;gap:14px;align-items:center;padding:16px;border-bottom:1px solid var(--bd)}
+.task.done .t,.task.done .k{color:var(--mu)}.task.done .t{text-decoration:line-through}.task.now{background:var(--cur);box-shadow:inset 3px 0 var(--ac)}
+.panel{background:var(--sf);border:1px solid var(--bd);padding:22px 26px}.clock{font-size:80px;line-height:1.1;font-weight:300;letter-spacing:-4px;margin:8px 0 12px}
+.sec{border-top:1px solid var(--bd);padding-top:16px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;height:84px;margin-top:10px}.week div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:13px;color:var(--mu);gap:4px}.week span{width:100%;background:var(--bd);display:flex;align-items:flex-end}.week span i{width:100%;background:var(--ac)}
+#trilha{flex-direction:column}.tc{display:grid;grid-template-columns:1fr 460px;gap:40px;margin-top:22px}
+.g{font-size:13px;color:var(--mu);padding:10px 12px 5px}
+.q{display:grid;grid-template-columns:30px 215px 1fr auto 44px;gap:12px;align-items:center;height:42px;padding:0 12px;border-bottom:1px solid var(--bd)}.q.now{background:var(--cur);box-shadow:inset 3px 0 var(--ac)}.q .k{font-size:14px}
+.q .k em{color:var(--mu);font-style:normal}
+.d{padding:9px 0;border-bottom:1px solid var(--bd)}.d p{font-size:13px;color:var(--mu)}
+#edital{grid-template-columns:1fr 560px;gap:48px}
+.e{display:grid;grid-template-columns:1fr 60px 100px 170px;gap:16px;align-items:center;height:46px;padding:0 12px;border-bottom:1px solid var(--bd)}.e.on{background:var(--cur);outline:2px solid var(--tx);outline-offset:-2px}
+.e>:nth-child(2){text-align:right}
+.lv{display:flex;gap:4px}.lv i{width:14px;height:8px;border:1px solid var(--ct)}.lv i.x{background:var(--ac);border-color:var(--ac)}
+#desempenho{flex-direction:column;gap:30px}
+.heat{display:grid;grid-template-rows:repeat(7,21px);grid-auto-flow:column;grid-auto-columns:21px;gap:5px}.heat i{background:#2d2d2d}.heat .a{background:#564d4b}.heat .b{background:#756561}.heat .c{background:#947e78}.heat .d4{background:#b59790}.heat .fu{background:none;border:1px solid var(--bd)}
+.mon{display:flex;font-size:13px;color:var(--mu);margin-bottom:8px}.mon span{flex:1}
+.stat{display:flex;gap:52px}.stat b{display:block;font-size:24px;font-weight:500;line-height:1.3}
+.three{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:40px}.r{display:grid;grid-template-columns:190px 1fr 46px;gap:14px;align-items:center;margin-top:14px}.r b,.l b{font-weight:500;text-align:right}.l{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--bd)}
+</style>
+<header><b>omastudy</b><div class="tab" data-t="hoje"><kbd>1</kbd>Hoje</div><div class="tab" data-t="trilha"><kbd>2</kbd>Trilha</div><div class="tab" data-t="edital"><kbd>3</kbd>Edital</div><div class="tab" data-t="desempenho"><kbd>4</kbd>Desempenho</div><div class="plan" id="plan"></div></header>
+
+<main id="hoje" data-d="grid"><section><h1>Quarta, 23 de dezembro</h1><p class="m" style="margin:4px 0 18px">8 focos planejados, 4 concluídos. Término previsto às 22h05.</p><div id="tasks"></div></section>
+<aside style="display:flex;flex-direction:column;gap:18px"><div class="panel"><div class="row"><span class="k teo">Foco 1 de 2</span><span class="m s">Pomodoro</span></div><div class="clock">16:42</div><div class="bar"><i style="width:33%"></i></div><p style="margin-top:14px;font-size:17px">Normalização</p><p class="m s">Bancos de Dados. Depois: intervalo de 5 min</p><div style="display:flex;gap:12px;margin-top:16px"><span class="btn p">Pausar <kbd>Space</kbd></span><span class="btn">Registrar <kbd>Enter</kbd></span></div></div>
+<div><div class="row"><h2>Volta 4</h2><span class="m s">16 de 31 focos</span></div><div class="ruler" style="margin:10px 0"></div><p class="m s">Depois de hoje: Português, RLM, Economia</p></div>
+<div class="sec"><div class="row"><h2>Esta semana</h2><span class="m s">8h03 de 18h45 de foco</span></div><div class="week" id="week"></div></div>
+<div class="sec row"><div><span style="font-size:22px">12 dias</span><p class="m s">em sequência</p></div><div style="text-align:right"><span style="font-size:22px">sáb, 26</span><p class="m s">próximo simulado</p></div></div></aside></main>
+
+<main id="trilha" data-d="flex"><div class="row"><h1>Volta 4</h1><div style="display:flex;gap:24px"><span class="k teo">Teoria</span><span class="k que">Questões</span><span class="k rev">Revisão</span><span class="k sim">Simulado</span></div></div><p class="m" style="margin:2px 0 14px">16 de 31 focos. Deve terminar por volta de terça, 29.</p><div class="ruler" style="height:14px"></div>
+<div id="prova" style="display:none;margin-top:18px;border-bottom:1px solid var(--bd);padding-bottom:16px"><div class="row"><h2>Prova em 95 dias: domingo, 28 de março</h2><span class="m s">Reta final a partir de 7 de março</span></div><p style="margin-top:4px">Cabem 232 de 456 focos. 28 assuntos completos, 66 essenciais, 0 fora.</p><p class="m s">Se cumprir o plano: 81% do peso em revisão até a prova.</p></div>
+<div class="tc"><section><div id="queue"></div></section><section><div class="row" style="margin-bottom:6px"><h2>Próximos dias</h2><span class="m s">previsão</span></div><div id="days"></div></section></div></main>
+
+<main id="edital" data-d="grid"><section><h1>BACEN · TI</h1><p class="m" style="margin:4px 0 18px">42% do peso em revisão</p><div class="e m s" style="height:30px"><span>Disciplina</span><span>Peso</span><span>Domínio</span><span>Em revisão</span></div><div id="subj"></div></section>
+<aside><h1>Português</h1><p class="m" style="margin:4px 0 20px">25 questões. Volta ao estudo na quinta, 24.</p><div style="display:flex;gap:12px;align-items:center;margin-bottom:22px"><span>Seu domínio</span><span class="btn" style="padding:3px 12px">-</span><span style="font-size:20px">1</span><span class="btn" style="padding:3px 12px">+</span><span class="m s">já ouvi falar</span></div><div id="topics"></div></aside></main>
+
+<main id="desempenho" data-d="flex"><section><div class="row" style="align-items:end;margin-bottom:20px"><h1>Atividade em 2026</h1><div class="stat"><div><b>412h</b><span class="m s">de foco</span></div><div><b>5.280</b><span class="m s">questões</span></div><div><b>12 dias</b><span class="m s">sequência atual</span></div><div><b>31 dias</b><span class="m s">maior sequência</span></div></div></div><div style="width:1347px"><div class="mon" id="mon"></div><div class="heat" id="heat"></div></div><p class="m s" style="margin-top:12px">Terça, 22 de dezembro: 2h55 de foco, 42 questões</p></section>
+<section class="three"><div><h2>Acerto por disciplina</h2><div id="disc"></div></div><div><h2>Assuntos para reforçar, por domínio</h2><div id="weak" style="margin-top:8px"></div></div><div><h2>Simulados, pontos</h2><div id="mock" style="margin-top:8px"></div></div></section></main>
+<footer id="foot"></footer>
+<script>
+const raw=location.hash.slice(1)||'hoje',exam=raw=='trilha-prova',v=exam?'trilha':raw,$=i=>document.getElementById(i),m=$(v);m.style.display=m.dataset.d;
+document.querySelector(`[data-t=${v}]`).classList.add('on');
+$('plan').innerHTML='BACEN · TI<span>'+(exam?'prova em 95 dias':'sem data de prova')+'</span>';
+if(exam)$('prova').style.display='block';
+const N={teo:'Teoria',que:'Questões',rev:'Revisões',sim:'Simulado'},sq=f=>`<div class="f">${f.split(',').map(x=>`<i class="${x}"></i>`).join('')}</div>`;
+$('tasks').innerHTML=[['done','rev','4 assuntos','Crase, Testes de software, Juros simples, Atos administrativos','x,x'],['done','que','Padrões de projeto','Engenharia de Software. Domínio alto: praticar','x,x'],['now','teo','Normalização','Bancos de Dados. Assunto novo, vez da disciplina','h,'],['','teo','Gestão de riscos','Gestão em TI. Assunto novo, vez da disciplina',',']].map(([c,k,t,d,f])=>`<div class="task ${c}"><span style="color:var(--que)">${c=='done'?'✓':''}</span><span class="k ${k}">${N[k]}</span><div><div class="t">${t}</div><div class="m s">${d}</div></div>${sq(f)}</div>`).join('');
+$('week').innerHTML=[['S',100],['T',88],['Q',54],['Q',0],['S',-1],['S',0],['D',0]].map(([d,p],i)=>`<div style="${i==2?'color:var(--tx)':''}"><span style="height:${p<0?0:i==6?30:60}px"><i style="height:${Math.max(p,0)}%"></i></span>${d}</div>`).join('');
+const T=[2,1,1,1,2,2,1,1,1,1,1,2,2,2,1,1,1,2,1,1,1,1,1,1];
+document.querySelectorAll('.ruler').forEach(r=>r.innerHTML=T.map((n,i)=>`<i class="${i<12?'x':i==12?'h':i==13?'n':''}" style="flex:${n}"></i>`).join(''));
+const Q=[[13,'Bancos de Dados','teo','Normalização','h,','hoje'],[14,'Gestão em TI','teo','Gestão de riscos',',','hoje'],0,[15,'Português','teo','Regência verbal','','qui'],[16,'RLM','teo','Tabela-verdade','','qui'],[17,'Economia','que','Inflação','','qui'],[18,'Infraestrutura','teo','TLS',',','qui'],[19,'Ciência de Dados','teo','Regressão linear','','seg'],[20,'Segurança','teo','Criptografia','','seg'],[21,'Direito','teo','Licitações','','seg'],[22,'Português','que','Regência verbal','','seg'],[23,'RLM','que','Tabela-verdade','','ter']];
+$('queue').innerHTML='<div class="row"><h2>Fila</h2><span class="m s">12 vezes feitas</span></div><div class="g">Hoje</div>'+(exam?Q.slice(0,9):Q).map(q=>q?`<div class="q ${q[0]==13?'now':''}"><span class="m s">${q[0]}</span><span>${q[1]}</span><span class="k ${q[2]}"><em>${q[3]}${exam&&[14,15,18,20].includes(q[0])?', essencial':''}</em></span>${sq(q[4])}<span class="m s" style="text-align:right">${q[5]}</span></div>`:'<div class="g">Em seguida</div>').join('');
+const D=[['Hoje, 23','4 de 8 focos',''],['Qui, 24','8 focos','<span class="k rev">5 revisões</span><p>Português, RLM, Economia, Infraestrutura</p>'],['Sex, 25','folga',''],['Sáb, 26','9 focos','<span class="k sim">Simulado, 60 questões</span>'],['Dom, 27','4 focos, dia leve','<span class="k rev">Só revisões</span>'],['Seg, 28','8 focos','<p>Ciência de Dados, Segurança, Direito, Português</p>'],['Ter, 29','8 focos','<p>RLM, Economia. Fim da volta 4</p>']];
+$('days').innerHTML=(exam?D.slice(0,5):D).map(([a,b,c])=>`<div class="d"><div class="row"><span>${a}</span><span class="m s">${b}</span></div>${c}</div>`).join('');
+const lv=n=>`<span class="lv" title="${n}">${[1,2,3,4,5].map(i=>`<i class="${i<=n?'x':''}"></i>`).join('')}</span>`;
+$('subj').innerHTML=[['Português','21%',1,31],['Engenharia de Software','20%',4,78],['Infraestrutura','14%',3,44],['Ciência de Dados','12%',2,29],['RLM e Estatística','8%',1,25],['Economia','8%',0,20],['Segurança','6%',2,33],['Direito Administrativo','4%',1,40],['Bancos de Dados','3%',3,50],['Gestão em TI','3%',3,50]].map(([n,w,l,p],i)=>`<div class="e ${i==0?'on':''}"><span>${n}</span><span class="m">${w}</span>${lv(l)}<div style="display:flex;gap:10px;align-items:center"><div class="bar" style="flex:1"><i style="width:${p}%"></i></div><span class="m s" style="width:34px;text-align:right">${p}%</span></div></div>`).join('')+'<div class="e m"><span>Atualidades</span><span style="grid-column:2/5;text-align:right" class="s">só discursiva, fora da trilha</span></div>';
+const L=a=>a.map(([x,y])=>`<div class="l"><span>${x}</span><b>${y}</b></div>`).join('');
+$('topics').innerHTML=a=[['Crase','em revisão'],['Concordância verbal','em revisão'],['Concordância nominal','em revisão'],['Regência verbal','em estudo'],['Regência nominal','não visto'],['Pontuação','não visto'],['Colocação pronominal','não visto'],['Compreensão de textos','não visto'],['Tipos e gêneros textuais','não visto'],['Coesão textual','não visto']].map(([x,y])=>`<div class="l"><span>${x}</span><span class="m">${y}</span></div>`).join('');
+let s=7;const R=()=>(s=s*16807%2147483647)/2147483647;let h='';const st=new Date(2025,11,29);
+for(let i=0;i<364;i++){const d=new Date(st);d.setDate(d.getDate()+i);const past=d<=new Date(2026,11,23),ra=i/364;let c='';if(past&&(i>=348||R()<.25+ra*.65))c=['a','b','c','d4'][Math.min(3,Math.floor(R()*2+ra*2.2))];h+=`<i class="${past?c:'fu'}"></i>`}
+$('heat').innerHTML=h;$('mon').innerHTML='jan fev mar abr mai jun jul ago set out nov dez'.split(' ').map(x=>`<span>${x}</span>`).join('');
+$('disc').innerHTML=[['Eng. de Software',86],['Bancos de Dados',74],['Português',61],['RLM e Estatística',52]].map(([n,p])=>`<div class="r"><span>${n}</span><div class="bar" style="height:10px"><i style="width:${p}%"></i></div><b>${p}%</b></div>`).join('');
+$('weak').innerHTML=L([['Tabela-verdade','31%'],['Inflação','34%'],['Regência verbal','38%'],['Criptografia','42%']]);$('mock').innerHTML=L([['12 dez, parcial','58%'],['28 nov, parcial','54%'],['14 nov, parcial','49%'],['31 out, parcial','45%']]);
+$('foot').innerHTML=({hoje:[['D','Detalhe'],['R','Registrar'],['A','Adiar'],['T','Trocar'],['X','Pular']],trilha:[['Enter','Detalhe'],['Shift+←/→','Fixar em outro dia'],['F','Fixar'],['H','Horas do dia']],edital:[['Enter','Abrir'],['+ -','Domínio'],['N','Novo item'],['Ctrl+V','Colar edital'],['C','Configurar plano']],desempenho:[['Tab','Próxima seção'],['Enter','Abrir assunto'],['S','Lançar simulado']]})[v].concat([['?','Atalhos']]).map(([k,t])=>`<span><kbd>${k}</kbd>${t}</span>`).join('');
+</script></html>

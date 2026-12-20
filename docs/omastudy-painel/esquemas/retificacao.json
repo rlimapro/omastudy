@@ -1,0 +1,77 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo",
+    "alteracoes"
+  ],
+  "properties": {
+    "tipo": {
+      "type": "string",
+      "enum": [
+        "edital_completo",
+        "somente_alteracoes",
+        "nao_relacionado"
+      ]
+    },
+    "alteracoes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operacao",
+          "alvo",
+          "alvo_id",
+          "campo",
+          "valor_antigo",
+          "valor_novo",
+          "trecho",
+          "pagina"
+        ],
+        "properties": {
+          "operacao": {
+            "type": "string",
+            "enum": [
+              "alterar",
+              "incluir",
+              "excluir"
+            ]
+          },
+          "alvo": {
+            "type": "string",
+            "enum": [
+              "plano",
+              "prova",
+              "discursiva",
+              "data",
+              "disciplina",
+              "item",
+              "outro"
+            ]
+          },
+          "alvo_id": {
+            "type": "string",
+            "description": "id recebido em PLANO_ATUAL"
+          },
+          "campo": {
+            "type": "string",
+            "description": "nome do campo em PLANO_ATUAL; vazio ao incluir ou excluir"
+          },
+          "valor_antigo": {
+            "type": "string"
+          },
+          "valor_novo": {
+            "type": "string"
+          },
+          "trecho": {
+            "type": "string"
+          },
+          "pagina": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

@@ -9,7 +9,7 @@
 
 // One question to the user's own Claude Code, with no tools, no memory and no
 // settings: text in, an object that fits the schema out. The rules are in
-// omastudy-painel/ia.md (I4 to I9).
+// docs/omastudy-painel/ia.md (I4 to I9).
 class Agent : public QObject {
     Q_OBJECT
 

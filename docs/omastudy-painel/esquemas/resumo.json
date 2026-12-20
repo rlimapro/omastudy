@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "markdown",
+    "bloco_ids"
+  ],
+  "properties": {
+    "markdown": {
+      "type": "string"
+    },
+    "bloco_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

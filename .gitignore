@@ -1,1 +1,6 @@
 /build/
+__pycache__/
+# Study data and raw agent logs never go in.
+*.db
+*.db-*
+*.jsonl

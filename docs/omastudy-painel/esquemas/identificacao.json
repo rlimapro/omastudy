@@ -1,0 +1,289 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "situacao",
+    "tipo_concurso",
+    "orgao",
+    "banca",
+    "numero_edital",
+    "vagas_total",
+    "taxa_inscricao",
+    "validade",
+    "datas",
+    "cargos",
+    "sugerido_id",
+    "motivo_sugestao"
+  ],
+  "properties": {
+    "situacao": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "nao_e_edital"
+      ]
+    },
+    "tipo_concurso": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "orgao": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "banca": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "numero_edital": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "vagas_total": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "taxa_inscricao": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "validade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valor",
+        "pagina",
+        "trecho"
+      ],
+      "properties": {
+        "valor": {
+          "type": "string"
+        },
+        "pagina": {
+          "type": "integer"
+        },
+        "trecho": {
+          "type": "string"
+        }
+      }
+    },
+    "datas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evento",
+          "nome",
+          "inicio",
+          "fim",
+          "certeza",
+          "pagina",
+          "trecho"
+        ],
+        "properties": {
+          "evento": {
+            "type": "string",
+            "enum": [
+              "inscricao",
+              "pagamento",
+              "prova_objetiva",
+              "prova_discursiva",
+              "outra_fase",
+              "resultado",
+              "outro"
+            ]
+          },
+          "nome": {
+            "type": "string"
+          },
+          "inicio": {
+            "type": "string",
+            "description": "AAAA-MM-DD"
+          },
+          "fim": {
+            "type": "string",
+            "description": "AAAA-MM-DD; vazio se for um só dia"
+          },
+          "certeza": {
+            "type": "string",
+            "enum": [
+              "confirmada",
+              "provavel"
+            ]
+          },
+          "pagina": {
+            "type": "integer"
+          },
+          "trecho": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "cargos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "nome",
+          "area",
+          "vagas",
+          "escolaridade",
+          "remuneracao",
+          "tem_discursiva",
+          "area_software",
+          "pagina",
+          "trecho"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string"
+          },
+          "vagas": {
+            "type": "string"
+          },
+          "escolaridade": {
+            "type": "string"
+          },
+          "remuneracao": {
+            "type": "string"
+          },
+          "tem_discursiva": {
+            "type": "string",
+            "enum": [
+              "sim",
+              "nao",
+              "nao_informado"
+            ]
+          },
+          "area_software": {
+            "type": "string",
+            "enum": [
+              "desenvolvimento",
+              "ti_geral",
+              "nao"
+            ]
+          },
+          "pagina": {
+            "type": "integer"
+          },
+          "trecho": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "sugerido_id": {
+      "type": "string",
+      "description": "id do cargo mais próximo da ÁREA PREFERIDA; vazio se nenhum servir"
+    },
+    "motivo_sugestao": {
+      "type": "string"
+    }
+  }
+}

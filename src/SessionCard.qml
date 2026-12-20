@@ -10,8 +10,8 @@ Rectangle {
     readonly property var next: app.nextRow
     readonly property bool over: timer.finished
     readonly property string state_: !timer.active ? (timer.resting ? "rest" : next ? "ready" : "none")
-                                     : timer.paused ? "paused" : over ? "done"
-                                     : timer.phase === "waiting" ? "waiting" : timer.phase === "focus" ? (timer.pomodoro ? "focus" : "free") : "break"
+                                     : timer.paused ? "paused"
+                                     : timer.phase === "waiting" ? (over ? "done" : "waiting") : timer.phase === "focus" ? (timer.pomodoro ? "focus" : "free") : "break"
     implicitHeight: column.implicitHeight + Ui.px(compact ? 28 : 44)
     color: roles.surface
     border.color: roles.border
@@ -86,11 +86,14 @@ Rectangle {
                 width: parent.width
                 small: true
                 muted: true
+                wrapMode: card.over ? Text.Wrap : Text.NoWrap
                 text: {
                     if (card.timer.active) {
                         const done = qsTr("%1 done").arg(backend.durationText(Math.floor(card.timer.focusSecs / 60)))
                         if (card.state_ === "focus")
                             return qsTr("%1. Then: a break of %2 min").arg(card.session.subject || "").arg(backend.settings["break"])
+                        if (card.over)
+                            return done + ". " + (card.state_ === "break" ? qsTr("Log the task while you rest.") : qsTr("Log the task to go on to the next."))
                         return (card.session.subject || "") + ". " + done
                     }
                     return card.next ? card.next.detail : ""
@@ -102,16 +105,17 @@ Rectangle {
             spacing: Ui.px(10)
             AppButton {
                 objectName: "mainButton"
-                primary: true
+                primary: !card.over
                 visible: card.state_ !== "none" && card.state_ !== "rest" || (card.state_ === "rest" && card.next)
                 key: "Space"
                 text: card.state_ === "ready" || card.state_ === "rest" ? qsTr("Start") : card.state_ === "paused" ? qsTr("Resume")
                       : card.state_ === "focus" || card.state_ === "free" ? qsTr("Pause")
-                      : card.state_ === "break" ? qsTr("Skip the break") : card.state_ === "done" ? qsTr("One more focus") : qsTr("Start the focus")
+                      : card.over ? qsTr("One more focus") : card.state_ === "break" ? qsTr("Skip the break") : qsTr("Start the focus")
                 onClicked: card.app.space()
             }
             AppButton {
                 visible: card.timer.active
+                primary: card.over
                 key: "Enter"
                 text: qsTr("Log")
                 onClicked: card.app.logSession()

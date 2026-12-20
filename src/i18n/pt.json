@@ -326,6 +326,8 @@
   "Log": "Registrar",
   "log": "registro",
   "Log or discard the current session first.": "Conclua ou descarte a sessão atual primeiro.",
+  "Log the task to go on to the next.": "Registre a tarefa para seguir para a próxima.",
+  "Log the task while you rest.": "Registre a tarefa enquanto descansa.",
   "Logged by you": "Registrado por você",
   "Logged.": "Registrado.",
   "Logged. Next review in %Ln days.": {

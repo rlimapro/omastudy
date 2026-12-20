@@ -298,6 +298,8 @@
   "Log": "Log",
   "log": "log",
   "Log or discard the current session first.": "Log or discard the current session first.",
+  "Log the task to go on to the next.": "Log the task to go on to the next.",
+  "Log the task while you rest.": "Log the task while you rest.",
   "Logged by you": "Logged by you",
   "Logged.": "Logged.",
   "Logged. Next review in %Ln days.": {

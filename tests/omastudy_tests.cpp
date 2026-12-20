@@ -563,6 +563,15 @@ private slots:
         QVERIFY(backend.timer()->active());
         clock.advance(25 * 60);
         backend.timer()->poll();
+        // The break counts down in sight, after the last focus too.
+        auto shown = [&] { return window->findChild<QObject *>("time")->property("text").toString(); };
+        QVERIFY(backend.timer()->finished());
+        QCOMPARE(shown(), QString("05:00"));
+        clock.advance(60);
+        backend.timer()->poll();
+        QCOMPARE(shown(), QString("04:00"));
+        if (const QString shot = qEnvironmentVariable("SHOT"); !shot.isEmpty())
+            window->grabWindow().save(shot);
         key(Qt::Key_Return);
         QTRY_VERIFY(isOpen("logPanel"));
         type("1");  // not a tab while the panel is open

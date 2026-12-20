@@ -79,9 +79,13 @@ void Database::close() {
 }
 
 void Database::migrate() {
-    for (int version = value("PRAGMA user_version").toInt() + 1; version <= Version; ++version) {
-        if (version > 1)
-            copyTo(m_path + QString(".before-%1").arg(version));
+    const int found = value("PRAGMA user_version").toInt();
+    for (int version = found + 1; version <= Version; ++version) {
+        if (found > 0 && version == found + 1) {  // a new file has nothing to keep
+            const QString copy = m_path + QString(".before-%1").arg(version);
+            QFile::remove(copy);
+            copyTo(copy);
+        }
         QFile file(QString(":/schema/%1.sql").arg(version));
         if (!file.open(QIODevice::ReadOnly))
             throw DatabaseError("missing schema");

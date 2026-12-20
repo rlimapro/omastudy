@@ -35,6 +35,8 @@ class Backend : public QObject {
     Q_PROPERTY(RowsModel *todayRows READ todayRows CONSTANT)
     Q_PROPERTY(RowsModel *queueRows READ queueRows CONSTANT)
     Q_PROPERTY(RowsModel *dayRows READ dayRows CONSTANT)
+    Q_PROPERTY(RowsModel *trailRows READ trailRows CONSTANT)
+    Q_PROPERTY(bool trailFar READ trailFar WRITE setTrailFar NOTIFY changed)
     Q_PROPERTY(RowsModel *subjectRows READ subjectRows CONSTANT)
     Q_PROPERTY(RowsModel *topicRows READ topicRows CONSTANT)
     Q_PROPERTY(StudyTimer *timer READ timer CONSTANT)
@@ -63,6 +65,9 @@ public:
     RowsModel *todayRows() { return &m_todayRows; }
     RowsModel *queueRows() { return &m_queueRows; }
     RowsModel *dayRows() { return &m_dayRows; }
+    RowsModel *trailRows() { return &m_trailRows; }
+    bool trailFar() const { return m_trailFar; }
+    void setTrailFar(bool far);
     RowsModel *subjectRows() { return &m_subjectRows; }
     RowsModel *topicRows() { return &m_topicRows; }
     StudyTimer *timer() { return &m_timer; }
@@ -96,9 +101,11 @@ public:
     Q_INVOKABLE bool pin(int turn, int shift);  // 0 pins on the foreseen day, or lets go
     Q_INVOKABLE bool unpinTask(int task);
 
+    Q_INVOKABLE void openTrailDay(const QString &date);  // one at a time; empty closes it
+
     // --- plans
     Q_INVOKABLE QVariantList plans() const;
-    Q_INVOKABLE int createPlan(const QString &name, int options, const QString &start, const QString &exam);
+    Q_INVOKABLE int createPlan(const QString &name, int options, const QString &start, const QString &exam, bool noticeOut = false);
     // What was read in a syllabus and checked by the user. Values as in
     // createPlan: name, options, start and exam.
     bool importPlan(const Proposal &proposal, const QJsonObject &overview, const QVariantMap &values, int document, int import);
@@ -172,6 +179,7 @@ private:
     void loadState();
     void buildToday();
     void buildCycle();
+    void buildTrail();
     void buildWeek();
     void buildSyllabus();
     void buildTopicRows();
@@ -225,9 +233,11 @@ private:
     bool m_visiting = false;
     int m_visitDepth = 0;
     QString m_restartReason;
+    planner::Day m_trailDay = planner::NoDay;
+    bool m_trailFar = false;
     QString m_failure;
     QDate m_openedOn;
     QVariantMap m_planView, m_todayView, m_cycleView, m_weekView, m_syllabusView, m_progressView, m_sessionView, m_notice;
-    RowsModel m_todayRows, m_queueRows, m_dayRows, m_subjectRows, m_topicRows;
+    RowsModel m_todayRows, m_queueRows, m_dayRows, m_trailRows, m_subjectRows, m_topicRows;
     QTimer m_turn, m_autosave;
 };

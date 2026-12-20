@@ -9,13 +9,15 @@ ColumnLayout {
     property int options: 5
     property string start               // ISO
     property string exam
+    property bool noticeOut: false
+    property bool noticeChosen: false
     property bool asked: false          // shows what is missing
     property bool full: true
     readonly property Item first: name
     readonly property bool optionsOk: kind !== "choice" || Number(count.text) >= 3 && Number(count.text) <= 10
     readonly property bool valid: name.text.trim() !== "" && kind !== undefined && optionsOk && startField.ok && examField.ok && foreseen.valid
     readonly property var foreseen: backend.foresee(startField.iso || start, examField.iso)
-    readonly property var values: ({ name: name.text, options: kind === "judge" ? 2 : Number(count.text) || 0, start: startField.iso, exam: examField.iso })
+    readonly property var values: ({ name: name.text, options: kind === "judge" ? 2 : Number(count.text) || 0, start: startField.iso, exam: examField.iso, notice: noticeOut })
     spacing: Ui.px(14)
 
     function load(plan) {
@@ -24,6 +26,8 @@ ColumnLayout {
         count.text = plan.options > 2 ? plan.options : 5
         startField.text = backend.dateText(plan.start || backend.today.date || "")
         examField.text = backend.dateText(plan.exam || "")
+        noticeOut = plan.notice || false
+        noticeChosen = plan.notice !== undefined
         asked = false
     }
 
@@ -59,12 +63,22 @@ ColumnLayout {
         AppText { text: qsTr("in each question"); muted: true }
     }
     FormRow {
+        label: qsTr("Notice")
+        Choice {
+            Layout.fillWidth: true
+            label: qsTr("Notice")
+            options: [{ value: false, text: qsTr("Not out yet") }, { value: true, text: qsTr("Already out") }]
+            value: form.noticeOut
+            onPicked: v => { form.noticeOut = v; form.noticeChosen = true }
+        }
+    }
+    FormRow {
         label: qsTr("Starts on")
         DateField { id: startField }
     }
     FormRow {
         label: qsTr("Exam")
-        DateField { id: examField; objectName: "examField"; optional: true }
+        DateField { id: examField; objectName: "examField"; optional: true; onIsoChanged: if (iso && !form.noticeChosen) form.noticeOut = true }
         AppText { text: qsTr("may be left blank"); muted: true; small: true; Layout.fillWidth: true }
     }
     AppText {

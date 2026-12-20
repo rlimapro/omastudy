@@ -53,5 +53,6 @@
         <file>i18n/en.json</file>
         <file>i18n/pt.json</file>
         <file>schema/1.sql</file>
+        <file>schema/2.sql</file>
     </qresource>
 </RCC>

@@ -134,6 +134,8 @@ Item {
             AppText { visible: importer.busy; text: Ui.clock(importer.seconds); font.pixelSize: Math.round(Ui.base * 2.4); muted: true }
             AppText { Layout.fillWidth: true; visible: page.step === "role" && text !== ""; text: page.view.note || ""; color: roles.warning; wrapMode: Text.Wrap }
 
+            AppText { Layout.fillWidth: true; visible: page.step === "role" && text !== ""; text: page.view.examPast || ""; color: roles.warning; wrapMode: Text.Wrap }
+
             ColumnLayout {
                 visible: page.step === "role"
                 Layout.fillWidth: true

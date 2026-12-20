@@ -239,6 +239,36 @@ private slots:
         sane();
     }
 
+    void theTrailIsShortUntilAsked() {
+        withPlan();
+        QCOMPARE(app->trailRows()->count(), 3);
+        app->setTrailFar(true);
+        QCOMPARE(app->trailRows()->count(), 7);
+        app->setTrailFar(false);
+        app->openTrailDay(app->trailRows()->at(0)["date"].toString());
+        QVERIFY(app->trailRows()->count() > 4);
+        int turn = 0;
+        for (const QVariantMap &row : app->trailRows()->rows())
+            turn = turn ? turn : qMax(0, row["turn"].toInt());
+        // Moved past the days on show, it stays in sight.
+        for (int i = 0; i < 4; ++i)
+            QVERIFY(app->pin(turn, 1));
+        QVERIFY(app->trailFar());
+        const QVariantMap moved = app->trailRows()->at(app->trailRows()->indexOf("turn" + QString::number(turn)));
+        QCOMPARE(moved["date"].toString(), Monday.date().addDays(5).toString(Qt::ISODate));
+        sane();
+    }
+
+    void aPlanKnowsItsNotice() {
+        withPlan();
+        QCOMPARE(app->plan()["notice"].toBool(), false);
+        QVariantMap values{{"name", "BACEN"}, {"options", 5}, {"start", "2026-12-21"}, {"exam", ""}, {"notice", true}};
+        QVERIFY(app->updatePlan(values));
+        QCOMPARE(app->plan()["notice"].toBool(), true);
+        QVERIFY(app->createPlan("Other", 2, {}, "2027-06-01", true) > 0);
+        QCOMPARE(app->plan()["notice"].toBool(), true);
+    }
+
     void comingBackAfterAWeek() {
         withPlan();
         QVERIFY(logIt(firstOpen()["task"].toInt()));

@@ -11,7 +11,7 @@ Item {
     function forward() {
         if (step === 3) {
             form.asked = true
-            if (form.valid && backend.createPlan(form.values.name, form.values.options, form.values.start, form.values.exam) > 0)
+            if (form.valid && backend.createPlan(form.values.name, form.values.options, form.values.start, form.values.exam, form.values.notice) > 0)
                 app.go("syllabus")
             return
         }

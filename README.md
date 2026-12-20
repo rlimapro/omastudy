@@ -22,6 +22,7 @@ Follows the Omarchy theme, text size and language, in English and Brazilian Port
 | `D` | Details of the task |
 | `R` | Log without the timer |
 | `A` / `T` / `X` | Postpone, swap or skip the task |
+| `M` | In Schedule, see the whole week |
 | `H` | Hours of the day |
 | `Shift+←` / `Shift+→` | Pin a turn to another day |
 | `F` | Pin, or let go of a pinned task |

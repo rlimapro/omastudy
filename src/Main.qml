@@ -111,10 +111,7 @@ ApplicationWindow {
             else if (row && row.task)
                 taskPanel.openFor(row.task, 0)
         } else if (screen_ === "trail") {
-            if (trailPage.inDays && trailPage.day)
-                openHours(trailPage.day.date)
-            else if (trailPage.row)
-                taskPanel.openFor(trailPage.row.task, trailPage.row.turn)
+            trailPage.enter()
         } else if (screen_ === "syllabus") {
             if (syllabusPage.topic)
                 openTopic(syllabusPage.topic.topic)
@@ -130,6 +127,7 @@ ApplicationWindow {
         topicPage.show(id)
         push("topic")
     }
+    function openTurn(turn) { taskPanel.openFor(0, turn) }
     function openHours(date) { hoursPanel.openFor(date) }
     function openPaste() { pastePanel.open() }
     function openNewPlan() { newPlanPanel.open() }
@@ -143,6 +141,8 @@ ApplicationWindow {
             welcomePage.forward()
         else if (screen_ === "setup" && setupPage.save())
             back()
+        else if (screen_ === "syllabus")
+            go("today")
         else if (screen_ === "import" && importer.step === "draft" && !importer.view.pending)
             importPlanPanel.open()
     }
@@ -185,7 +185,7 @@ ApplicationWindow {
     }
     function sideways(by) {
         if (screen_ === "trail")
-            trailPage.inDays = by > 0
+            trailPage.open(by > 0)
         else if (screen_ === "progress")
             progressPage.move(7 * by)
         else if (screen_ === "syllabus")
@@ -242,8 +242,8 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: !win.panelOpen; onActivated: win.back() }
     Shortcut { sequence: "Q"; enabled: win.free; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+Return"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import"); onActivated: win.saveForm() }
-    Shortcut { sequence: "Ctrl+Enter"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import"); onActivated: win.saveForm() }
+    Shortcut { sequence: "Ctrl+Return"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import" || win.screen_ === "syllabus"); onActivated: win.saveForm() }
+    Shortcut { sequence: "Ctrl+Enter"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import" || win.screen_ === "syllabus"); onActivated: win.saveForm() }
 
     TodayKey { sequence: "D"; onActivated: if (todayPage.row && todayPage.row.task) taskPanel.openFor(todayPage.row.task, 0) }
     Key { sequence: "R"; enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "topic"); onActivated: win.logHere() }
@@ -257,18 +257,18 @@ ApplicationWindow {
         onActivated: {
             if (win.screen_ === "today")
                 win.onTask(row => row.pinned && backend.unpinTask(row.task))
-            else if (trailPage.row)
-                backend.pin(trailPage.row.turn, 0)
+            else if (trailPage.turn)
+                backend.pin(trailPage.turn.turn, 0)
         }
     }
     Key {
         sequence: "H"
         enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "trail")
-        onActivated: win.openHours(win.screen_ === "trail" && trailPage.day ? trailPage.day.date : backend.today.date)
+        onActivated: win.openHours(win.screen_ === "trail" && trailPage.row ? trailPage.row.date : backend.today.date)
     }
-    TrailKey { sequence: "Shift+Left"; onActivated: if (trailPage.row) backend.pin(trailPage.row.turn, -1) }
-    TrailKey { sequence: "Shift+Right"; onActivated: if (trailPage.row) backend.pin(trailPage.row.turn, 1) }
-    TrailKey { sequence: "Home"; onActivated: trailPage.home() }
+    TrailKey { sequence: "Shift+Left"; onActivated: if (trailPage.turn) backend.pin(trailPage.turn.turn, -1) }
+    TrailKey { sequence: "Shift+Right"; onActivated: if (trailPage.turn) backend.pin(trailPage.turn.turn, 1) }
+    TrailKey { sequence: "M"; onActivated: backend.trailFar = !backend.trailFar }
 
     readonly property bool checking: ready && free && screen_ === "import" && importer.step === "draft"
     Shortcut { sequence: "U"; enabled: win.checking; onActivated: importPage.pending() }
@@ -302,12 +302,12 @@ ApplicationWindow {
             { key: "Ctrl+R", text: qsTr("Plan today again"), run: () => backend.replanToday() }
         ],
         trail: [
-            { key: "Enter", text: qsTr("Details"), run: () => enter() },
-            { key: "Shift+←/→", text: qsTr("Pin to another day"), run: () => trailPage.row && backend.pin(trailPage.row.turn, 1) },
-            { key: "F", text: qsTr("Pin"), run: () => trailPage.row && backend.pin(trailPage.row.turn, 0) },
-            { key: "H", text: qsTr("Hours of the day"), run: () => openHours(trailPage.day ? trailPage.day.date : backend.today.date) },
-            { key: "←/→", text: qsTr("Queue or days"), run: () => sideways(trailPage.inDays ? -1 : 1) },
-            { key: "Home", text: qsTr("Back to today"), run: () => trailPage.home() }
+            { key: "Enter", text: trailPage.row && trailPage.row.row === "turn" ? qsTr("Details") : qsTr("Open the day"), run: () => enter() },
+            { key: "M", text: backend.trailFar ? qsTr("Only the next days") : qsTr("See the week"), run: () => backend.trailFar = !backend.trailFar },
+            { key: "H", text: qsTr("Hours of the day"), run: () => openHours(trailPage.row ? trailPage.row.date : backend.today.date) },
+            ...(trailPage.turn ? [
+                { key: "Shift+←/→", text: qsTr("Move to another day"), run: () => trailPage.turn && backend.pin(trailPage.turn.turn, 1) },
+                { key: "F", text: qsTr("Pin"), run: () => trailPage.turn && backend.pin(trailPage.turn.turn, 0) }] : [])
         ],
         syllabus: [
             { key: "Enter", text: qsTr("Open"), run: () => enter() },

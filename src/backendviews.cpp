@@ -164,6 +164,7 @@ void Backend::buildCycle() {
     if (!m_plan) {
         m_queueRows.setRows({});
         m_dayRows.setRows({});
+        m_trailRows.setRows({});
         m_planView.clear();
         return;
     }
@@ -323,11 +324,13 @@ void Backend::buildCycle() {
         addDay(day.day, day.kind, day.capacity, tr("%Ln focuses", "", day.capacity), subjects, i < 6 ? reviews : 0, note);
     }
     m_dayRows.setRows(days);
+    buildTrail();
 
     const Row plan = m_db->row("SELECT * FROM plans WHERE id = ?", {m_plan});
-    m_planView = {{"id", m_plan}, {"name", plan["name"]}, {"start", plan["start_on"]}, {"exam", plan["exam_on"].toString()}, {"hasExam", state.exam != NoDay},
+    m_planView = {{"id", m_plan}, {"name", plan["name"]}, {"start", plan["start_on"]}, {"exam", plan["exam_on"].toString()}, {"hasExam", state.exam != NoDay}, {"notice", plan["notice_out"].toBool()},
                   {"options", m_db->value("SELECT option_count FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toInt()}};
-    QString when = tr("no exam date"), fase;
+    const bool out = plan["notice_out"].toBool();
+    QString when = out ? tr("no exam date") : tr("pre-notice"), fase;
     if (state.exam != NoDay) {
         const int left = state.exam - now;
         when = left > 0 ? tr("exam in %Ln days", "", left) : left == 0 ? tr("exam today") : tr("exam done");
@@ -346,6 +349,58 @@ void Backend::buildCycle() {
         m_planView["coverage"] = tr("If you keep to the plan: %1% of the weight in review by the exam").arg(qRound(100 * m_forecast.coverage));
     }
     m_planView["when"] = fase.isEmpty() ? when : when + ", " + fase;
+}
+
+// Three days say what is next; a week, when asked, is as far as the forecast
+// is worth reading.
+void Backend::buildTrail() {
+    QList<QVariantMap> rows;
+    const State &state = m_loaded.state;
+    const Day now = todayNumber();
+    for (int i = 0; !state.topics.isEmpty() && i < m_forecast.days.size() && i < (m_trailFar ? 7 : 3); ++i) {
+        const auto &day = m_forecast.days[i];
+        const bool open = day.day == m_trailDay;
+        const QString date = Store::iso(day.day);
+        QStringList subjects;
+        int reviews = 0;
+        QList<QVariantMap> inside;
+        for (const Task &task : day.tasks) {
+            if (task.kind == Activity::Review) {
+                ++reviews;
+                continue;
+            }
+            const QString subject = subjectName(state.topics[task.topic].subject);
+            if (!subjects.contains(subject))
+                subjects << subject;
+            inside << QVariantMap{{"row", "turn"}, {"key", QString("turn%1").arg(task.turn) + (task.turn > 0 ? QString() : date + QString::number(inside.size()))},
+                                  {"turn", task.turn}, {"date", date}, {"title", ""}, {"kind", task.kind == Activity::Theory ? "theory" : "questions"},
+                                  {"text", subject + ": " + m_loaded.topics[task.topic].name},
+                                  {"count", task.pinned ? tr("pinned") : tr("%Ln focuses", "", task.focuses)}};
+        }
+        const QString reviewText = tr("%Ln reviews", "", reviews);
+        QString text = day.day == state.exam ? tr("Exam day") : day.capacity == 0 ? tr("day off") : !subjects.isEmpty() ? subjects.join(", ") : reviews ? reviewText : tr("nothing planned");
+        rows << QVariantMap{{"row", "day"}, {"key", "day" + date}, {"date", date}, {"open", open}, {"kind", ""}, {"turn", 0},
+                            {"title", day.day == now + 1 ? tr("Tomorrow") : capitalized(QLocale().toString(QDate::fromJulianDay(day.day), tr("ddd, d")).remove('.'))},
+                            {"text", text}, {"count", day.capacity && day.day != state.exam ? tr("%Ln focuses", "", day.capacity) : QString()}};
+        if (!open)
+            continue;
+        if (reviews)
+            rows << QVariantMap{{"row", "turn"}, {"key", "reviews" + date}, {"turn", 0}, {"date", date}, {"title", ""}, {"kind", "review"}, {"text", reviewText}, {"count", ""}};
+        rows << inside;
+    }
+    m_trailRows.setRows(rows);
+}
+
+void Backend::openTrailDay(const QString &date) {
+    m_trailDay = date.isEmpty() ? NoDay : Store::day(date);
+    buildTrail();
+    emit changed();
+}
+
+void Backend::setTrailFar(bool far) {
+    m_trailFar = far;
+    buildTrail();
+    emit changed();
 }
 
 void Backend::buildWeek() {
@@ -399,6 +454,7 @@ void Backend::buildSyllabus() {
     const QString covered = state.exam != NoDay ? m_planView["coverage"].toString()
                                                 : tr("%1% of the weight in review").arg(qRound(100 * coverage(state)));
     m_syllabusView["text"] = covered;
+    m_syllabusView["unbuilt"] = !m_restartReason.isEmpty();
     buildTopicRows();
 }
 

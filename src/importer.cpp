@@ -478,8 +478,18 @@ void Importer::build() {
         if (role["nome"].toString() == m_role)
             area = role["area"].toString();
     }
-    const QDate exam = QDate::fromString(m_proposal.exam, Qt::ISODate);
-    const bool past = exam.isValid() && exam < m_clock->today();
+    // An exam already held, or with no date and nothing in the schedule for
+    // half a year: the notice is an old one, and the next isn't out yet.
+    QDate exam = QDate::fromString(m_proposal.exam, Qt::ISODate), newest;
+    for (const QJsonValue &value : m_overview["datas"].toArray()) {
+        const QJsonObject one = value.toObject();
+        for (const char *key : {"inicio", "fim"})
+            if (const QDate date = QDate::fromString(one[QLatin1String(key)].toString(), Qt::ISODate); date.isValid() && (!newest.isValid() || date > newest))
+                newest = date;
+        if (!exam.isValid() && one["evento"] == "prova_objetiva")
+            exam = QDate::fromString(one["inicio"].toString(), Qt::ISODate);
+    }
+    const bool past = exam.isValid() ? exam < m_clock->today() : newest.isValid() && newest.addDays(180) < m_clock->today();
     static const QRegularExpression initials(R"(\(([\p{Lu}\-/]{2,})\)\s*$)");
     const QString organization = m_proposal.organization.isEmpty() ? said("orgao") : m_proposal.organization;
     const QString brief = initials.match(organization).hasMatch() ? initials.match(organization).captured(1) : organization;
@@ -545,7 +555,11 @@ void Importer::build() {
               {"warnings", warnings}, {"options", m_proposal.options() ? QVariant(m_proposal.options()) : QVariant()},
               {"name", QStringList{brief, who}.filter(QRegularExpression(".")).join(" · ")},
               {"exam", past ? QString() : m_proposal.exam}, {"tentative", m_proposal.tentative},
-              {"examPast", past ? tr("The exam in this syllabus was on %1, so the plan starts without a date.").arg(QLocale().toString(exam, QLocale::LongFormat)) : QString()}};
+              {"notice", !past},
+              {"examPast", !past ? QString()
+                           : (exam.isValid() ? tr("This notice is an old one: its exam was on %1.").arg(QLocale().toString(exam, QLocale::LongFormat))
+                                             : tr("This notice looks old: nothing in it is later than %1.").arg(QLocale().toString(newest, QLocale::LongFormat)))
+                                 + ' ' + tr("The next one probably isn't out, so the plan starts as pre-notice, without a date.")}};
     m_rows.setRows(rows);
     emit changed();
 }

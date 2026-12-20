@@ -152,6 +152,18 @@ private slots:
         QCOMPARE(importer->view()["pending"].toInt(), 0);
     }
 
+    void anOldNoticeIsTold() {
+        toDraft();
+        QVERIFY(importer->view()["notice"].toBool());
+        QCOMPARE(importer->view()["examPast"].toString(), QString());
+        clock.advance(365 * 24 * 3600);
+        importer->refresh();
+        QVERIFY(!importer->view()["notice"].toBool());
+        QVERIFY(!importer->view()["examPast"].toString().isEmpty());
+        QCOMPARE(importer->view()["exam"].toString(), QString());
+        clock.advance(-365 * 24 * 3600);
+    }
+
     void leavingLosesNothing() {
         toDraft();
         importer->settle(importer->rows()->at(importer->nextPending(-1)), true);

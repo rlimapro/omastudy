@@ -65,11 +65,25 @@ Item {
         }
     }
 
+    // Everything here is kept as it is changed; this says so, and leads on.
+    RowLayout {
+        id: done
+        visible: subjects.count > 0 && (backend.syllabus.unbuilt || false)
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Ui.margin
+        anchors.bottomMargin: Ui.px(14)
+        spacing: Ui.px(16)
+        AppButton { objectName: "levelsDone"; primary: true; text: qsTr("Done"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
+        AppText { Layout.fillWidth: true; text: qsTr("Already saved. Set the level of each subject with + and −, then go on to your day."); muted: true; wrapMode: Text.Wrap }
+    }
+
     RowLayout {
         visible: subjects.count > 0
         anchors.fill: parent
         anchors.margins: Ui.margin
-        anchors.bottomMargin: 0
+        anchors.bottomMargin: done.visible ? done.height + Ui.px(26) : 0
         spacing: Ui.px(36)
 
         ColumnLayout {

@@ -1,3 +1,4 @@
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -48,6 +49,31 @@ private slots:
         db.open();
         QCOMPARE(db.value("SELECT name FROM plans").toString(), QString("BACEN"));
         QCOMPARE(db.value("PRAGMA user_version").toInt(), Database::Version);
+    }
+
+    // A file from the first version keeps its data, and a copy is left beside it.
+    void bringsAnOldFileUpToDate() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("a.db");
+        {
+            Database db(path);
+            db.open();
+            addPlan(db, "BACEN");
+        }
+        {
+            QSqlDatabase raw = QSqlDatabase::addDatabase("QSQLITE", "raw");
+            raw.setDatabaseName(path);
+            QVERIFY(raw.open());
+            QSqlQuery query(raw);
+            QVERIFY(query.exec("ALTER TABLE plans DROP COLUMN notice_out"));
+            QVERIFY(query.exec("PRAGMA user_version = 1"));
+        }
+        QSqlDatabase::removeDatabase("raw");
+        Database db(path);
+        db.open();
+        QCOMPARE(db.value("SELECT name FROM plans").toString(), QString("BACEN"));
+        QCOMPARE(db.value("SELECT notice_out FROM plans").toInt(), 0);
+        QVERIFY(QFile::exists(path + ".before-2"));
     }
 
     void refusesANewerOrForeignFile() {

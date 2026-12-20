@@ -1018,6 +1018,10 @@ bool Backend::pin(int turnId, int shift) {
         emit toast(tr("That is after the exam."), false);
         return false;
     }
+    if (shift) {  // the trail follows it
+        m_trailDay = target;
+        m_trailFar = m_trailFar || target > now + 3;
+    }
     const int room = capacity(m_loaded.state, target);
     int pinned = turn.focuses;
     for (const Turn &other : std::as_const(m_loaded.state.queue))
@@ -1059,7 +1063,7 @@ QVariantList Backend::plans() const {
     return list;
 }
 
-int Backend::createPlan(const QString &name, int options, const QString &start, const QString &exam) {
+int Backend::createPlan(const QString &name, int options, const QString &start, const QString &exam, bool noticeOut) {
     const QDate from = start.isEmpty() ? openDate() : QDate::fromString(start, Qt::ISODate);
     const QDate to = QDate::fromString(exam, Qt::ISODate);
     if (name.trimmed().isEmpty() || options < 2 || options > 10 || !from.isValid() || (!exam.isEmpty() && (!to.isValid() || to < from)))
@@ -1073,7 +1077,7 @@ int Backend::createPlan(const QString &name, int options, const QString &start, 
         m_db->run("DELETE FROM tasks WHERE status = 'planned' AND planned_on = ?", {Store::iso(todayNumber())});
         m_db->run("UPDATE plans SET is_active = 0 WHERE is_active = 1");
         id = m_db->insert("plans", {{"name", name.trimmed()}, {"start_on", from.toString(Qt::ISODate)},
-                                    {"exam_on", exam.isEmpty() ? QVariant() : exam}, {"is_active", 1}, {"created_at", m_clock->secs()}});
+                                    {"exam_on", exam.isEmpty() ? QVariant() : exam}, {"notice_out", noticeOut}, {"is_active", 1}, {"created_at", m_clock->secs()}});
         m_db->insert("exam_parts", {{"plan_id", id}, {"position", 1}, {"name", "P1"}, {"kind", "objective"}, {"option_count", options}});
     });
     if (id)
@@ -1102,6 +1106,7 @@ bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, 
                                         {"board_name", text(proposal.board)}, {"start_on", start.toString(Qt::ISODate)},
                                         {"exam_on", exam.isValid() ? QVariant(exam.toString(Qt::ISODate)) : QVariant()},
                                         {"exam_is_tentative", exam.isValid() && proposal.tentative},
+                                        {"notice_out", values["notice"].toBool()},
                                         {"exam_minutes", proposal.minutes ? QVariant(proposal.minutes) : QVariant()},
                                         {"min_total_points", known(proposal.least)}, {"min_essay_points", known(proposal.leastEssay)},
                                         {"overview", toJson(overview.toVariantMap())}, {"is_active", 1}, {"created_at", m_clock->secs()}});
@@ -1182,7 +1187,8 @@ bool Backend::updatePlan(const QVariantMap &values) {
     const QVariant examText = exam.isValid() ? QVariant(exam.toString(Qt::ISODate)) : QVariant();
     const bool dates = before["start_on"].toString() != start.toString(Qt::ISODate) || before["exam_on"].toString() != examText.toString();
     const bool ok = perform(tr("plan"), [&] {
-        m_db->update("plans", m_plan, {{"name", values["name"].toString().trimmed()}, {"start_on", start.toString(Qt::ISODate)}, {"exam_on", examText}});
+        m_db->update("plans", m_plan, {{"name", values["name"].toString().trimmed()}, {"start_on", start.toString(Qt::ISODate)}, {"exam_on", examText},
+                                       {"notice_out", values.value("notice", before["notice_out"]).toBool()}});
         m_db->run("UPDATE exam_parts SET option_count = ? WHERE plan_id = ? AND kind = 'objective'", {options, m_plan});
     });
     if (ok && dates) {

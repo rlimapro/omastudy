@@ -1,111 +1,515 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Controls.Material
-import QtQuick.Layouts
+import QtQuick.Controls.Basic
 
 ApplicationWindow {
     id: win
-    width: 960
-    height: 680
-    minimumWidth: 640
-    minimumHeight: 460
+    width: 1080
+    height: 675
+    minimumWidth: 480
+    minimumHeight: 480
     visible: true
     title: "Omastudy"
-    color: theme.background
+    color: roles.background
 
-    Material.theme: theme.light ? Material.Light : Material.Dark
-    Material.accent: theme.accent
-    Material.background: theme.background
-    Material.foreground: theme.foreground
+    Binding { target: Ui; property: "windowWidth"; value: win.width }
+    Binding { target: Ui; property: "windowHeight"; value: win.height }
 
-    readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
+    property string page: "today"       // the tab
+    property var stack: []              // what is open over it: "topic", "setup", "settings"
+    property var nextRow: null          // what Space would start
+    property bool showCursor: true
+    property string notice              // the toast
+    property bool noticeUndo: false
 
-    Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; onActivated: backend.primaryAction() }
+    readonly property string over: stack.length ? stack[stack.length - 1] : ""
+    // Between the backend and the screen, so that a change elsewhere in the backend isn't one of screen.
+    readonly property bool failed: !!backend.failure
+    readonly property bool planned: backend.hasPlan
+    readonly property string screen_: failed ? "failure" : !planned ? "welcome" : over || page
+    readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel]
+    readonly property bool panelOpen: panels.some(p => p.visible)
+    readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
+    readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
+    // Single keys belong to the page only while nothing else wants them.
+    readonly property bool free: !panelOpen && !typing && !onControl
 
-    // Right-to-left languages mirror the window; the Translator sets the
-    // application's layout direction.
+    readonly property bool visiting: ready && (screen_ === "syllabus" || screen_ === "topic" || screen_ === "setup" || screen_ === "settings")
+    onVisitingChanged: backend.setVisiting(visiting)
+    onScreen_Changed: {
+        ground.forceActiveFocus()
+        if (screen_ === "setup")
+            setupPage.load()
+        else if (screen_ === "settings")
+            settingsPage.load()
+        else if (screen_ === "today")
+            todayPage.toNext()
+    }
+
+    function go(name) {
+        page = name  // first: closing what is over a page would pass through it
+        stack = []
+    }
+    function push(name) {
+        if (over !== name)
+            stack = stack.concat([name])
+    }
+    function back() {
+        if (screen_ === "welcome")
+            return welcomePage.back()
+        if (onControl || typing)
+            return ground.forceActiveFocus()
+        if (stack.length)
+            stack = stack.slice(0, -1)
+        else if (page === "syllabus" && syllabusPage.inTopics)
+            syllabusPage.inTopics = false
+        else if (page !== "today")
+            go("today")
+        else if (backend.notice.text)
+            backend.dismissNotice()
+    }
+    function say(text) { show(text, false) }
+    function show(text, undoable) {
+        notice = text
+        noticeUndo = undoable
+        toastTimer.restart()
+    }
+
+    // --- what the keys and the buttons do
+    function space() {
+        if (backend.timer.active)
+            return backend.timer.toggle()
+        if (screen_ !== "today")
+            return say(qsTr("No task under way."))
+        const row = todayPage.row
+        const task = row && row.row === "task" && !row.done ? row.task : nextRow ? nextRow.task : 0
+        if (task)
+            backend.startTask(task)
+        else if (backend.today.kind === "empty")
+            go("syllabus")
+        else if (backend.today.kind === "over")
+            push("setup")
+        else if (backend.today.kind === "future")
+            backend.updatePlan(Object.assign({}, backend.plan, { start: backend.today.date }))
+        else if (backend.today.action)
+            backend.studyMore()
+    }
+    function logSession() { logPanel.openFor(backend.logForm(backend.timer.taskId), true) }
+    function logged() {
+        if (screen_ === "today")
+            todayPage.toNext()
+    }
+    function enter() {
+        if (screen_ === "today") {
+            const row = todayPage.row
+            if (row && row.done && row.task)
+                logPanel.openFor(backend.logForm(row.task), false)
+            else if (backend.timer.active)
+                logSession()
+            else if (row && row.task)
+                taskPanel.openFor(row.task, 0)
+        } else if (screen_ === "trail") {
+            if (trailPage.inDays && trailPage.day)
+                openHours(trailPage.day.date)
+            else if (trailPage.row)
+                taskPanel.openFor(trailPage.row.task, trailPage.row.turn)
+        } else if (screen_ === "syllabus") {
+            if (syllabusPage.topic)
+                openTopic(syllabusPage.topic.topic)
+            else
+                syllabusPage.enterTopics()
+        } else if (screen_ === "topic" && topicPage.session) {
+            logPanel.openFor(backend.logFormForSession(topicPage.session.session), false)
+        }
+    }
+    function openTopic(id) {
+        topicPage.show(id)
+        push("topic")
+    }
+    function openHours(date) { hoursPanel.openFor(date) }
+    function openPaste() { pastePanel.open() }
+    function openNewPlan() { newPlanPanel.open() }
+    function newSubject() { itemPanel.openFor("subject", 0, {}) }
+    function saveForm() {
+        if (screen_ === "welcome")
+            welcomePage.forward()
+        else if (screen_ === "setup" && setupPage.save())
+            back()
+    }
+    function logHere() {
+        if (screen_ === "topic")
+            logPanel.openFor(backend.logFormForTopic(topicPage.topic), false)
+        else if (todayPage.row && todayPage.row.task)
+            logPanel.openFor(backend.logForm(todayPage.row.task), todayPage.row.task === backend.timer.taskId)
+    }
+    function edit() {
+        if (screen_ === "topic")
+            itemPanel.openFor("editTopic", topicPage.topic, topicPage.view)
+        else if (syllabusPage.topic)
+            itemPanel.openFor("editTopic", syllabusPage.topic.topic, backend.topicView(syllabusPage.topic.topic))
+        else if (syllabusPage.subject)
+            itemPanel.openFor("editSubject", syllabusPage.subject.subject, syllabusPage.subject)
+    }
+    function removeHere() {
+        if (syllabusPage.topic)
+            backend.removeTopic(syllabusPage.topic.topic)
+        else if (syllabusPage.subject)
+            backend.removeSubject(syllabusPage.subject.subject)
+    }
+    function level(by) {
+        if (screen_ === "topic")
+            backend.changeTopicLevel(topicPage.topic, by)
+        else
+            syllabusPage.level(by)
+    }
+    function onTask(what) {
+        const row = todayPage.row
+        if (!row || !row.task || row.done)
+            return
+        if (row.task === backend.timer.taskId)
+            return say(qsTr("Log or discard the current session first."))
+        what(row)
+    }
+    function move(by) {
+        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage })[screen_]?.move(by)
+    }
+    function sideways(by) {
+        if (screen_ === "trail")
+            trailPage.inDays = by > 0
+        else if (screen_ === "progress")
+            progressPage.move(7 * by)
+        else if (screen_ === "syllabus")
+            by > 0 ? syllabusPage.enterTopics() : syllabusPage.inTopics = false
+    }
+    function confirmDiscard() {
+        confirmPanel.ask(qsTr("Discard this time?"), qsTr("%1 of focus won't be logged. The task stays in today.").arg(backend.durationText(Math.floor(backend.timer.focusSecs / 60))),
+                         qsTr("Discard"), () => backend.discardSession())
+    }
+    function confirmRemovePlan(plan) {
+        confirmPanel.ask(qsTr("Delete “%1”?").arg(plan.name), qsTr("Its cycles and tasks go with it. The topics and your study history stay. A backup is made first."),
+                         qsTr("Delete the plan"), () => backend.removePlan(plan.id))
+    }
+    function confirmRestore(copy) {
+        confirmPanel.ask(qsTr("Restore this backup?"), qsTr("%1. What you logged after it leaves the app; a copy of how things are now is kept.").arg(copy.label),
+                         qsTr("Restore"), () => { if (backend.restoreBackup(copy.name)) go("today") })
+    }
+
+    Connections {
+        target: backend
+        function onToast(text, undoable) { win.show(text, undoable) }
+    }
+    Timer { id: toastTimer; interval: 6000; onTriggered: win.notice = "" }
+
+    // --- keys. Every one also has a button or an item to click.
+    component Key: Shortcut { enabled: win.ready && win.free }
+    component TodayKey: Key { enabled: win.ready && win.free && win.screen_ === "today" }
+    component TrailKey: Key { enabled: win.ready && win.free && win.screen_ === "trail" }
+    component SyllabusKey: Key { enabled: win.ready && win.free && win.screen_ === "syllabus" }
+
+    Key { sequence: "1"; onActivated: win.go("today") }
+    Key { sequence: "2"; onActivated: win.go("trail") }
+    Key { sequence: "3"; onActivated: win.go("syllabus") }
+    Key { sequence: "4"; onActivated: win.go("progress") }
+    Key { sequence: "Space"; onActivated: win.space() }
+    Key { sequence: "Return"; onActivated: win.enter() }
+    Key { sequence: "Enter"; onActivated: win.enter() }
+    Key { sequence: "P"; onActivated: plansPanel.open() }
+    Key { sequence: ","; onActivated: win.push("settings") }
+    Key { sequence: "Up"; onActivated: win.move(-1) }
+    Key { sequence: "Down"; onActivated: win.move(1) }
+    Key { sequence: "Left"; onActivated: win.sideways(Qt.application.layoutDirection === Qt.RightToLeft ? 1 : -1) }
+    Key { sequence: "Right"; onActivated: win.sideways(Qt.application.layoutDirection === Qt.RightToLeft ? -1 : 1) }
+    Key { sequence: "?"; onActivated: shortcutsPanel.open() }
+    Key { sequence: "Ctrl+Z"; onActivated: backend.undo() }
+    Key { sequence: "Ctrl+Shift+Z"; onActivated: backend.redo() }
+    Shortcut { sequence: "F1"; enabled: win.ready && !win.panelOpen; onActivated: shortcutsPanel.open() }
+    Shortcut { sequence: "Escape"; enabled: !win.panelOpen; onActivated: win.back() }
+    Shortcut { sequence: "Q"; enabled: win.free; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+Return"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup"); onActivated: win.saveForm() }
+    Shortcut { sequence: "Ctrl+Enter"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup"); onActivated: win.saveForm() }
+
+    TodayKey { sequence: "D"; onActivated: if (todayPage.row && todayPage.row.task) taskPanel.openFor(todayPage.row.task, 0) }
+    Key { sequence: "R"; enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "topic"); onActivated: win.logHere() }
+    TodayKey { sequence: "A"; onActivated: win.onTask(row => backend.postpone(row.task)) }
+    TodayKey { sequence: "X"; onActivated: win.onTask(row => backend.skip(row.task)) }
+    TodayKey { sequence: "T"; onActivated: win.onTask(row => row.kind === "review" ? win.say(qsTr("A review can only be postponed.")) : swapPanel.openFor(row.task)) }
+    TodayKey { sequence: "Ctrl+R"; onActivated: backend.replanToday() }
+    Key {
+        sequence: "F"
+        enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "trail")
+        onActivated: {
+            if (win.screen_ === "today")
+                win.onTask(row => row.pinned && backend.unpinTask(row.task))
+            else if (trailPage.row)
+                backend.pin(trailPage.row.turn, 0)
+        }
+    }
+    Key {
+        sequence: "H"
+        enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "trail")
+        onActivated: win.openHours(win.screen_ === "trail" && trailPage.day ? trailPage.day.date : backend.today.date)
+    }
+    TrailKey { sequence: "Shift+Left"; onActivated: if (trailPage.row) backend.pin(trailPage.row.turn, -1) }
+    TrailKey { sequence: "Shift+Right"; onActivated: if (trailPage.row) backend.pin(trailPage.row.turn, 1) }
+    TrailKey { sequence: "Home"; onActivated: trailPage.home() }
+
+    readonly property bool levels: ready && free && (screen_ === "syllabus" || screen_ === "topic")
+    Shortcut { sequence: "+"; enabled: win.levels; onActivated: win.level(1) }
+    Shortcut { sequence: "="; enabled: win.levels; onActivated: win.level(1) }
+    Shortcut { sequence: "-"; enabled: win.levels; onActivated: win.level(-1) }
+    SyllabusKey { sequence: "N"; onActivated: syllabusPage.subject ? itemPanel.openFor("topic", syllabusPage.subject.subject, {}) : win.newSubject() }
+    SyllabusKey { sequence: "Shift+N"; onActivated: win.newSubject() }
+    Key { sequence: "E"; enabled: win.levels; onActivated: win.edit() }
+    SyllabusKey { sequence: "Delete"; onActivated: win.removeHere() }
+    SyllabusKey { sequence: "Ctrl+V"; onActivated: win.openPaste() }
+    SyllabusKey { sequence: "C"; onActivated: win.push("setup") }
+    SyllabusKey { sequence: "/"; onActivated: searchPanel.open() }
+
+    // What the footer and the list of shortcuts say about each screen.
+    readonly property var screenKeys: ({
+        today: [
+            { key: "D", text: qsTr("Details"), run: () => todayPage.row && todayPage.row.task && taskPanel.openFor(todayPage.row.task, 0) },
+            { key: "R", text: qsTr("Log"), run: () => logHere() },
+            { key: "A", text: qsTr("Postpone"), run: () => onTask(row => backend.postpone(row.task)) },
+            { key: "T", text: qsTr("Swap"), run: () => onTask(row => row.kind === "review" ? say(qsTr("A review can only be postponed.")) : swapPanel.openFor(row.task)) },
+            { key: "X", text: qsTr("Skip"), run: () => onTask(row => backend.skip(row.task)) },
+            { key: "H", text: qsTr("Today's hours"), run: () => openHours(backend.today.date) },
+            { key: "F", text: qsTr("Let go of a pinned task"), run: () => onTask(row => row.pinned && backend.unpinTask(row.task)) },
+            { key: "Ctrl+R", text: qsTr("Plan today again"), run: () => backend.replanToday() }
+        ],
+        trail: [
+            { key: "Enter", text: qsTr("Details"), run: () => enter() },
+            { key: "Shift+←/→", text: qsTr("Pin to another day"), run: () => trailPage.row && backend.pin(trailPage.row.turn, 1) },
+            { key: "F", text: qsTr("Pin"), run: () => trailPage.row && backend.pin(trailPage.row.turn, 0) },
+            { key: "H", text: qsTr("Hours of the day"), run: () => openHours(trailPage.day ? trailPage.day.date : backend.today.date) },
+            { key: "←/→", text: qsTr("Queue or days"), run: () => sideways(trailPage.inDays ? -1 : 1) },
+            { key: "Home", text: qsTr("Back to today"), run: () => trailPage.home() }
+        ],
+        syllabus: [
+            { key: "Enter", text: qsTr("Open"), run: () => enter() },
+            { key: "+ -", text: qsTr("Level"), run: () => level(1) },
+            { key: "N", text: qsTr("New topic"), run: () => syllabusPage.subject ? itemPanel.openFor("topic", syllabusPage.subject.subject, {}) : newSubject() },
+            { key: "Ctrl+V", text: qsTr("Paste the syllabus"), run: () => openPaste() },
+            { key: "C", text: qsTr("Plan settings"), run: () => push("setup") },
+            { key: "Shift+N", text: qsTr("New subject"), run: () => newSubject() },
+            { key: "E", text: qsTr("Edit"), run: () => edit() },
+            { key: "Del", text: qsTr("Remove"), run: () => removeHere() },
+            { key: "/", text: qsTr("Find a topic"), run: () => searchPanel.open() }
+        ],
+        progress: [{ key: "←/→ ↑/↓", text: qsTr("Choose a day"), run: () => progressPage.move(-1) }],
+        topic: [
+            { key: "R", text: qsTr("Log"), run: () => logHere() },
+            { key: "+ -", text: qsTr("Level"), run: () => level(1) },
+            { key: "E", text: qsTr("Edit"), run: () => edit() },
+            { key: "Enter", text: qsTr("Edit the session"), run: () => enter() },
+            { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ],
+        setup: [{ key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
+        settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
+    })
+    readonly property var globalKeys: [
+        { key: "1 2 3 4", text: qsTr("Change screens") },
+        { key: "Space", text: qsTr("Start, pause or resume") },
+        { key: "Enter", text: qsTr("In Today, log the session") },
+        { key: "P", text: qsTr("Plans") },
+        { key: ",", text: qsTr("Settings") },
+        { key: "Ctrl+Z", text: qsTr("Undo") },
+        { key: "Ctrl+Shift+Z", text: qsTr("Redo") },
+        { key: "Esc", text: qsTr("Back") },
+        { key: "?", text: qsTr("Shortcuts") },
+        { key: "Q", text: qsTr("Pause, save and quit") }
+    ]
+
     Item {
+        id: ground
         anchors.fill: parent
-        LayoutMirroring.enabled: win.rightToLeft
-        LayoutMirroring.childrenInherit: true
-
-        // The app's one job goes here.
-        ColumnLayout {
-            anchors.centerIn: parent
-            spacing: 24
-
-            Label {
-                objectName: "count"
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("%Ln presses", "", backend.count)
-                font.pixelSize: 32
-            }
-
-            Button {
-                id: countButton
-                objectName: "countButton"
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("Count")
-                highlighted: true
-                // Material.roundedScale isn't inherited, and takes a binding,
-                // not a literal number.
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                onClicked: backend.primaryAction()
-                // A highlighted button colors its caption by Material's own
-                // rule, not Material.foreground, so it can't read on every accent.
-                contentItem: Label {
-                    text: countButton.text
-                    font: countButton.font
-                    color: theme.accentForeground
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-        }
-    }
-
-    Popup {
-        id: help
-        objectName: "help"
-        anchors.centerIn: Overlay.overlay
-        modal: true
         focus: true
-        padding: 24
-        background: Rectangle {
-            color: theme.background
-            border.color: theme.colors.selection
-            radius: theme.radius
+        LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+        LayoutMirroring.childrenInherit: true
+        // A click on nothing in particular gives the keyboard back to the page.
+        TapHandler { onTapped: if (win.typing && !win.panelOpen) ground.forceActiveFocus() }
+
+        Item {
+            id: header
+            visible: win.ready
+            width: parent.width
+            height: visible ? Ui.px(45) : 0
+            AppText {
+                id: brand
+                visible: Ui.wide
+                anchors.left: parent.left
+                anchors.leftMargin: Ui.margin
+                anchors.verticalCenter: parent.verticalCenter
+                text: "omastudy"
+                font.bold: true
+            }
+            Row {
+                id: tabs
+                anchors.left: brand.visible ? brand.right : parent.left
+                anchors.leftMargin: brand.visible ? Ui.px(24) : Ui.margin - Ui.px(12)
+                height: parent.height
+                Repeater {
+                    model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }]
+                    delegate: Item {
+                        id: tab
+                        required property var modelData
+                        required property int index
+                        readonly property bool on: win.page === modelData.page
+                        width: inside.implicitWidth + Ui.px(24)
+                        height: tabs.height
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData.name
+                        Row {
+                            id: inside
+                            anchors.centerIn: parent
+                            spacing: Ui.px(8)
+                            KeyCap { key: String(tab.index + 1); anchors.verticalCenter: parent.verticalCenter }
+                            AppText { visible: !Ui.narrow || tab.on; text: tab.modelData.name; muted: !tab.on && !tabArea.containsMouse; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                        Rectangle { visible: tab.on; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: roles.accent }
+                        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; onClicked: win.go(tab.modelData.page) }
+                    }
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.rightMargin: Ui.margin
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.px(12)
+                // Away from Today, the session stays in sight.
+                AppText {
+                    visible: backend.timer.active && win.screen_ !== "today"
+                    text: (backend.timer.paused ? "❙❙ " : "▸ ") + Ui.clock(backend.timer.shownSecs)
+                          + (Ui.wide ? " " + (backend.sessionTask.title || "") : "")
+                    color: roles.accent
+                    width: Math.min(implicitWidth, Ui.px(220))
+                    Accessible.name: qsTr("Session: %1").arg(backend.sessionTask.title || "")
+                    TapHandler { onTapped: win.go("today") }
+                }
+                AppText {
+                    visible: !Ui.narrow
+                    text: backend.plan.name || ""
+                    width: Math.min(implicitWidth, Ui.px(Ui.wide ? 220 : 120))
+                    TapHandler { onTapped: plansPanel.open() }
+                }
+                AppText { visible: Ui.wide; text: backend.plan.when || ""; muted: true }
+            }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: roles.border; z: -1 }
         }
 
-        ColumnLayout {
-            spacing: 8
-            // A popup is not an Item and doesn't inherit the window's
-            // mirroring, so its content opts in.
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
+        // One notice at a time, with its way out.
+        Rectangle {
+            id: banner
+            anchors.top: header.bottom
+            width: parent.width
+            height: visible ? Math.max(words.implicitHeight, dismiss.implicitHeight) + Ui.px(14) : 0
+            visible: (backend.notice.text || "") !== "" && win.screen_ !== "failure"
+            color: roles.card
+            AppText {
+                id: words
+                anchors.left: parent.left
+                anchors.leftMargin: Ui.margin
+                anchors.right: dismiss.left
+                anchors.rightMargin: Ui.px(14)
+                anchors.verticalCenter: parent.verticalCenter
+                text: (backend.notice.code === "error" || backend.notice.code === "backup" ? "! " : "") + (backend.notice.text || "")
+                color: backend.notice.code === "error" || backend.notice.code === "backup" ? roles.warning : roles.text
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
+            }
+            AppButton {
+                id: dismiss
+                anchors.right: parent.right
+                anchors.rightMargin: Ui.margin
+                anchors.verticalCenter: parent.verticalCenter
+                bare: true
+                text: qsTr("Close")
+                key: win.screen_ === "today" ? "Esc" : ""
+                onClicked: backend.dismissNotice()
+            }
+        }
 
-            Repeater {
-                model: [
-                    { keys: "Space", action: qsTr("Count one more") },
-                    { keys: "?", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Q", action: qsTr("Quit") }
-                ]
-                delegate: RowLayout {
-                    required property var modelData
-                    spacing: 24
+        Item {
+            id: body
+            anchors.top: banner.bottom
+            anchors.bottom: footer.top
+            width: parent.width
+            // Kept alive rather than loaded, so each remembers where it was.
+            TodayPage { id: todayPage; app: win; anchors.fill: parent; visible: win.screen_ === "today" }
+            TrailPage { id: trailPage; app: win; anchors.fill: parent; visible: win.screen_ === "trail" }
+            SyllabusPage { id: syllabusPage; app: win; anchors.fill: parent; visible: win.screen_ === "syllabus" }
+            ProgressPage { id: progressPage; app: win; anchors.fill: parent; visible: win.screen_ === "progress" }
+            TopicPage { id: topicPage; app: win; anchors.fill: parent; visible: win.screen_ === "topic" }
+            PlanSetupPage { id: setupPage; app: win; anchors.fill: parent; visible: win.screen_ === "setup" }
+            SettingsPage { id: settingsPage; app: win; anchors.fill: parent; visible: win.screen_ === "settings" }
+            WelcomePage { id: welcomePage; app: win; anchors.fill: parent; visible: win.screen_ === "welcome" }
+            FailurePage { app: win; anchors.fill: parent; visible: win.screen_ === "failure" }
+        }
 
-                    Label {
-                        Layout.preferredWidth: 64
-                        text: modelData.keys
-                        color: theme.accent
-                        font.bold: true
-                    }
-                    Label { text: modelData.action }
+        Rectangle {
+            visible: win.notice !== ""
+            anchors.bottom: footer.top
+            anchors.bottomMargin: Ui.px(14)
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width - 2 * Ui.margin, line.implicitWidth + Ui.px(28))
+            height: line.implicitHeight + Ui.px(16)
+            color: roles.surface
+            border.color: roles.control
+            radius: theme.radius
+            Row {
+                id: line
+                anchors.centerIn: parent
+                spacing: Ui.px(14)
+                AppText {
+                    objectName: "toast"
+                    text: win.notice
+                    width: Math.min(implicitWidth, ground.width - 2 * Ui.margin - Ui.px(60) - (undoButton.visible ? undoButton.width : 0))
+                    wrapMode: Text.Wrap
+                    anchors.verticalCenter: parent.verticalCenter
+                    Accessible.role: Accessible.AlertMessage
                 }
+                AppButton { id: undoButton; visible: win.noticeUndo && backend.canUndo; bare: true; text: qsTr("Undo"); key: "Ctrl+Z"; anchors.verticalCenter: parent.verticalCenter; onClicked: { win.notice = ""; backend.undo() } }
+            }
+        }
+
+        Item {
+            id: footer
+            visible: win.ready && !Ui.low
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: visible ? Ui.px(33) : 0
+            Rectangle { width: parent.width; height: 1; color: roles.border }
+            Row {
+                anchors.left: parent.left
+                anchors.leftMargin: Ui.margin
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.px(22)
+                Repeater {
+                    model: (win.screenKeys[win.screen_] || []).slice(0, Ui.wide ? 5 : Ui.narrow ? 1 : 3)
+                    delegate: AppButton {
+                        required property var modelData
+                        focusPolicy: Qt.NoFocus
+                        bare: true
+                        key: modelData.key
+                        text: modelData.text
+                        onClicked: modelData.run()
+                    }
+                }
+                AppButton { focusPolicy: Qt.NoFocus; bare: true; key: "?"; text: qsTr("Shortcuts"); onClicked: shortcutsPanel.open() }
             }
         }
     }
+
+    LogPanel { id: logPanel; objectName: "logPanel"; app: win }
+    TaskPanel { id: taskPanel; objectName: "taskPanel"; app: win }
+    SwapPanel { id: swapPanel; objectName: "swapPanel" }
+    HoursPanel { id: hoursPanel; objectName: "hoursPanel" }
+    PlansPanel { id: plansPanel; objectName: "plansPanel"; app: win }
+    NewPlanPanel { id: newPlanPanel; objectName: "newPlanPanel"; app: win }
+    ItemPanel { id: itemPanel; objectName: "itemPanel" }
+    PastePanel { id: pastePanel; objectName: "pastePanel"; app: win }
+    SearchPanel { id: searchPanel; objectName: "searchPanel"; app: win }
+    ConfirmPanel { id: confirmPanel; objectName: "confirmPanel" }
+    ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.screen_] || []; everywhere: win.globalKeys }
 }

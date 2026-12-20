@@ -10,10 +10,14 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include "backend.h"
+#include "languagechoice.h"
+#include "reminders.h"
+#include "roles.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -168,12 +172,6 @@ class OmastudyTests : public QObject {
 
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
-
-    void primaryActionCounts() {
-        Backend backend;
-        backend.primaryAction();
-        QCOMPARE(backend.count(), 1);
-    }
 
     void themeFallsBack() {
         QTemporaryDir dir;
@@ -362,13 +360,135 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
-    void windowLoadsAndAnswersTheKeyboard() {
+    void themeFollowsTheTextSize() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        QVERIFY(write(dir.path() + "/theme/shell.toml", "[bar]\nbase-size = 40\n[font]\nbase-size = 14 # px\n"));
+        Theme theme(dir.path());
+        QCOMPARE(theme.textSize(), 14);
+        QVERIFY(write(dir.path() + "/shell.toml", "[font]\nbase-size = 18\n"));
+        QTRY_COMPARE(theme.textSize(), 18);
+    }
+
+    // Every theme Omarchy ships: text, controls and kinds can be told apart.
+    void rolesCanBeReadOnEveryTheme() {
+        const QDir themes(QFINDTESTDATA("data/themes"));
+        const QStringList files = themes.entryList({"*.toml"});
+        QVERIFY(files.size() > 20);
+        for (const QString &file : files) {
+            QTemporaryDir dir;
+            QVERIFY(QDir(dir.path()).mkpath("theme"));
+            QVERIFY(QFile::copy(themes.filePath(file), dir.path() + "/theme/colors.toml"));
+            Theme theme(dir.path());
+            Roles r(&theme);
+            const QList<QColor> grounds{r.background(), r.surface(), r.card(), r.current()};
+            for (const QColor &ground : grounds) {
+                QVERIFY2(Roles::contrast(r.text(), ground) >= 7, qPrintable(file));
+                for (const QColor &color : {r.textMuted(), r.accent(), r.success(), r.danger(), r.warning(), r.kindTheory(),
+                                            r.kindQuestions(), r.kindReview(), r.kindMock()})
+                    QVERIFY2(Roles::contrast(color, ground) >= 4.5, qPrintable(file + " " + color.name()));
+                QVERIFY2(Roles::contrast(r.control(), ground) >= 3, qPrintable(file));
+            }
+            QVERIFY2(Roles::contrast(r.onAccent(), r.accent()) >= 4.5, qPrintable(file));
+            QVERIFY2(Roles::contrast(r.track(), r.accent()) >= 3, qPrintable(file));
+        }
+    }
+
+    void languageFollowsTheSystemOrStaysPut() {
+        QTemporaryDir dir;
+        const QString own = dir.path() + "/state/language", system = dir.path() + "/omarchy";
+        QVERIFY(write(system, "en\n"));
+        LanguageChoice choice(own, system);
+        QCOMPARE(choice.choice(), QString("system"));
+        Translator translator(own);
+        QVERIFY(choice.choose("pt-BR"));
+        QTRY_COMPARE(translator.language(), QString("pt-BR"));
+        QCOMPARE(Translator::readLanguage(system), QString("en"));  // never written through the link
+        QVERIFY(choice.choose("system"));
+        QTRY_COMPARE(translator.language(), QString("en"));
+        QVERIFY(!choice.choose("xx"));
+    }
+
+    void remindersWriteATimerOnce() {
+        QTemporaryDir dir;
+        QStringList ran;
+        Reminders reminders(dir.path() + "/user", dir.path() + "/reminded", "/usr/bin/omastudy",
+                            [&](const QStringList &arguments) { ran << arguments.join(' '); });
+        Settings settings;
+        settings.study.weekKind[4] = planner::DayKind::Off;
+        settings.weekStart[5] = QTime(8, 30);
+        QVERIFY(reminders.sync(settings, false));
+        QVERIFY(ran.isEmpty());
+        QVERIFY(reminders.sync(settings, true));
+        QCOMPARE(ran.size(), 3);
+        const QString text = Reminders::timerText(settings);
+        QVERIFY2(text.contains("OnCalendar=Mon,Tue,Wed,Thu,Sun *-*-* 19:00:00"), qPrintable(text));
+        QVERIFY(text.contains("OnCalendar=Sat *-*-* 08:30:00"));
+        QVERIFY(text.contains("OnCalendar=Mon,Tue,Wed,Thu,Sat,Sun *-*-* 21:00:00"));
+        QVERIFY(reminders.sync(settings, true));
+        QCOMPARE(ran.size(), 3);
+        settings.notifyStudy = settings.notifyEvening = false;
+        QVERIFY(reminders.sync(settings, true));
+        QVERIFY(QDir(dir.path() + "/user").entryList(QDir::Files).isEmpty());
+
+        settings.notifyStudy = settings.notifyEvening = true;
+        const QDate monday(2026, 12, 21);
+        QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(19, 0))), Reminders::Study);
+        reminders.given(Reminders::Study, QDateTime(monday, QTime(19, 0)));
+        QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(19, 5))), Reminders::None);
+        QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(21, 0))), Reminders::Evening);
+        QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(23, 30))), Reminders::None);
+        QCOMPARE(reminders.due(settings, QDateTime(monday.addDays(4), QTime(19, 0))), Reminders::None);
+    }
+
+    void theTimerKeepsThePomodoro() {
+        FixedClock clock(QDateTime(QDate(2026, 12, 21), QTime(19, 0)));
+        StudyTimer timer(&clock);
+        timer.setRhythm({25, 5, 15, 4, true, false});
+        QSignalSpy ended(&timer, &StudyTimer::focusEnded), rested(&timer, &StudyTimer::breakEnded), nudged(&timer, &StudyTimer::nudge);
+        timer.start(1, 1, "theory", 2, true);
+        auto pass = [&](int secs) { clock.advance(secs); timer.poll(); };
+        pass(600);
+        timer.pause();
+        pass(1000);  // paused time doesn't count, but is noticed once
+        pass(1000);
+        QCOMPARE(nudged.size(), 1);
+        timer.toggle();
+        pass(900);
+        QCOMPARE(ended.size(), 1);
+        QCOMPARE(timer.phaseName(), QString("break"));
+        pass(300);
+        QCOMPARE(rested.size(), 1);
+        QCOMPARE(timer.phaseName(), QString("waiting"));
+        timer.toggle();
+        pass(1500);
+        QVERIFY(timer.finished());
+        QCOMPARE(timer.focusSecs(), 3000);
+        timer.stop();
+        QVERIFY(timer.resting());
+        pass(300);
+        QVERIFY(!timer.resting());
+        // The fourth focus of the day earns the long break.
+        timer.start(2, 1, "theory", 2, true);
+        pass(1500);
+        pass(300);
+        timer.toggle();
+        pass(1500);
+        QCOMPARE(timer.phaseName(), QString("long_break"));
+    }
+
+    // The whole of a first day, from the keyboard, on the real window.
+    void aFirstDayFromTheKeyboard() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
-        Translator translator(dir.path() + "/language");
+        LanguageChoice language(dir.path() + "/state/language", dir.path() + "/language");
+        Translator translator(language.file());
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
-        Backend backend;
+        Roles roles(&theme);
+        FixedClock clock(QDateTime(QDate(2026, 12, 21), QTime(19, 0)));
+        Backend backend(dir.path() + "/data", &clock);
+        backend.open();
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -376,9 +496,12 @@ private slots:
             for (const auto &error : errors)
                 warnings << error.toString();
         });
-        engine.rootContext()->setContextProperty("translator", &translator);
-        engine.rootContext()->setContextProperty("theme", &theme);
-        engine.rootContext()->setContextProperty("backend", &backend);
+        connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+        connect(&translator, &Translator::changed, &backend, &Backend::refresh);
+        for (const auto &[name, object] : std::initializer_list<std::pair<const char *, QObject *>>{
+                 {"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}})
+            engine.rootContext()->setContextProperty(name, object);
+        engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -386,30 +509,120 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
+        auto screen = [&] { return window->property("screen_").toString(); };
+        auto type = [&](const QString &text) {
+            for (const QChar c : text)
+                c == '\n' ? QTest::keyClick(window, Qt::Key_Return) : QTest::keyClick(window, c.toLatin1());
+        };
+        auto key = [&](int code, Qt::KeyboardModifiers with = Qt::NoModifier) { QTest::keyClick(window, Qt::Key(code), with); };
+        auto panel = [&](const char *name) { return window->findChild<QObject *>(name); };
+        auto isOpen = [&](const char *name) { return panel(name)->property("opened").toBool(); };
 
-        auto *count = item(window->contentItem(), "count");
-        QVERIFY(count);
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("1 press"));
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("2 presses"));
-        QCOMPARE(backend.count(), 2);
+        // Language, routine, plan. The kind of questions has no default.
+        QCOMPARE(screen(), QString("welcome"));
+        key(Qt::Key_Return, Qt::ControlModifier);
+        key(Qt::Key_Return, Qt::ControlModifier);
+        type("BACEN");
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(screen(), QString("welcome"));
+        key(Qt::Key_Tab);
+        key(Qt::Key_Right);
+        key(Qt::Key_Right);
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(screen(), QString("syllabus"));
+        QCOMPARE(backend.plan()["options"].toInt(), 5);
 
-        // The caption reads on the accent: black on the fallback yellow.
-        auto *button = item(window->contentItem(), "countButton");
-        QVERIFY(button);
-        QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
-                 theme.accentForeground());
+        // The syllabus, typed into the paste box. Digits and letters there are text.
+        key(Qt::Key_V, Qt::ControlModifier);
+        QTRY_VERIFY(isOpen("pastePanel"));
+        type("# Portuguese\n1. Crasis\nAgreement\n# Software\nTests\nPatterns\n# Data\nSQL\nModels");
+        key(Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!panel("pastePanel")->property("visible").toBool());
+        QCOMPARE(backend.subjectRows()->count(), 3);
+        QCOMPARE(backend.topicRows()->count(), 2);
+        key(Qt::Key_Down);
+        for (int i = 0; i < 4; ++i)
+            type("+");
+        QCOMPARE(backend.subjectRows()->at(1)["level"].toInt(), 4);
+        type("n");
+        QTRY_VERIFY(isOpen("itemPanel"));
+        type("Microservices");
+        key(Qt::Key_Return);
+        QCOMPARE(backend.topicRows()->count(), 3);
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!panel("itemPanel")->property("visible").toBool());
 
-        auto *help = window->findChild<QObject *>("help");
-        QTest::keyClick(window, '?');
-        QTRY_VERIFY(help->property("opened").toBool());
-        // A Material popup animates out: `opened` drops at once, `visible` after.
-        QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!help->property("visible").toBool());
+        // Leaving builds the cycle and today.
+        type("1");
+        QCOMPARE(screen(), QString("today"));
+        QCOMPARE(backend.cycle()["number"].toInt(), 1);
+        QVERIFY(backend.todayRows()->count() > 2);
+
+        // Study, log, undo.
+        key(Qt::Key_Space);
+        QVERIFY(backend.timer()->active());
+        clock.advance(25 * 60);
+        backend.timer()->poll();
+        key(Qt::Key_Return);
+        QTRY_VERIFY(isOpen("logPanel"));
+        type("1");  // not a tab while the panel is open
+        QCOMPARE(screen(), QString("today"));
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!panel("logPanel")->property("visible").toBool());
+        QVERIFY(backend.timer()->active());
+        key(Qt::Key_Return);
+        QTRY_VERIFY(isOpen("logPanel"));
+        key(Qt::Key_Return);
+        QTRY_VERIFY(!panel("logPanel")->property("visible").toBool());
+        if (backend.timer()->active())  // questions, to a subject known well, may ask for recall first
+            QFAIL("the session wasn't saved");
+        QCOMPARE(backend.today()["done"].toInt() > 0, true);
+        key(Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(backend.today()["done"].toInt(), 0);
+
+        // Every screen and panel, with nothing for QML to complain about.
+        for (const char *name : {"2", "3", "4", "1"}) {
+            type(name);
+            QTest::qWait(20);
+        }
+        for (const auto &[code, name] : std::initializer_list<std::pair<const char *, const char *>>{
+                 {"d", "taskPanel"}, {"r", "logPanel"}, {"t", "swapPanel"}, {"h", "hoursPanel"}, {"p", "plansPanel"}, {"?", "shortcutsPanel"}}) {
+            type(code);
+            QTRY_VERIFY2(isOpen(name), name);
+            key(Qt::Key_Escape);
+            QTRY_VERIFY2(!panel(name)->property("visible").toBool(), name);
+        }
+        type(",");
+        QCOMPARE(screen(), QString("settings"));
+        QVERIFY(language.choose("pt-BR"));
+        QTRY_COMPARE(translator.language(), QString("pt-BR"));
+        QCOMPARE(backend.cycle()["title"].toString(), QString("Volta 1"));
+        key(Qt::Key_Escape);
+        QCOMPARE(screen(), QString("today"));
+        type("3");
+        key(Qt::Key_Right);
+        key(Qt::Key_Return);
+        QCOMPARE(screen(), QString("topic"));
+        type("e");
+        QTRY_VERIFY(isOpen("itemPanel"));
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!panel("itemPanel")->property("visible").toBool());
+        key(Qt::Key_Escape);
+        key(Qt::Key_Escape);
+        type("c");
+        QCOMPARE(screen(), QString("setup"));
+        key(Qt::Key_Escape);
+        for (const QSize &size : {QSize(700, 600), QSize(500, 520), QSize(1400, 900)}) {
+            window->resize(size);
+            for (const char *name : {"1", "2", "3", "4"}) {
+                type(name);
+                QTest::qWait(20);
+            }
+        }
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
+        QLocale::setDefault(QLocale::c());
     }
 };
 

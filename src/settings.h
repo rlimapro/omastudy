@@ -1,0 +1,27 @@
+#pragma once
+
+#include "planner.h"
+
+#include <QString>
+#include <QTime>
+#include <QVariantMap>
+
+class Database;
+
+// What the user configured, over the defaults in code; the table keeps only
+// what differs.
+struct Settings {
+    planner::Config study;
+    QTime weekStart[7];
+    bool pomodoro = true;
+    bool autoBreak = true, autoFocus = false;
+    bool sound = true;
+    bool notifyTimer = true, notifyStudy = true, notifyEvening = true;
+    QTime evening{21, 0};
+
+    Settings();
+    static Settings load(const Database &database);
+    // Returns false, writing nothing, for a key or value that makes no sense.
+    static bool store(const Database &database, const QString &key, const QVariant &value);
+    QVariantMap toMap() const;
+};

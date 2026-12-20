@@ -20,11 +20,12 @@ class Theme : public QObject {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
+    Q_PROPERTY(int textSize READ textSize NOTIFY changed)  // Omarchy's text size, 12 by default
 
 public:
     // Tests pass a temp directory, a fake hyprctl, and their own event socket.
     explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr, const QString &hyprctl = {},
-                   const QString &hyprlandEvents = {});
+                   const QString &hyprlandEvents = {}, const QString &shellConfig = {});
     ~Theme() override;
 
     QColor accent() const { return color("accent"); }
@@ -34,12 +35,14 @@ public:
     QVariantMap colors() const;
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
+    int textSize() const { return m_textSize; }
 
     struct Palette {
         QHash<QString, QColor> colors;
         bool light = false;
     };
     static Palette readThemeColors(const QString &path);
+    static int readTextSize(const QString &path);  // 0 when the file doesn't say
 
 signals:
     void changed();
@@ -52,6 +55,8 @@ private:
     QString m_directory;
     QHash<QString, QColor> m_colors;
     bool m_light = false;
+    QString m_shellConfig;
+    int m_textSize = 12;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QString m_hyprctl;

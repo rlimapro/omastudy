@@ -1,0 +1,361 @@
+#include <QRandomGenerator>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "backend.h"
+
+namespace {
+
+const char *const Syllabus = R"(# Português
+Interpretação de textos
+Concordância
+Regência
+Crase
+
+# Engenharia de Software
+1. Requisitos
+2. Testes
+3. Padrões de projeto
+
+# Banco de Dados
+- SQL
+- Normalização
+
+# Redes
+TCP/IP
+DNS
+
+# RLM
+Lógica proposicional
+Conjuntos
+
+# Economia
+Microeconomia
+Macroeconomia
+)";
+
+const QDateTime Monday(QDate(2026, 12, 21), QTime(19, 0));
+
+} // namespace
+
+class BackendTests : public QObject {
+    Q_OBJECT
+
+    std::unique_ptr<QTemporaryDir> dir;
+    std::unique_ptr<FixedClock> clock;
+    std::unique_ptr<Backend> app;
+
+    void start() {
+        app = std::make_unique<Backend>(dir->path(), clock.get());
+        app->open();
+        QCOMPARE(app->failure(), QString());
+    }
+    void withPlan(const QString &exam = {}) {
+        QVERIFY(app->createPlan("BACEN", 5, {}, exam) > 0);
+        app->setVisiting(true);
+        QVERIFY(app->paste(Syllabus, {}));
+        app->setVisiting(false);
+    }
+    QVariantMap firstOpen(const QString &kind = {}) const {
+        for (const QVariantMap &row : app->todayRows()->rows())
+            if (row["row"] == "task" && !row["done"].toBool() && (kind.isEmpty() || row["kind"] == kind))
+                return row;
+        return {};
+    }
+    bool logIt(int task, int right = 7, int wrong = 3, int rating = 3) {
+        QVariantMap form = app->logForm(task);
+        if (form["kind"] != "theory") {
+            form["correct"] = right;
+            form["wrong"] = wrong;
+        }
+        form["rating"] = rating;
+        return app->save(form);
+    }
+    int count(const QString &sql) const { return app->database()->value(sql).toInt(); }
+    // What must hold after anything the user does.
+    void sane() const {
+        QCOMPARE(app->database()->value("PRAGMA integrity_check").toString(), QString("ok"));
+        QCOMPARE(app->database()->rows("PRAGMA foreign_key_check").size(), 0);
+        QCOMPARE(count("SELECT COUNT(*) FROM plans WHERE is_active = 1") <= 1, true);
+        QCOMPARE(count("SELECT COUNT(*) FROM cycle_turns WHERE done_count > focus_count OR done_count < 0"), 0);
+        QCOMPARE(count("SELECT COUNT(*) FROM (SELECT turn_id FROM tasks WHERE status = 'planned' AND turn_id IS NOT NULL GROUP BY turn_id HAVING COUNT(*) > 1)"), 0);
+        QVERIFY2(app->notice()["code"] != "error", qPrintable(app->notice()["text"].toString()));
+    }
+
+private slots:
+    void init() {
+        dir = std::make_unique<QTemporaryDir>();
+        clock = std::make_unique<FixedClock>(Monday);
+        start();
+    }
+    void cleanup() { app.reset(); }
+
+    void aPastedSyllabusBecomesToday() {
+        QVERIFY(!app->hasPlan());
+        withPlan();
+        sane();
+        QVERIFY(app->hasPlan());
+        QCOMPARE(app->subjectRows()->count(), 6);
+        QCOMPARE(app->cycle()["number"].toInt(), 1);
+        QVERIFY(app->todayRows()->count() > 0);
+        const int planned = app->today()["planned"].toInt();
+        QCOMPARE(planned, 8);  // 4h30 on a Monday, breaks included
+        QCOMPARE(app->topicRows()->count(), 4);
+        // Pasting again changes nothing: the names are already there.
+        app->paste(Syllabus, {});
+        QCOMPARE(app->topicRows()->count(), 4);
+        QCOMPARE(count("SELECT COUNT(*) FROM topics"), 15);
+    }
+
+    void loggingFinishesTheTaskAndItsTurn() {
+        withPlan();
+        const QVariantMap row = firstOpen();
+        QVERIFY(app->startTask(row["task"].toInt()));
+        QVERIFY(!app->startTask(row["task"].toInt()));
+        clock->advance(25 * 60);
+        app->timer()->poll();
+        QCOMPARE(app->timer()->phaseName(), QString("break"));
+        clock->advance(10 * 60);
+        app->timer()->poll();
+        QCOMPARE(app->timer()->phaseName(), QString("waiting"));
+        const QVariantMap form = app->logForm(row["task"].toInt());
+        QCOMPARE(form["minutes"].toInt(), 25);
+        QVERIFY(app->save(form));
+        QVERIFY(!app->timer()->active());
+        QCOMPARE(count("SELECT focus_secs FROM sessions"), 1500);
+        QCOMPARE(count("SELECT COUNT(*) FROM cycle_turns WHERE status = 'done'"), 1);
+        QCOMPARE(app->today()["doneMinutes"].toInt(), 25);
+        sane();
+        app->undo();
+        QCOMPARE(count("SELECT COUNT(*) FROM sessions"), 0);
+        QCOMPARE(count("SELECT COUNT(*) FROM cycle_turns WHERE status = 'done'"), 0);
+        app->redo();
+        QCOMPARE(count("SELECT COUNT(*) FROM sessions"), 1);
+        QVERIFY(app->removeSession(count("SELECT id FROM sessions")));
+        QCOMPARE(count("SELECT COUNT(*) FROM cycle_turns WHERE status = 'done'"), 0);
+        QCOMPARE(firstOpen()["task"], row["task"]);
+        sane();
+    }
+
+    void aCrashBringsTheSessionBackPaused() {
+        withPlan();
+        const int task = firstOpen()["task"].toInt();
+        app->startTask(task);
+        clock->advance(600);
+        app->timer()->pause();
+        app.reset();
+        start();
+        QVERIFY(app->timer()->active());
+        QVERIFY(app->timer()->paused());
+        QCOMPARE(app->timer()->taskId(), task);
+        QCOMPARE(app->timer()->focusSecs(), 600);
+        QCOMPARE(app->sessionTask()["task"].toInt(), task);
+    }
+
+    void postponeSkipAndSwap() {
+        withPlan();
+        QVariantMap row = firstOpen();
+        const int turn = count(QString("SELECT turn_id FROM tasks WHERE id = %1").arg(row["task"].toInt()));
+        QVERIFY(app->postpone(row["task"].toInt()));
+        QCOMPARE(count("SELECT id FROM cycle_turns WHERE status = 'waiting' ORDER BY position LIMIT 1"), turn);
+        sane();
+        row = firstOpen();
+        QVERIFY(app->skip(row["task"].toInt()));
+        QCOMPARE(count("SELECT COUNT(*) FROM cycle_turns WHERE status = 'skipped'"), 1);
+        sane();
+        QVERIFY(app->studyMore());
+        row = firstOpen();
+        const QVariantList options = app->swapOptions(row["task"].toInt());
+        if (!options.isEmpty())
+            QVERIFY(app->swap(row["task"].toInt(), options[0].toMap()["turn"].toInt()));
+        sane();
+        while (app->canUndo())
+            app->undo();
+        QCOMPARE(count("SELECT COUNT(*) FROM plans"), 0);
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks"), 0);
+    }
+
+    void hoursOfTodayCutAndBringTasks() {
+        withPlan();
+        QVERIFY(app->setDayMinutes("2026-12-21", 60));
+        QCOMPARE(app->today()["planned"].toInt(), 2);
+        sane();
+        QVERIFY(app->setDayMinutes("2026-12-21", 300));
+        QCOMPARE(app->today()["planned"].toInt(), 9);
+        QVERIFY(app->setDayMinutes("2026-12-21", -1));
+        QCOMPARE(app->today()["planned"].toInt(), 8);
+        QVERIFY(app->setDayMinutes("2026-12-22", 0));
+        QCOMPARE(app->dayRows()->at(1)["count"].toString(), QString("day off, adjusted"));
+        sane();
+    }
+
+    void pinnedTurnsKeepTheirDay() {
+        withPlan();
+        int turn = 0;
+        for (const QVariantMap &row : app->queueRows()->rows())
+            if (row["row"] == "turn" && !row["today"].toBool() && !row["day"].toString().isEmpty())
+                turn = row["turn"].toInt();
+        QVERIFY(turn);
+        QVERIFY(app->pin(turn, 0));
+        QVERIFY(app->pin(turn, 1));
+        const int row = app->queueRows()->indexOf("turn" + QString::number(turn));
+        QVERIFY(app->queueRows()->at(row)["pinned"].toBool());
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks WHERE is_pinned = 1"), 1);
+        const QDate day = QDate::fromString(app->database()->value("SELECT planned_on FROM tasks WHERE is_pinned = 1").toString(), Qt::ISODate);
+        sane();
+        clock->jumpTo(QDateTime(day, QTime(8, 0)));
+        app->dayMayHaveTurned();
+        QCOMPARE(count(QString("SELECT COUNT(*) FROM tasks WHERE is_pinned = 1 AND turn_id = %1 AND planned_on = '%2'").arg(turn).arg(day.toString(Qt::ISODate))), 1);
+        QVERIFY(app->todayRows()->at(0)["pinned"].toBool());
+        sane();
+    }
+
+    void comingBackAfterAWeek() {
+        withPlan();
+        QVERIFY(logIt(firstOpen()["task"].toInt()));
+        clock->jumpTo(Monday.addDays(7));
+        app->dayMayHaveTurned();
+        QCOMPARE(app->notice()["code"].toString(), QString("back"));
+        QCOMPARE(count("SELECT COUNT(*) FROM study_days"), 7);
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks WHERE status = 'planned' AND planned_on < '2026-12-28'"), 0);
+        QVERIFY(app->today()["planned"].toInt() > 0);
+        QCOMPARE(app->progress()["streakDays"].toInt(), 0);
+        QVERIFY(!app->canUndo());
+        sane();
+    }
+
+    void midnightIsStillToday() {
+        withPlan();
+        const int task = firstOpen()["task"].toInt();
+        clock->jumpTo(QDateTime(QDate(2026, 12, 22), QTime(3, 50)));
+        app->dayMayHaveTurned();
+        QCOMPARE(app->today()["date"].toString(), QString("2026-12-21"));
+        app->startTask(task);
+        clock->advance(15 * 60);  // 04:05, the focus is still going
+        app->dayMayHaveTurned();
+        QCOMPARE(app->today()["date"].toString(), QString("2026-12-21") );
+        clock->advance(10 * 60);
+        app->timer()->poll();
+        QCOMPARE(app->today()["date"].toString(), QString("2026-12-22"));
+        QVERIFY(!app->timer()->active());
+        QCOMPARE(count("SELECT focus_secs FROM sessions WHERE study_on = '2026-12-21'"), 1500);
+        sane();
+    }
+
+    void changingALevelStartsAnotherCycle() {
+        withPlan();
+        const int today = app->todayRows()->count();
+        app->setVisiting(true);
+        const int subject = app->subjectRows()->at(0)["subject"].toInt();
+        QVERIFY(app->changeSubjectLevel(subject, 1));
+        QVERIFY(app->changeSubjectLevel(subject, 1));
+        QCOMPARE(app->cycle()["number"].toInt(), 1);
+        app->setVisiting(false);
+        QCOMPARE(app->cycle()["number"].toInt(), 2);
+        QCOMPARE(app->todayRows()->count(), today);
+        sane();
+        app->undo();  // the whole visit at once
+        QCOMPARE(app->subjectRows()->at(0)["level"].toInt(), 0);
+        QCOMPARE(app->cycle()["number"].toInt(), 1);
+        sane();
+    }
+
+    void prerequisitesCannotLoop() {
+        withPlan();
+        const int a = app->topicRows()->at(0)["topic"].toInt(), b = app->topicRows()->at(1)["topic"].toInt();
+        QVERIFY(app->editTopic(a, "A", "normal", {b}));
+        QVERIFY(!app->editTopic(b, "B", "normal", {a}));
+        QVERIFY(!app->editTopic(b, "a", "normal", {}));
+    }
+
+    void restoringABackup() {
+        withPlan();
+        clock->jumpTo(Monday.addDays(1));
+        app.reset();
+        start();  // the day's copy is made on opening
+        const QVariantList copies = app->backups();
+        QCOMPARE(copies.size(), 1);
+        QVERIFY(app->removePlan(app->plan()["id"].toInt()));
+        QVERIFY(!app->hasPlan());
+        QVERIFY(app->restoreBackup(copies[0].toMap()["name"].toString()));
+        QVERIFY(app->hasPlan());
+        sane();
+    }
+
+    void remindersKnowWhenToBeQuiet() {
+        QCOMPARE(app->reminderText(false), QString());
+        withPlan();
+        QVERIFY(app->reminderText(false).contains("8 focuses"));
+        QCOMPARE(app->reminderText(true), QString());  // no streak to lose yet
+        logIt(firstOpen()["task"].toInt());
+        QCOMPARE(app->reminderText(false), QString());
+        clock->jumpTo(Monday.addDays(1));
+        app->dayMayHaveTurned();
+        QVERIFY(app->reminderText(true).contains("1 day"));
+    }
+
+    // Two months of a tidy student: everything done, every day.
+    void aWholeCourse() {
+        withPlan("2027-03-15");
+        for (int day = 0; day <= 84; ++day) {
+            clock->jumpTo(Monday.addDays(day));
+            app->dayMayHaveTurned();
+            int guard = 0;
+            for (QVariantMap row = firstOpen(); !row.isEmpty(); row = firstOpen()) {
+                QVERIFY2(logIt(row["task"].toInt()), qPrintable(row["title"].toString()));
+                QVERIFY(++guard < 60);
+            }
+            if (day % 14 == 0)
+                sane();
+        }
+        sane();
+        QCOMPARE(app->today()["kind"].toString(), QString("exam"));
+        QVERIFY(app->progress()["streakDays"].toInt() > 60);
+        QCOMPARE(count("SELECT COUNT(*) FROM topic_memory WHERE stability IS NOT NULL"), 15);
+    }
+
+    // Anything, in any order: nothing may break, and undo goes all the way back.
+    void aCarelessUser() {
+        withPlan();
+        QRandomGenerator dice(20261221);
+        auto any = [&](const QList<QVariantMap> &rows, const QString &key) {
+            return rows.isEmpty() ? 0 : rows[dice.bounded(int(rows.size()))][key].toInt();
+        };
+        for (int i = 0; i < 600; ++i) {
+            const int task = any(app->todayRows()->rows(), "task"), turn = any(app->queueRows()->rows(), "turn"),
+                      subject = any(app->subjectRows()->rows(), "subject"), topic = any(app->topicRows()->rows(), "topic");
+            switch (dice.bounded(22)) {
+            case 0: app->postpone(task); break;
+            case 1: app->skip(task); break;
+            case 2: case 3: case 4: if (task) logIt(task, dice.bounded(12), dice.bounded(6), 1 + dice.bounded(4)); break;
+            case 5: { const QVariantList o = app->swapOptions(task); if (!o.isEmpty()) app->swap(task, o.last().toMap()["turn"].toInt()); break; }
+            case 6: app->studyMore(); break;
+            case 7: app->replanToday(); break;
+            case 8: app->setDayMinutes(Store::iso(planner::Day(clock->today().addDays(dice.bounded(3)).toJulianDay())), dice.bounded(5) * 75 - 1); break;
+            case 9: case 10: app->pin(turn, dice.bounded(3) - 1); break;
+            case 11: app->undo(); break;
+            case 12: app->redo(); break;
+            case 13: app->setVisiting(true); app->changeSubjectLevel(subject, dice.bounded(2) ? 1 : -1); app->changeTopicLevel(topic, 1); app->setVisiting(false); break;
+            case 14: app->startTask(task); break;
+            case 15: clock->advance(dice.bounded(3000)); app->timer()->poll(); app->space(task); break;
+            case 16: app->discardSession(); break;
+            case 17: clock->jumpTo(clock->now().addDays(1 + dice.bounded(3))); app->dayMayHaveTurned(); break;
+            case 18: app->setVisiting(true); if (app->topicRows()->count() > 1 && dice.bounded(3) == 0) app->removeTopic(topic); else app->addItem(subject, QString("Assunto %1").arg(i), "long", false); app->setVisiting(false); break;
+            case 19: app->removeSession(count("SELECT id FROM sessions ORDER BY id DESC LIMIT 1")); break;
+            case 20: { const QVariantMap f = app->logFormForTopic(topic); if (topic) { QVariantMap g = f; g["rating"] = 2; app->save(g); } break; }
+            case 21: app->selectSubject(subject); break;
+            }
+            sane();
+            if (QTest::currentTestFailed())
+                return;
+        }
+        app->discardSession();
+        while (app->canUndo())
+            app->undo();
+        sane();
+    }
+};
+
+QTEST_GUILESS_MAIN(BackendTests)
+#include "backend_tests.moc"

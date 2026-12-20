@@ -1,9 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Omastudy
-Comment=One line on what it does
-Exec=omastudy %f
+Comment=Turn an exam's syllabus into a study plan for each day
+Comment[pt]=Transforme o edital de uma prova em um plano de estudo para cada dia
+Comment[pt_BR]=Transforme o edital de uma prova em um plano de estudo para cada dia
+Exec=omastudy
 Icon=omastudy
 Terminal=false
-Categories=Utility;
+Categories=Education;
+Keywords=study;exam;syllabus;pomodoro;estudo;concurso;edital;
 StartupWMClass=omastudy

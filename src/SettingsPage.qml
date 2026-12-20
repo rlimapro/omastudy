@@ -1,0 +1,133 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+Item {
+    id: page
+    property var app
+    property var copies: []
+    function load() { copies = backend.backups() }
+
+    component Heading: AppText { font.bold: true; Layout.topMargin: Ui.px(14); font.pixelSize: Math.round(Ui.base * 1.15) }
+    component Switch_: AppCheck {
+        property string key
+        checked: backend.settings[key]
+        onToggled: { backend.set(key, checked); checked = Qt.binding(() => backend.settings[key]) }
+    }
+    component Number_: FormRow {
+        id: row
+        property string key
+        property string unit: qsTr("min")
+        AppField {
+            implicitWidth: Ui.px(60)
+            text: backend.settings[row.key]
+            validator: IntValidator { bottom: 0; top: 999 }
+            Accessible.name: row.label
+            onEditingFinished: { backend.set(row.key, Number(text)); text = Qt.binding(() => backend.settings[row.key]) }
+        }
+        AppText { text: row.unit; muted: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
+    }
+
+    Flickable {
+        id: scroll
+        anchors.fill: parent
+        anchors.margins: Ui.margin
+        anchors.bottomMargin: 0
+        contentHeight: column.implicitHeight + Ui.margin
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollBar.vertical: ScrollMark {}
+        // Tab brings what it reaches into view.
+        readonly property Item reached: Window.activeFocusItem
+        onReachedChanged: {
+            if (!reached || !page.visible)
+                return
+            for (let i = reached; i; i = i.parent)
+                if (i === column) {
+                    const y = reached.mapToItem(column, 0, 0).y
+                    if (y < contentY)
+                        contentY = Math.max(0, y - Ui.px(20))
+                    else if (y + reached.height > contentY + height)
+                        contentY = Math.min(contentHeight - height, y + reached.height - height + Ui.px(20))
+                    return
+                }
+        }
+
+        ColumnLayout {
+            id: column
+            width: Math.min(scroll.width, Ui.px(740))
+            spacing: Ui.px(12)
+            AppText { text: qsTr("Settings"); font.pixelSize: Ui.title; font.bold: true }
+
+            Heading { text: qsTr("Language") }
+            Choice {
+                Layout.fillWidth: true
+                label: qsTr("Language")
+                options: [{ value: "system", text: qsTr("Follow the system") }, { value: "en", text: "English" }, { value: "pt-BR", text: "Português (Brasil)" }]
+                value: language.choice
+                onPicked: v => language.choose(v)
+            }
+
+            Heading { text: qsTr("Routine") }
+            RoutineTable { Layout.fillWidth: true }
+
+            Heading { text: qsTr("Pomodoro") }
+            FormRow {
+                label: qsTr("Timer")
+                Choice {
+                    Layout.fillWidth: true
+                    label: qsTr("Timer")
+                    options: [{ value: true, text: qsTr("Pomodoro") }, { value: false, text: qsTr("Free") }]
+                    value: backend.settings.pomodoro
+                    onPicked: v => backend.set("pomodoro", v)
+                }
+            }
+            Number_ { label: qsTr("Focus"); key: "focus" }
+            Number_ { label: qsTr("Break"); key: "break" }
+            Number_ { label: qsTr("Long break"); key: "longBreak" }
+            Number_ { label: qsTr("Long break every"); key: "longEvery"; unit: qsTr("focuses") }
+            Switch_ { key: "autoBreak"; text: qsTr("Breaks start by themselves"); Layout.fillWidth: true }
+            Switch_ { key: "autoFocus"; text: qsTr("Focuses start by themselves"); Layout.fillWidth: true }
+
+            Heading { text: qsTr("Notifications") }
+            Switch_ { key: "notifyTimer"; text: qsTr("End of each focus and break"); Layout.fillWidth: true }
+            Switch_ { key: "notifyStudy"; text: qsTr("Time to study, at each day's start, even with the app closed"); Layout.fillWidth: true }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Ui.px(10)
+                Switch_ { key: "notifyEvening"; text: qsTr("In the evening, if the streak is at risk, at"); Layout.maximumWidth: implicitWidth }
+                AppField {
+                    implicitWidth: Ui.px(62)
+                    text: backend.settings.evening
+                    Accessible.name: qsTr("Evening reminder")
+                    onEditingFinished: {
+                        const m = Ui.minutes(text.includes(":") || text.includes("h") ? text : text + "h")
+                        if (m >= 0 && m < 1440)
+                            backend.set("evening", Ui.hours(m).replace("h", ":").padStart(5, "0"))
+                        text = Qt.binding(() => backend.settings.evening)
+                    }
+                }
+                Item { Layout.fillWidth: true }
+            }
+            Switch_ { key: "sound"; text: qsTr("Sound"); Layout.fillWidth: true }
+            AppText { visible: !soundAvailable; Layout.fillWidth: true; text: qsTr("The sound needs pw-play and the freedesktop sound theme, which aren't installed."); color: roles.warning; small: true; wrapMode: Text.Wrap }
+
+            Heading { text: qsTr("Final stretch") }
+            Number_ { label: qsTr("Before the exam"); key: "finalDays"; unit: qsTr("days without new topics, at most a quarter of the plan") }
+
+            Heading { text: qsTr("Backups") }
+            AppText { Layout.fillWidth: true; text: backend.timer.active ? qsTr("To restore one, log or discard the current session first.") : qsTr("One copy a day, kept for two weeks. Restoring one replaces today's data, which is copied first."); muted: true; small: true; wrapMode: Text.Wrap }
+            AppText { visible: page.copies.length === 0; text: qsTr("No copies yet: the first is made on your next day."); muted: true }
+            Repeater {
+                model: page.copies
+                delegate: RowLayout {
+                    id: copy
+                    required property var modelData
+                    Layout.fillWidth: true
+                    AppText { text: copy.modelData.label; Layout.fillWidth: true }
+                    AppButton { text: qsTr("Restore"); enabled: !backend.timer.active; onClicked: page.app.confirmRestore(copy.modelData) }
+                }
+            }
+        }
+    }
+}

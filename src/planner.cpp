@@ -650,6 +650,7 @@ Forecast forecast(State state, Day from, int days) {
                 turn.pinnedOn = NoDay;
         result.days << plan;
     }
+    result.coverage = coverage(state);
     return result;
 }
 

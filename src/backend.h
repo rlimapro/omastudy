@@ -1,20 +1,227 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
+#include <QVariantMap>
+#include <functional>
+#include <memory>
 
+#include "backups.h"
+#include "clock.h"
+#include "database.h"
+#include "rowsmodel.h"
+#include "settings.h"
+#include "store.h"
+#include "studytimer.h"
+
+// The app's state and everything the user can do, for QML. Each change goes
+// through perform(): one transaction, one step of undo, then a fresh view.
 class Backend : public QObject {
     Q_OBJECT
-    Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(QString failure READ failure NOTIFY changed)  // "", "damaged", "newer" or "failed"
+    Q_PROPERTY(bool hasPlan READ hasPlan NOTIFY changed)
+    Q_PROPERTY(QVariantMap plan READ plan NOTIFY changed)
+    Q_PROPERTY(QVariantMap today READ today NOTIFY changed)
+    Q_PROPERTY(QVariantMap cycle READ cycle NOTIFY changed)
+    Q_PROPERTY(QVariantMap week READ week NOTIFY changed)
+    Q_PROPERTY(QVariantMap syllabus READ syllabus NOTIFY changed)
+    Q_PROPERTY(QVariantMap progress READ progress NOTIFY changed)
+    Q_PROPERTY(QVariantMap settings READ settings NOTIFY changed)
+    Q_PROPERTY(QVariantMap sessionTask READ sessionTask NOTIFY sessionChanged)
+    Q_PROPERTY(QVariantMap notice READ notice NOTIFY noticeChanged)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
+    Q_PROPERTY(RowsModel *todayRows READ todayRows CONSTANT)
+    Q_PROPERTY(RowsModel *queueRows READ queueRows CONSTANT)
+    Q_PROPERTY(RowsModel *dayRows READ dayRows CONSTANT)
+    Q_PROPERTY(RowsModel *subjectRows READ subjectRows CONSTANT)
+    Q_PROPERTY(RowsModel *topicRows READ topicRows CONSTANT)
+    Q_PROPERTY(StudyTimer *timer READ timer CONSTANT)
 
 public:
-    explicit Backend(QObject *parent = nullptr) : QObject(parent) {}
+    Backend(const QString &folder, Clock *clock, QObject *parent = nullptr);
+    ~Backend() override;
 
-    int count() const { return m_count; }
-    Q_INVOKABLE void primaryAction();
+    // Opens the database and the day. Safe to call again after a failure.
+    Q_INVOKABLE void open();
+    Q_INVOKABLE void refresh();  // rebuilds every text, after a change of language
+
+    QString failure() const { return m_failure; }
+    bool hasPlan() const { return m_plan > 0; }
+    QVariantMap plan() const { return m_planView; }
+    QVariantMap today() const { return m_todayView; }
+    QVariantMap cycle() const { return m_cycleView; }
+    QVariantMap week() const { return m_weekView; }
+    QVariantMap syllabus() const { return m_syllabusView; }
+    QVariantMap progress() const { return m_progressView; }
+    QVariantMap settings() const { return m_settings.toMap(); }
+    QVariantMap sessionTask() const { return m_sessionView; }
+    QVariantMap notice() const { return m_notice; }
+    bool canUndo() const { return m_db && m_db->canUndo(); }
+    bool canRedo() const { return m_db && m_db->canRedo(); }
+    RowsModel *todayRows() { return &m_todayRows; }
+    RowsModel *queueRows() { return &m_queueRows; }
+    RowsModel *dayRows() { return &m_dayRows; }
+    RowsModel *subjectRows() { return &m_subjectRows; }
+    RowsModel *topicRows() { return &m_topicRows; }
+    StudyTimer *timer() { return &m_timer; }
+    const Settings &currentSettings() const { return m_settings; }
+    Database *database() { return m_db.get(); }
+
+    // --- the session
+    Q_INVOKABLE bool startTask(int task);
+    Q_INVOKABLE void space(int task);  // pause, resume, next focus, or start the given task
+    Q_INVOKABLE void discardSession();
+    Q_INVOKABLE QVariantMap logForm(int task);
+    Q_INVOKABLE QVariantMap logFormForTopic(int topic);
+    Q_INVOKABLE QVariantMap logFormForSession(int session);
+    // "none", or the rating suggested by the answers: 0 when none is, so the user must choose.
+    Q_INVOKABLE QVariantMap ratingFor(const QVariantMap &form) const;
+    Q_INVOKABLE bool save(const QVariantMap &form);
+    Q_INVOKABLE bool removeSession(int session);
+
+    // --- today
+    Q_INVOKABLE bool postpone(int task);
+    Q_INVOKABLE bool skip(int task);
+    Q_INVOKABLE QVariantList swapOptions(int task) const;
+    Q_INVOKABLE bool swap(int task, int turn);
+    Q_INVOKABLE bool studyMore();
+    Q_INVOKABLE bool replanToday();
+    Q_INVOKABLE QVariantMap dayHours(const QString &date) const;
+    Q_INVOKABLE bool setDayMinutes(const QString &date, int minutes);  // -1 goes back to the routine
+    Q_INVOKABLE QVariantMap taskDetail(int task, int turn) const;
+
+    // --- the queue
+    Q_INVOKABLE bool pin(int turn, int shift);  // 0 pins on the foreseen day, or lets go
+    Q_INVOKABLE bool unpinTask(int task);
+
+    // --- plans
+    Q_INVOKABLE QVariantList plans() const;
+    Q_INVOKABLE int createPlan(const QString &name, int options, const QString &start, const QString &exam);
+    Q_INVOKABLE bool updatePlan(const QVariantMap &values);
+    Q_INVOKABLE bool activatePlan(int plan);
+    Q_INVOKABLE bool archivePlan(int plan, bool archived);
+    Q_INVOKABLE bool removePlan(int plan);
+    Q_INVOKABLE QVariantMap foresee(const QString &start, const QString &exam) const;
+
+    // --- the syllabus
+    Q_INVOKABLE void selectSubject(int planSubject);
+    Q_INVOKABLE bool addSubject(const QString &name);
+    Q_INVOKABLE QVariantMap conflict(int planSubject, const QString &name) const;
+    Q_INVOKABLE bool addItem(int planSubject, const QString &name, const QString &size, bool link);
+    Q_INVOKABLE bool editSubject(int planSubject, const QString &name, int questions);
+    Q_INVOKABLE bool editTopic(int topic, const QString &name, const QString &size, const QVariantList &requires_);
+    Q_INVOKABLE bool removeSubject(int planSubject);
+    Q_INVOKABLE bool removeTopic(int topic);
+    Q_INVOKABLE bool changeSubjectLevel(int planSubject, int by);
+    Q_INVOKABLE bool changeTopicLevel(int topic, int by);
+    Q_INVOKABLE bool inheritLevel(int topic);
+    Q_INVOKABLE QVariantMap pastePreview(const QString &text) const;
+    Q_INVOKABLE bool paste(const QString &text, const QStringList &linked);
+    Q_INVOKABLE QVariantMap topicView(int topic) const;
+    Q_INVOKABLE QVariantList otherTopics(int topic) const;
+    Q_INVOKABLE QVariantMap activityOn(const QString &date) const;
+
+    // --- settings and data
+    Q_INVOKABLE bool set(const QString &key, const QVariant &value);
+    // Pages that configure things: their changes become one step of undo, and
+    // the queue is rebuilt once, on the way out (A18).
+    Q_INVOKABLE void setVisiting(bool visiting);
+    Q_INVOKABLE QVariantList backups() const;
+    Q_INVOKABLE bool restoreBackup(const QString &name);
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    Q_INVOKABLE void dismissNotice();
+    Q_INVOKABLE QVariant state(const QString &key) const;  // small things the window remembers
+    Q_INVOKABLE void setState(const QString &key, const QVariant &value);
+    Q_INVOKABLE void shutdown();  // pauses and saves
+
+    // Small conversions the forms need.
+    Q_INVOKABLE QString durationText(int minutes) const { return duration(minutes); }
+    Q_INVOKABLE QString focusText(int minutes) const;     // "about 8 focuses (3h20)"
+    Q_INVOKABLE QString dateText(const QString &iso) const;
+    Q_INVOKABLE QString parseDate(const QString &text) const;  // ISO, or empty
+    Q_INVOKABLE QString dateHint() const;
+    Q_INVOKABLE QString dayName(int weekday) const;  // 0 is Monday
+
+    QString reminderTitle(bool evening) const;
+    QString reminderText(bool evening) const;  // empty when there is nothing to say
+    void dayMayHaveTurned();
 
 signals:
-    void countChanged();
+    void changed();
+    void sessionChanged();
+    void noticeChanged();
+    void toast(const QString &text, bool undoable);
+    void notify(const QString &title, const QString &body, bool sound);
+    void settingsSaved();
 
 private:
-    int m_count = 0;
+    bool perform(const QString &label, const std::function<void()> &change, const QString &message = {});
+    void openDay();
+    void closeDays(const QDate &last);
+    void needRestart(const QString &reason);
+    void restartIfNeeded();
+    void reload();
+    void loadState();
+    void buildToday();
+    void buildCycle();
+    void buildWeek();
+    void buildSyllabus();
+    void buildTopicRows();
+    void buildProgress();
+    void buildSession();
+    void setNotice(const QString &code, const QString &text, const QString &action = {});
+    void saveSession();
+    void endSession(bool log);
+    void applyRhythm();
+
+    planner::State afterToday() const;
+    planner::Used usedToday(const planner::State &ahead) const;
+    QSet<int> turnsInUse() const;
+    int addTask(const planner::Task &task, planner::Day day, int position, const planner::State &state);
+    void fillToday();
+    void dropOrphans();
+    int nextTurnOf(int subject) const;
+    void consumeTurn(int turn, int focuses, bool skipped);
+    void giveBackTurn(int turn, int focuses);
+    void toFront(int turn);
+    int topicFor(int planSubject, const QString &name, const QString &size, bool link);
+    int addItemRow(int planSubject, int topic, const QString &text);
+    int subjectFor(const QString &name);
+    int addPlanSubject(const QString &name);
+    QVariantMap formFor(int topic, const QString &kind) const;
+
+    // The day on screen. It may lag the clock while a focus crosses 04:00.
+    QDate openDate() const { return m_openedOn.isValid() ? m_openedOn : m_clock->today(); }
+    planner::Day todayNumber() const { return planner::Day(openDate().toJulianDay()); }
+    QString reason(const QString &code, const QVariantMap &args) const;
+    QString kindName(const QString &kind) const;
+    QString statusName(const planner::Topic &topic) const;
+    QString duration(int minutes) const;
+    QString shortDay(planner::Day day) const;
+    QString longDay(const QDate &date) const;
+    QString subjectName(int index) const { return m_loaded.subjects.value(index).name; }
+
+    QString m_folder;
+    Clock *m_clock;
+    std::unique_ptr<Database> m_db;
+    std::unique_ptr<Store> m_store;
+    Backups m_backups;
+    StudyTimer m_timer;
+    Settings m_settings;
+    Store::Loaded m_loaded;
+    planner::Forecast m_forecast;
+    planner::Fit m_fit;
+
+    int m_plan = 0;
+    int m_selectedSubject = 0;
+    bool m_visiting = false;
+    int m_visitDepth = 0;
+    QString m_restartReason;
+    QString m_failure;
+    QDate m_openedOn;
+    QVariantMap m_planView, m_todayView, m_cycleView, m_weekView, m_syllabusView, m_progressView, m_sessionView, m_notice;
+    RowsModel m_todayRows, m_queueRows, m_dayRows, m_subjectRows, m_topicRows;
+    QTimer m_turn, m_autosave;
 };

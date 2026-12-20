@@ -1,0 +1,664 @@
+// What the screens show: the state turned into text and rows.
+#include "backend.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocale>
+#include <algorithm>
+
+using namespace planner;
+
+namespace {
+
+QString capitalized(QString text) {
+    if (!text.isEmpty())
+        text[0] = text[0].toUpper();
+    return text;
+}
+
+constexpr int StreakMinutes = 15;
+
+} // namespace
+
+QString Backend::kindName(const QString &kind) const {
+    return kind == "theory" ? tr("Theory") : kind == "questions" ? tr("Questions") : kind == "review" ? tr("Review") : kind;
+}
+
+QString Backend::reason(const QString &code, const QVariantMap &args) const {
+    QString text;
+    if (code == "due")
+        text = tr("Last seen %Ln days ago", "", args["days"].toInt());
+    else if (code == "soon")
+        text = tr("Due in the next days");
+    else if (code == "new")
+        text = tr("New topic, the subject's turn");
+    else if (code == "new_weak")
+        text = tr("New topic in a subject you find hard");
+    else if (code == "continue")
+        text = tr("Continues what you started");
+    else if (code == "reinforce")
+        text = tr("Back to theory after three hard reviews");
+    else if (code == "fix")
+        text = tr("Practice what you just learned");
+    else if (code == "known")
+        text = tr("You know this well: straight to questions");
+    else if (code == "practice")
+        text = tr("More practice, the subject's turn");
+    else if (code == "own")
+        text = tr("Logged by you");
+    return args["pinned"].toBool() ? tr("Pinned by you. %1").arg(text) : text;
+}
+
+QString Backend::statusName(const Topic &topic) const {
+    if (topic.reinforceMin > 0)
+        return tr("back to theory");
+    switch (status(topic)) {
+    case Status::New: return tr("not seen");
+    case Status::Studying: return tr("studying");
+    case Status::Reviewing: return tr("in review");
+    case Status::Mastered: return tr("mastered");
+    }
+    return {};
+}
+
+QString Backend::duration(int minutes) const {
+    return minutes < 60 ? tr("%Ln min", "", minutes)
+                        : tr("%1h%2").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'));
+}
+
+QString Backend::shortDay(Day day) const {
+    if (day == todayNumber())
+        return tr("today");
+    const bool near = qAbs(day - todayNumber()) < 21;  // after that a day alone could be any month's
+    return QLocale().toString(QDate::fromJulianDay(day), near ? tr("ddd, d") : tr("ddd, MMM d")).remove('.');
+}
+
+QString Backend::longDay(const QDate &date) const { return capitalized(QLocale().toString(date, tr("dddd, MMMM d"))); }
+
+void Backend::buildToday() {
+    const Day now = todayNumber();
+    const State &state = m_loaded.state;
+    QList<QVariantMap> rows, reviews;
+    int planned = 0, done = 0, left = 0, reviewCount = 0, reviewsDone = 0;
+    QStringList reviewNames;
+
+    for (const Row &row : m_plan ? m_db->rows("SELECT k.*, t.name, s.name AS subject, t.subject_id FROM tasks k JOIN topics t ON t.id = k.topic_id "
+                                              "JOIN subjects s ON s.id = t.subject_id WHERE k.planned_on = ? AND k.plan_id = ? "
+                                              "AND k.status IN ('planned','done') ORDER BY k.is_pinned DESC, k.position, k.id", {Store::iso(now), m_plan})
+                                 : Rows()) {
+        const bool isDone = row["status"] == "done", review = row["kind"] == "review";
+        const int focuses = row["planned_focus_count"].toInt(), topic = m_loaded.topicIndex.value(row["topic_id"].toInt(), -1);
+        const QString subject = topic >= 0 ? subjectName(state.topics[topic].subject) : row["subject"].toString();
+        QVariantMap view{{"key", "task" + row["id"].toString()}, {"row", "task"}, {"task", row["id"]}, {"topic", row["topic_id"]},
+                         {"kind", row["kind"]}, {"kindName", kindName(row["kind"].toString())}, {"title", row["name"]},
+                         {"detail", tr("%1. %2").arg(subject, reason(row["reason_code"].toString(), QJsonDocument::fromJson(row["reason_args"].toString().toUtf8()).object().toVariantMap()))},
+                         {"done", isDone}, {"focuses", focuses}, {"pinned", row["is_pinned"].toBool()}, {"inBlock", review}};
+        if (review) {
+            ++reviewCount;
+            reviewsDone += isDone;
+            reviewNames << row["name"].toString();
+            reviews << view;
+            continue;
+        }
+        planned += focuses;
+        (isDone ? done : left) += focuses;
+        rows << view;
+    }
+    if (reviewCount) {
+        const int block = reviewFocuses(state.config, reviewCount), blockDone = reviewsDone == reviewCount ? block : reviewsDone * block / reviewCount;
+        planned += block;
+        done += blockDone;
+        left += block - blockDone;
+        const bool over = reviewsDone == reviewCount;
+        QList<QVariantMap> head{{{"key", "reviews"}, {"row", "reviews"}, {"task", 0}, {"kind", "review"}, {"kindName", tr("Reviews")},
+                                 {"title", tr("%Ln topics", "", reviewCount)}, {"detail", reviewNames.join(", ")}, {"done", over},
+                                 {"focuses", block}, {"doneFocuses", blockDone}, {"pinned", false}, {"inBlock", false}}};
+        int place = 0;  // after the pinned ones
+        while (place < rows.size() && rows[place]["pinned"].toBool())
+            ++place;
+        if (!over)
+            head += reviews;
+        rows = rows.mid(0, place) + head + rows.mid(place);
+    }
+    m_todayRows.setRows(rows);
+
+    QString kind = "tasks", message, action;
+    const DayKind type = dayKind(state, now);
+    const Phase fase = m_plan ? phase(state, now) : Phase::Normal;
+    const int doneMinutes = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ?", {Store::iso(now)}).toInt();
+    if (m_plan && state.topics.isEmpty()) {
+        kind = "empty";
+        message = tr("This plan has no topics yet.");
+        action = tr("Open the syllabus");
+    } else if (m_plan && fase == Phase::Over) {
+        kind = state.exam == now ? "exam" : "over";
+        message = kind == "exam" ? tr("Good luck today.") : tr("The exam has passed. What now?");
+        action = kind == "exam" ? QString() : tr("Plan settings");
+    } else if (m_plan && now < state.start) {
+        kind = "future";
+        message = tr("The plan starts on %1.").arg(longDay(QDate::fromJulianDay(state.start)));
+        action = tr("Start today");
+    } else if (left == 0 && rows.isEmpty()) {
+        kind = type == DayKind::Light ? "light" : "off";
+        message = type == DayKind::Light     ? tr("Nothing to review today. Your streak is safe.")
+                  : capacity(state, now) == 0 ? tr("A day off. Your streak is safe.")
+                                              : tr("Nothing left for today.");
+        action = tr("Study more");
+    } else if (left == 0) {
+        kind = "done";
+        message = tr("Day done: %1 of focus.").arg(duration(doneMinutes));
+        action = tr("Study more");
+    }
+    QString summary = tr("%Ln focuses planned", "", planned) + ", " + tr("%Ln done", "", done) + ".";
+    if (left > 0)
+        summary += " " + tr("Ends around %1.").arg(QLocale().toString(m_clock->now().addSecs(60 * clockMinutes(state.config, left)).time(), QLocale::ShortFormat));
+    if (fase == Phase::Eve)
+        summary = tr("The exam is tomorrow: only reviews, half the time.");
+    m_todayView = {{"title", longDay(QDate::fromJulianDay(now))}, {"date", Store::iso(now)}, {"summary", summary}, {"kind", kind}, {"message", message},
+                   {"action", action}, {"left", left}, {"planned", planned}, {"done", done}, {"doneMinutes", doneMinutes}};
+}
+
+void Backend::buildCycle() {
+    m_cycleView.clear();
+    QList<QVariantMap> queue, days;
+    if (!m_plan) {
+        m_queueRows.setRows({});
+        m_dayRows.setRows({});
+        m_planView.clear();
+        return;
+    }
+    const Day now = todayNumber();
+    const State &state = m_loaded.state;
+
+    // The cycle on show: the one the next turn belongs to, unless it was
+    // closed early and only today's tasks still come from it.
+    int cycleId = m_db->value("SELECT c.id FROM cycle_turns t JOIN cycles c ON c.id = t.cycle_id WHERE c.plan_id = ? AND t.status = 'waiting' "
+                              "AND c.closed_on IS NULL ORDER BY t.position LIMIT 1", {m_plan}).toInt();
+    if (!cycleId)
+        cycleId = m_db->value("SELECT id FROM cycles WHERE plan_id = ? ORDER BY number DESC LIMIT 1", {m_plan}).toInt();
+    const Row cycle = m_db->row("SELECT * FROM cycles WHERE id = ?", {cycleId});
+
+    struct Foreseen {
+        Day day;
+        Task task;
+    };
+    QHash<int, Foreseen> foreseen;
+    for (const auto &day : m_forecast.days)
+        for (const Task &task : day.tasks)
+            if (task.turn && !foreseen.contains(task.turn))
+                foreseen[task.turn] = {day.day, task};
+
+    QHash<int, Row> todays;  // turn: its task of today
+    for (const Row &row : m_db->rows("SELECT k.id, k.turn_id, k.kind, k.status, k.reason_code, t.name FROM tasks k JOIN topics t ON t.id = k.topic_id "
+                                     "WHERE k.planned_on = ? AND k.turn_id IS NOT NULL AND k.status IN ('planned','done') ORDER BY k.position", {Store::iso(now)}))
+        if (!todays.contains(row["turn_id"].toInt()) || row["status"] == "planned")
+            todays[row["turn_id"].toInt()] = row;
+
+    QVariantList segments;
+    QStringList next;
+    int total = 0, done = 0, finished = 0, endNumber = 0;
+    Day end = NoDay;
+    const Rows turns = m_db->rows("SELECT t.*, c.number, c.closed_on FROM cycle_turns t JOIN cycles c ON c.id = t.cycle_id WHERE c.plan_id = ? AND c.number >= ? "
+                                  "AND t.status <> 'dropped' ORDER BY t.cycle_id, t.id", {m_plan, cycle["number"]});
+    QHash<int, int> numbers;  // a turn keeps its number even when moved
+    QHash<int, int> counter;
+    for (const Row &turn : turns)
+        numbers[turn["id"].toInt()] = ++counter[turn["cycle_id"].toInt()];
+    QList<Row> shown = turns;
+    auto place = [&](const Row &turn) {  // today's, the rest of this cycle, the next one
+        const auto today = todays.constFind(turn["id"].toInt());
+        return turn["cycle_id"].toInt() != cycleId && !(today != todays.constEnd() && (*today)["status"] == "planned") ? 2
+               : today != todays.constEnd() && (*today)["status"] == "planned"                                         ? 0
+                                                                                                                       : 1;
+    };
+    std::stable_sort(shown.begin(), shown.end(), [&](const Row &a, const Row &b) {
+        const int x = place(a), y = place(b);
+        return x != y ? x < y : a["position"].toInt() < b["position"].toInt();
+    });
+    QList<Row> ruled = turns;  // the ruler keeps the order of the queue
+    std::stable_sort(ruled.begin(), ruled.end(), [](const Row &a, const Row &b) { return a["position"].toInt() < b["position"].toInt(); });
+    for (const Row &turn : std::as_const(ruled)) {
+        const int id = turn["id"].toInt(), focuses = turn["focus_count"].toInt(), doneCount = turn["done_count"].toInt();
+        const bool waiting = turn["status"] == "waiting", today = waiting && todays.contains(id) && todays[id]["status"] == "planned";
+        if (turn["cycle_id"].toInt() != cycleId)
+            continue;
+        total += focuses;
+        done += doneCount;
+        finished += !waiting;
+        segments << QVariantMap{{"turn", id}, {"focuses", focuses}, {"done", doneCount}, {"subject", subjectName(m_loaded.subjectIndex.value(turn["subject_id"].toInt(), -1))},
+                                {"state", turn["status"] == "skipped" ? "skipped" : !waiting ? "done" : today ? "today" : "later"}};
+        if (waiting && foreseen.contains(id) && foreseen[id].day > end)
+            end = foreseen[id].day;
+    }
+    QString group;
+    for (const Row &turn : std::as_const(shown)) {
+        const int id = turn["id"].toInt(), focuses = turn["focus_count"].toInt(), doneCount = turn["done_count"].toInt();
+        const bool here = turn["cycle_id"].toInt() == cycleId, waiting = turn["status"] == "waiting";
+        const bool today = waiting && todays.contains(id) && todays[id]["status"] == "planned";
+        const QString subject = subjectName(m_loaded.subjectIndex.value(turn["subject_id"].toInt(), -1));
+        if (!waiting)
+            continue;
+        QVariantMap row{{"key", "turn" + QString::number(id)}, {"row", "turn"}, {"turn", id}, {"number", numbers[id]}, {"subject", subject},
+                        {"focuses", focuses}, {"done", doneCount}, {"today", today}, {"kind", ""}, {"topic", ""}, {"day", ""}, {"essential", false}, {"task", 0}};
+        Day pinnedOn = NoDay;
+        for (const Turn &queued : state.queue)
+            if (queued.id == id)
+                pinnedOn = queued.pinnedOn;
+        if (today) {
+            row["kind"] = todays[id]["kind"];
+            row["topic"] = todays[id]["name"];
+            row["task"] = todays[id]["id"];
+            row["day"] = tr("today");
+        } else if (foreseen.contains(id)) {
+            const Foreseen &f = foreseen[id];
+            row["kind"] = f.task.kind == Activity::Theory ? "theory" : "questions";
+            row["topic"] = m_loaded.topics[f.task.topic].name;
+            row["day"] = f.day - now < 7 ? QLocale().toString(QDate::fromJulianDay(f.day), "ddd").remove('.') : shortDay(f.day);
+            row["essential"] = state.depth.value(f.task.topic, Depth::Complete) == Depth::Essential;
+            if (next.size() < 3 && !next.contains(subject))
+                next << subject;
+        }
+        row["pinned"] = pinnedOn != NoDay;
+        if (pinnedOn != NoDay && !today)
+            row["day"] = shortDay(pinnedOn);
+        const QString wanted = today ? "today" : here ? "next" : "cycle" + turn["number"].toString();
+        if (wanted != group) {
+            group = wanted;
+            queue << QVariantMap{{"key", "head" + wanted + QString::number(id)}, {"row", "head"}, {"turn", 0},
+                                 {"title", today ? tr("Today") : here ? tr("Next") : tr("Cycle %1").arg(turn["number"].toInt())}};
+        }
+        queue << row;
+    }
+    m_queueRows.setRows(queue);
+    endNumber = cycle["number"].toInt();
+    const QString why = cycle["reason_code"].toString();
+    QString text = tr("%1 of %2 focuses.").arg(done).arg(total);
+    if (end != NoDay)
+        text += " " + tr("Should end around %1.").arg(shortDay(end));
+    QString because;
+    if (cycle["started_on"].toString() == Store::iso(now))
+        because = why == "level_changed"      ? tr("Built today because a level changed.")
+                  : why == "exam_changed"     ? tr("Built today because the dates changed.")
+                  : why == "syllabus_changed" ? tr("Built today because the syllabus changed.")
+                  : why == "weights_changed"  ? tr("Built today because the weights changed.")
+                  : why == "phase_changed"    ? tr("Built today because the final stretch began.")
+                                              : QString();
+    m_cycleView = {{"number", endNumber}, {"title", tr("Cycle %1").arg(endNumber)}, {"done", done}, {"total", total},
+                   {"count", tr("%1 of %2 focuses").arg(done).arg(total)}, {"text", text}, {"because", because}, {"segments", segments},
+                   {"finished", tr("%Ln turns done", "", finished)},
+                   {"next", next.isEmpty() ? QString() : tr("After today: %1").arg(next.join(", "))}};
+
+    // The days ahead: subjects for a week, then only what is certain.
+    auto addDay = [&](Day day, DayKind kind, int focuses, const QString &count, const QStringList &subjects, int reviews, const QString &note) {
+        QStringList words;
+        if (kind == DayKind::Light && focuses > 0)
+            words << tr("light day");
+        if (state.dayMinutes.contains(day))
+            words << tr("adjusted");
+        days << QVariantMap{{"key", "day" + QString::number(day)}, {"date", Store::iso(day)}, {"title", capitalized(day == now ? tr("today") + QLocale().toString(QDate::fromJulianDay(day), ", d") : QLocale().toString(QDate::fromJulianDay(day), tr("ddd, d")).remove('.'))},
+                            {"count", (QStringList{focuses == 0 ? tr("day off") : count} + words).join(", ")}, {"subjects", subjects.join(", ")},
+                            {"reviews", reviews ? tr("%Ln reviews", "", reviews) : QString()}, {"note", note}};
+    };
+    const Used used = usedToday(state);
+    const int doneToday = m_db->value("SELECT COALESCE(SUM(planned_focus_count), 0) FROM tasks WHERE planned_on = ? AND plan_id = ? AND status = 'done'", {Store::iso(now), m_plan}).toInt();
+    addDay(now, dayKind(state, now), qMax(1, used.focuses), tr("%1 of %2 focuses").arg(doneToday).arg(used.focuses), {}, 0, {});
+    for (int i = 0; i < m_forecast.days.size() && i < 27; ++i) {
+        const auto &day = m_forecast.days[i];
+        QStringList subjects;
+        int reviews = 0;
+        for (const Task &task : day.tasks) {
+            if (task.kind == Activity::Review) {
+                ++reviews;
+                continue;
+            }
+            const QString name = subjectName(state.topics[task.topic].subject);
+            if ((i < 6 || task.pinned) && !subjects.contains(name))
+                subjects << name;
+        }
+        QString note;
+        if (day.day == state.exam)
+            note = tr("Exam day");
+        else if (day.cycleEnded)
+            note = tr("End of cycle %1").arg(day.cycleEnded);
+        addDay(day.day, day.kind, day.capacity, tr("%Ln focuses", "", day.capacity), subjects, i < 6 ? reviews : 0, note);
+    }
+    m_dayRows.setRows(days);
+
+    const Row plan = m_db->row("SELECT * FROM plans WHERE id = ?", {m_plan});
+    m_planView = {{"id", m_plan}, {"name", plan["name"]}, {"start", plan["start_on"]}, {"exam", plan["exam_on"].toString()}, {"hasExam", state.exam != NoDay},
+                  {"options", m_db->value("SELECT option_count FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toInt()}};
+    QString when = tr("no exam date"), fase;
+    if (state.exam != NoDay) {
+        const int left = state.exam - now;
+        when = left > 0 ? tr("exam in %Ln days", "", left) : left == 0 ? tr("exam today") : tr("exam done");
+        const Phase p = phase(state, now);
+        fase = p == Phase::Final ? tr("final stretch") : p == Phase::Last || p == Phase::Eve ? tr("last week") : QString();
+        const int stretch = std::min(state.config.finalDays, (state.exam - state.start) / 4);
+        m_planView["examTitle"] = p == Phase::Final  ? tr("Final stretch. Nothing new.")
+                                  : p == Phase::Last ? tr("Last week. Only reviews and questions.")
+                                  : left > 0         ? tr("Exam in %Ln days", "", left) + ", " + shortDay(state.exam)
+                                                     : when;
+        m_planView["examFinal"] = p == Phase::Normal ? tr("Final stretch from %1").arg(QLocale().toString(QDate::fromJulianDay(state.exam - stretch), tr("MMMM d"))) : QString();
+        m_planView["examFit"] = m_fit.needed <= m_fit.capacity ? tr("Everything fits.") : tr("%1 of %2 focuses fit.").arg(m_fit.capacity).arg(m_fit.needed);
+        m_planView["complete"] = tr("%Ln in full", "", m_fit.complete);
+        m_planView["essential"] = m_fit.essential ? tr("%Ln essential", "", m_fit.essential) : QString();
+        m_planView["out"] = m_fit.out ? tr("%Ln left out", "", m_fit.out) : QString();
+        m_planView["coverage"] = tr("If you keep to the plan: %1% of the weight in review by the exam").arg(qRound(100 * m_forecast.coverage));
+    }
+    m_planView["when"] = fase.isEmpty() ? when : when + ", " + fase;
+}
+
+void Backend::buildWeek() {
+    const QDate today = openDate(), monday = today.addDays(1 - today.dayOfWeek());
+    QHash<QString, int> minutes;
+    for (const Row &row : m_db->rows("SELECT study_on, SUM(focus_secs) / 60 AS m FROM sessions WHERE study_on >= ? GROUP BY study_on", {monday.toString(Qt::ISODate)}))
+        minutes[row["study_on"].toString()] = row["m"].toInt();
+    QVariantList days;
+    int planned = 0, done = 0;
+    for (int i = 0; i < 7; ++i) {
+        const QDate day = monday.addDays(i);
+        const QString date = day.toString(Qt::ISODate);
+        int focuses = 0;
+        if (m_plan && day >= today)
+            focuses = day == today && m_todayView["planned"].toInt() > 0 ? m_todayView["planned"].toInt() : capacity(m_loaded.state, Day(day.toJulianDay()));
+        else if (day < today)
+            focuses = m_db->value("SELECT planned_focus_count FROM study_days WHERE day_on = ?", {date}).toInt();
+        planned += focuses * m_settings.study.focusMin;
+        done += minutes.value(date);
+        days << QVariantMap{{"label", QLocale().dayName(i + 1, QLocale::NarrowFormat).toUpper()}, {"planned", focuses * m_settings.study.focusMin},
+                            {"done", minutes.value(date)}, {"today", day == today}};
+    }
+    m_weekView = {{"days", days}, {"text", tr("%1 of %2 of focus").arg(duration(done), duration(planned))}};
+}
+
+void Backend::buildSyllabus() {
+    m_syllabusView.clear();
+    if (!m_plan) {
+        m_subjectRows.setRows({});
+        m_topicRows.setRows({});
+        return;
+    }
+    const State &state = m_loaded.state;
+    QList<QVariantMap> rows;
+    for (int i = 0; i < m_loaded.subjects.size(); ++i) {
+        const Store::SubjectInfo &info = m_loaded.subjects[i];
+        double weight = 0, reviewed = 0;
+        int topics = 0;
+        for (int t : state.subjects[i].topics) {
+            weight += state.topics[t].weight;
+            reviewed += state.topics[t].memory ? state.topics[t].weight : 0;
+            ++topics;
+        }
+        rows << QVariantMap{{"key", "subject" + QString::number(info.planSubject)}, {"subject", info.planSubject}, {"name", info.name},
+                            {"weight", QString("%1%").arg(qRound(info.weight * 100))}, {"estimated", info.estimated}, {"essayOnly", info.essayOnly},
+                            {"level", state.subjects[i].level}, {"reviewed", weight > 0 ? reviewed / weight : 0.}, {"topics", topics}, {"questions", info.questions}};
+    }
+    m_subjectRows.setRows(rows);
+    if (m_subjectRows.indexOf("subject" + QString::number(m_selectedSubject)) < 0)
+        m_selectedSubject = m_loaded.subjects.isEmpty() ? 0 : m_loaded.subjects.first().planSubject;
+    const QString covered = state.exam != NoDay ? m_planView["coverage"].toString()
+                                                : tr("%1% of the weight in review").arg(qRound(100 * coverage(state)));
+    m_syllabusView["text"] = covered;
+    buildTopicRows();
+}
+
+void Backend::buildTopicRows() {
+    QList<QVariantMap> rows;
+    const State &state = m_loaded.state;
+    int subject = -1;
+    for (int i = 0; i < m_loaded.subjects.size(); ++i)
+        if (m_loaded.subjects[i].planSubject == m_selectedSubject)
+            subject = i;
+    m_syllabusView["subject"] = m_selectedSubject;
+    if (subject >= 0) {
+        const Store::SubjectInfo &info = m_loaded.subjects[subject];
+        for (const Row &row : m_db->rows("SELECT DISTINCT t.topic_id FROM syllabus_items i JOIN syllabus_item_topics t ON t.item_id = i.id "
+                                         "WHERE i.plan_subject_id = ? AND i.removed_at IS NULL ORDER BY i.position, i.id", {m_selectedSubject})) {
+            const int t = m_loaded.topicIndex.value(row["topic_id"].toInt(), -1);
+            if (t < 0)
+                continue;
+            const Topic &topic = state.topics[t];
+            QStringList marks{statusName(topic)};
+            if (topic.subject != subject)
+                marks = {tr("studied in %1").arg(subjectName(topic.subject))};
+            else if (status(topic) == Status::New && !isFree(state, topic)) {
+                for (int r : topic.requires_)
+                    if (!state.topics[r].memory)
+                        marks = {tr("waits for %1").arg(m_loaded.topics[r].name)};
+            }
+            if (state.depth.value(t, Depth::Complete) == Depth::Essential && !topic.memory)
+                marks << tr("essential");
+            else if (state.depth.value(t, Depth::Complete) == Depth::Out && !topic.memory)
+                marks = {tr("out until the exam")};
+            rows << QVariantMap{{"key", "topic" + QString::number(topic.id)}, {"topic", topic.id}, {"name", m_loaded.topics[t].name}, {"status", marks.join(", ")},
+                                {"level", m_loaded.topics[t].level}, {"ownLevel", m_loaded.topics[t].ownLevel}};
+        }
+        QString back;
+        for (const auto &day : m_forecast.days) {
+            for (const Task &task : day.tasks)
+                if (task.kind != Activity::Review && state.topics[task.topic].subject == subject && back.isEmpty())
+                    back = tr("Back on %1.").arg(shortDay(day.day));
+            if (!back.isEmpty())
+                break;
+        }
+        QStringList words{info.questions ? tr("%Ln questions.", "", info.questions) : tr("Weight estimated.")};
+        if (info.essayOnly)
+            words = {tr("Essay only, out of the cycle.")};
+        else if (!back.isEmpty())
+            words << back;
+        m_syllabusView["subjectName"] = info.name;
+        m_syllabusView["subjectText"] = words.join(" ");
+        m_syllabusView["level"] = state.subjects[subject].level;
+        m_syllabusView["questions"] = info.questions;
+    }
+    m_topicRows.setRows(rows);
+}
+
+// A day with 15 minutes counts; a day off, a light day or one with nothing
+// planned neither counts nor breaks; today hasn't broken anything yet (T47).
+void Backend::buildProgress() {
+    const QDate today = openDate();
+    QHash<QDate, int> minutes;
+    QHash<QDate, QPair<QString, int>> meant;
+    for (const Row &row : m_db->rows("SELECT study_on, SUM(focus_secs) / 60 AS m FROM sessions GROUP BY study_on"))
+        minutes[QDate::fromString(row["study_on"].toString(), Qt::ISODate)] = row["m"].toInt();
+    QDate first = today;
+    for (auto it = minutes.begin(); it != minutes.end(); ++it)
+        first = qMin(first, it.key());
+    for (const Row &row : m_db->rows("SELECT day_on, kind, planned_focus_count FROM study_days"))
+        meant[QDate::fromString(row["day_on"].toString(), Qt::ISODate)] = {row["kind"].toString(), row["planned_focus_count"].toInt()};
+
+    int current = 0, best = 0, hours = 0;
+    for (QDate day = first; day <= today; day = day.addDays(1)) {
+        hours += minutes.value(day);
+        if (minutes.value(day) >= StreakMinutes) {
+            best = qMax(best, ++current);
+        } else if (day != today) {
+            const auto plan = meant.value(day, {"off", 0});
+            if (plan.first != "off" && plan.first != "light" && plan.second > 0)
+                current = 0;
+        }
+    }
+
+    // Whole weeks, oldest first, the last one holding today.
+    const QDate end = today.addDays(7 - today.dayOfWeek()), start = end.addDays(-52 * 7 + 1);
+    QVariantList cells, months;
+    int lastMonth = 0;
+    for (QDate day = start; day <= end; day = day.addDays(1)) {
+        const int m = minutes.value(day);
+        cells << QVariantMap{{"date", day.toString(Qt::ISODate)}, {"level", day > today ? -1 : m == 0 ? 0 : m < 60 ? 1 : m < 120 ? 2 : m < 210 ? 3 : 4}};
+        if (day.dayOfWeek() == 1) {
+            const bool fresh = day.month() != lastMonth && day.day() <= 7;
+            months << (fresh ? QLocale().monthName(day.month(), QLocale::ShortFormat).remove('.') : QString());
+            lastMonth = day.month();
+        }
+    }
+
+    QVariantList subjects;
+    int most = 1;
+    const Rows bySubject = m_db->rows("SELECT s.name, SUM(x.focus_secs) / 60 AS m, SUM(q.correct_count) AS c, SUM(q.wrong_count + q.blank_count) AS w FROM sessions x "
+                                      "JOIN topics t ON t.id = x.topic_id JOIN subjects s ON s.id = t.subject_id LEFT JOIN question_results q ON q.session_id = x.id "
+                                      "WHERE x.study_on > ? GROUP BY s.id ORDER BY m DESC", {today.addDays(-30).toString(Qt::ISODate)});
+    for (const Row &row : bySubject)
+        most = qMax(most, row["m"].toInt());
+    for (const Row &row : bySubject)
+        subjects << QVariantMap{{"name", row["name"]}, {"time", duration(row["m"].toInt())}, {"share", double(row["m"].toInt()) / most}};
+
+    const int questions = m_db->value("SELECT COALESCE(SUM(correct_count + wrong_count + blank_count), 0) FROM question_results").toInt();
+    m_progressView = {{"cells", cells}, {"months", months}, {"hours", hours < 60 ? duration(hours) : tr("%1h").arg(QLocale().toString(hours / 60))}, {"questions", QLocale().toString(questions)},
+                      {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"subjects", subjects}, {"empty", minutes.isEmpty()}};
+}
+
+QVariantMap Backend::activityOn(const QString &date) const {
+    const QDate day = QDate::fromString(date, Qt::ISODate);
+    const int minutes = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ?", {date}).toInt();
+    const int questions = m_db->value("SELECT COALESCE(SUM(correct_count + wrong_count + blank_count), 0) FROM question_results WHERE answered_on = ?", {date}).toInt();
+    QString text = minutes ? tr("%1 of focus").arg(duration(minutes)) : tr("nothing logged");
+    if (questions)
+        text += ", " + tr("%Ln questions", "", questions);
+    return {{"text", tr("%1: %2").arg(longDay(day), text)}};
+}
+
+void Backend::buildSession() {
+    m_sessionView.clear();
+    if (!m_db || !m_timer.active())
+        return;
+    const Row row = m_db->row("SELECT t.name, s.name AS subject FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = ?", {m_timer.state().topic});
+    const QString kind = m_timer.state().kind;
+    m_sessionView = {{"title", row["name"]}, {"subject", row["subject"]}, {"kind", kind}, {"kindName", kindName(kind)}, {"task", m_timer.taskId()}};
+}
+
+QVariantMap Backend::taskDetail(int task, int turn) const {
+    QVariantMap view;
+    int topic = -1;
+    if (task) {
+        const Row row = m_db->row("SELECT * FROM tasks WHERE id = ?", {task});
+        topic = m_loaded.topicIndex.value(row["topic_id"].toInt(), -1);
+        view = {{"task", task}, {"kind", row["kind"]}, {"reason", reason(row["reason_code"].toString(), QJsonDocument::fromJson(row["reason_args"].toString().toUtf8()).object().toVariantMap())},
+                {"when", tr("today")}, {"length", row["planned_focus_count"].toInt() ? tr("%Ln focuses", "", row["planned_focus_count"].toInt()) : tr("About %Ln min", "", row["planned_min"].toInt())},
+                {"planned", row["status"] == "planned"}};
+    } else {
+        for (const auto &day : m_forecast.days)
+            for (const Task &t : day.tasks)
+                if (t.turn == turn && topic < 0) {
+                    topic = t.topic;
+                    const QString kind = t.kind == Activity::Theory ? "theory" : "questions";
+                    view = {{"task", 0}, {"kind", kind}, {"reason", tr("The subject's turn in the cycle")}, {"when", tr("%1, foreseen").arg(shortDay(day.day))},
+                            {"length", tr("%Ln focuses", "", t.focuses)}, {"planned", false}};
+                }
+    }
+    if (topic < 0)
+        return {};
+    const Topic &t = m_loaded.state.topics[topic];
+    view["topic"] = t.id;
+    view["title"] = m_loaded.topics[topic].name;
+    view["subject"] = subjectName(t.subject);
+    view["kindName"] = kindName(view["kind"].toString());
+    view["status"] = statusName(t);
+    view["mastery"] = tr("%1% estimated mastery").arg(qRound(100 * t.mastery()));
+    return view;
+}
+
+QVariantMap Backend::topicView(int id) const {
+    const int index = m_loaded.topicIndex.value(id, -1);
+    if (!m_db || index < 0)
+        return {};
+    const Topic &t = m_loaded.state.topics[index];
+    const Store::TopicInfo &info = m_loaded.topics[index];
+    QVariantList sessions, needs;
+    for (const Row &row : m_db->rows("SELECT s.*, q.correct_count AS c, q.correct_count + q.wrong_count + q.blank_count AS n, r.rating FROM sessions s "
+                                     "LEFT JOIN question_results q ON q.session_id = s.id LEFT JOIN reviews r ON r.session_id = s.id "
+                                     "WHERE s.topic_id = ? ORDER BY s.study_on DESC, s.started_at DESC", {id})) {
+        QStringList words{duration(row["focus_secs"].toInt() / 60)};
+        if (row["n"].toInt())
+            words << tr("%1 of %2 right").arg(row["c"].toInt()).arg(row["n"].toInt());
+        if (row["rating"].toInt())
+            words << QStringList{tr("forgot"), tr("hard"), tr("good"), tr("easy")}.value(row["rating"].toInt() - 1);
+        sessions << QVariantMap{{"session", row["id"]}, {"kind", row["kind"]}, {"kindName", kindName(row["kind"].toString())},
+                                {"date", QLocale().toString(QDate::fromString(row["study_on"].toString(), Qt::ISODate), tr("MMM d")).remove('.')}, {"text", words.join(", ")}};
+    }
+    for (int r : t.requires_)
+        needs << QVariantMap{{"topic", m_loaded.state.topics[r].id}, {"name", m_loaded.topics[r].name}};
+    QString ahead;
+    if (t.reinforceMin > 0)
+        ahead = tr("Three reviews without recall. Reviews wait for %Ln min of theory.", "", t.reinforceMin);
+    else if (t.memory && t.dueOn <= todayNumber())
+        ahead = tr("Review due now.");
+    else if (t.memory)
+        ahead = tr("Next review on %1.").arg(shortDay(t.dueOn));
+    else if (!t.theoryDone && t.theoryMin < t.theoryGoal)
+        ahead = tr("%1 of %2 of theory.").arg(duration(t.theoryMin), duration(t.theoryGoal));
+    else
+        ahead = tr("%1 of %2 of practice before the first review.").arg(duration(t.practiceMin), duration(t.practiceGoal));
+    return {{"topic", id}, {"name", info.name}, {"size", info.size}, {"subject", subjectName(t.subject)}, {"status", statusName(t)}, {"level", info.level},
+            {"ownLevel", info.ownLevel}, {"mastery", qRound(100 * t.mastery())}, {"questions", tr("%Ln questions answered", "", t.realQuestions)},
+            {"ahead", ahead}, {"sessions", sessions}, {"needs", needs}};
+}
+
+QVariantList Backend::otherTopics(int id) const {
+    QVariantList list;
+    for (int i = 0; i < m_loaded.topics.size(); ++i)
+        if (m_loaded.state.topics[i].id != id)
+            list << QVariantMap{{"topic", m_loaded.state.topics[i].id}, {"name", m_loaded.topics[i].name}, {"subject", subjectName(m_loaded.state.topics[i].subject)}};
+    return list;
+}
+
+QString Backend::focusText(int minutes) const {
+    const int count = focuses(m_settings.study, minutes);
+    return count ? tr("about %Ln focuses", "", count) + " (" + duration(count * m_settings.study.focusMin) + ")" : tr("day off");
+}
+
+QString Backend::dateText(const QString &iso) const {
+    const QDate date = QDate::fromString(iso, Qt::ISODate);
+    return date.isValid() ? date.toString(tr("yyyy-MM-dd")) : QString();
+}
+
+QString Backend::parseDate(const QString &text) const {
+    QDate date = QDate::fromString(text.trimmed(), tr("yyyy-MM-dd"));
+    if (!date.isValid())
+        date = QDate::fromString(text.trimmed(), Qt::ISODate);
+    return date.isValid() ? date.toString(Qt::ISODate) : QString();
+}
+
+QString Backend::dateHint() const { return tr("year-month-day"); }
+
+QString Backend::dayName(int weekday) const { return capitalized(QLocale().standaloneDayName(weekday + 1)); }
+
+QString Backend::reminderTitle(bool evening) const { return evening ? tr("Before the day ends") : tr("Time to study"); }
+
+// What `omastudy remind` says, or nothing. The app may not have been opened
+// today, so today's list may have to be foreseen.
+QString Backend::reminderText(bool evening) const {
+    if (!m_plan)
+        return {};
+    const Day now = todayNumber();
+    const State &state = m_loaded.state;
+    const int minutes = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ?", {Store::iso(now)}).toInt();
+    const Phase fase = phase(state, now);
+    if (minutes >= StreakMinutes || now < state.start || fase == Phase::Over || fase == Phase::Eve
+        || !m_db->value("SELECT 1 FROM active_session WHERE study_on = ?", {Store::iso(now)}).isNull())
+        return {};
+    const int focuses = m_todayView["left"].toInt();
+    if (focuses == 0 || capacity(state, now) == 0)
+        return {};
+    if (evening) {
+        const int streak = m_progressView["streakDays"].toInt();
+        return streak > 0 ? tr("There is still time: 15 minutes keep your %Ln day streak.", "", streak) : QString();
+    }
+    int reviews = 0;
+    QString first;
+    for (const QVariantMap &row : m_todayRows.rows()) {
+        if (row["done"].toBool())
+            continue;
+        if (row["kind"] == "review")
+            reviews += row["row"] == "task";
+        else if (first.isEmpty())
+            first = row["title"].toString();
+    }
+    QStringList parts{tr("%Ln focuses today.", "", focuses)};
+    if (reviews)
+        parts << tr("%Ln reviews.", "", reviews);
+    if (!first.isEmpty())
+        parts << tr("First up: %1.").arg(first);
+    return parts.join(" ");
+}

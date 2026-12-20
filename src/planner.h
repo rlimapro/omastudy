@@ -119,6 +119,7 @@ struct Forecast {
         int cycleEnded = 0;
     };
     QList<DayPlan> days;
+    double coverage = 0;  // at the end, if everything foreseen is done
 };
 
 struct Fit {

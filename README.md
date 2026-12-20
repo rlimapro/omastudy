@@ -1,0 +1,52 @@
+# Omastudy
+
+Turns an exam's syllabus into a list for each day: theory, questions and reviews, in a study cycle that waits for you when you miss a day. It works without an exam date, and shows what fits once there is one.
+
+![The day's list, with the timer beside it](screenshot.png)
+
+- **The cycle.** Each subject gets turns by its weight in the exam and by how well you know it, from 0 to 5. Skipping a day never leaves a debt: the queue goes on from where it stopped.
+- **Reviews.** What you get right and how well you remember it decide when a topic comes back (FSRS).
+- **The timer.** Pomodoro or free. What you studied is saved as you go.
+- **Reminders.** Time to study, the end of each focus and, if you want, a nudge in the evening. The first and the last work with the app closed, through a systemd user timer.
+- **The syllabus.** Paste it as text, with `#` before each subject and one topic per line, or type it in.
+
+Follows the Omarchy theme, text size and language, in English and Brazilian Portuguese.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| `1` `2` `3` `4` | Today, Schedule, Syllabus, Progress |
+| `Space` | Start, pause or resume |
+| `Enter` | Log the session, or open what is selected |
+| `D` | Details of the task |
+| `R` | Log without the timer |
+| `A` / `T` / `X` | Postpone, swap or skip the task |
+| `H` | Hours of the day |
+| `Shift+←` / `Shift+→` | Pin a turn to another day |
+| `F` | Pin, or let go of a pinned task |
+| `Ctrl+R` | Plan today again |
+| `+` / `-` | Your level in the subject or topic |
+| `N` / `Shift+N` | New topic, new subject |
+| `E` / `Del` | Edit, remove |
+| `Ctrl+V` | Paste the syllabus |
+| `C` | Plan settings |
+| `/` | Find a topic |
+| `P` / `,` | Plans, settings |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo, redo |
+| `?` | Every shortcut |
+| `Q` | Pause, save and quit |
+
+## Your data
+
+One SQLite file in `~/.local/share/omastudy`, with a copy a day kept for two weeks beside it. Settings restores one. Nothing leaves the computer.
+
+## Build
+
+```sh
+bin/build
+bin/test
+cmake --install build --prefix ~/.local
+```
+
+MIT licensed.

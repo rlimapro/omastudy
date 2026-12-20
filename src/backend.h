@@ -116,6 +116,8 @@ public:
     Q_INVOKABLE bool changeSubjectLevel(int planSubject, int by);
     Q_INVOKABLE bool changeTopicLevel(int topic, int by);
     Q_INVOKABLE bool inheritLevel(int topic);
+    Q_INVOKABLE QVariantMap settingLimits(const QString &key) const { return Settings::limits(key); }
+    Q_INVOKABLE void resetPlanning();
     Q_INVOKABLE QVariantMap pastePreview(const QString &text) const;
     Q_INVOKABLE bool paste(const QString &text, const QStringList &linked);
     Q_INVOKABLE QVariantMap topicView(int topic) const;

@@ -24,4 +24,8 @@ struct Settings {
     // Returns false, writing nothing, for a key or value that makes no sense.
     static bool store(const Database &database, const QString &key, const QVariant &value);
     QVariantMap toMap() const;
+    // {low, high, standard} of a number.
+    static QVariantMap limits(const QString &key);
+    // What calibrates the plan, and goes back to the standard together.
+    static QStringList planning();
 };

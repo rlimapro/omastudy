@@ -16,6 +16,7 @@ const QStringList kinds{"normal", "mock", "light", "off"};
 struct Field {
     std::function<QVariant(const Settings &)> get;
     std::function<bool(Settings &, const QVariant &)> set;
+    int low = 0, high = 0;
 };
 
 Field number(std::function<int &(Settings &)> at, int low, int high) {
@@ -27,7 +28,8 @@ Field number(std::function<int &(Settings &)> at, int low, int high) {
                     return false;
                 at(s) = n;
                 return true;
-            }};
+            },
+            low, high};
 }
 
 Field flag(bool Settings::*member) {
@@ -54,6 +56,12 @@ const QMap<QString, Field> &fields() {
         f["longBreak"] = number([](Settings &s) -> int & { return s.study.longBreakMin; }, 1, 60);
         f["longEvery"] = number([](Settings &s) -> int & { return s.study.longEvery; }, 2, 8);
         f["finalDays"] = number([](Settings &s) -> int & { return s.study.finalDays; }, 7, 60);
+        f["subjectsPerDay"] = number([](Settings &s) -> int & { return s.study.subjectsPerDay; }, 2, 6);
+        f["weakFocuses"] = number([](Settings &s) -> int & { return s.study.weakFocuses; }, 1, 4);
+        f["reviewPercent"] = number([](Settings &s) -> int & { return s.study.reviewPercent; }, 20, 60);
+        f["hardTheory"] = number([](Settings &s) -> int & { return s.study.hardTheoryMin; }, 25, 300);
+        f["practice"] = number([](Settings &s) -> int & { return s.study.practiceMin; }, 25, 150);
+        f["recallPercent"] = number([](Settings &s) -> int & { return s.study.recallPercent; }, 80, 95);
         f["pomodoro"] = flag(&Settings::pomodoro);
         f["autoBreak"] = flag(&Settings::autoBreak);
         f["autoFocus"] = flag(&Settings::autoFocus);
@@ -118,6 +126,15 @@ bool Settings::store(const Database &database, const QString &key, const QVarian
         database.run("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                      {key, encode(clean)});
     return true;
+}
+
+QVariantMap Settings::limits(const QString &key) {
+    const Field field = fields().value(key);
+    return {{"low", field.low}, {"high", field.high}, {"standard", field.get ? field.get(Settings()) : QVariant()}};
+}
+
+QStringList Settings::planning() {
+    return {"subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "finalDays"};
 }
 
 QVariantMap Settings::toMap() const {

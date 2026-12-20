@@ -18,6 +18,7 @@ Item {
         id: row
         property string key
         property string unit: qsTr("min")
+        property string note
         AppField {
             implicitWidth: Ui.px(60)
             text: backend.settings[row.key]
@@ -25,8 +26,21 @@ Item {
             Accessible.name: row.label
             onEditingFinished: { backend.set(row.key, Number(text)); text = Qt.binding(() => backend.settings[row.key]) }
         }
-        AppText { text: row.unit; muted: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
+        ColumnLayout {
+            spacing: 0
+            Layout.fillWidth: true
+            AppText { text: row.unit; muted: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            AppText { visible: text !== ""; text: row.note; muted: true; small: true; Layout.fillWidth: true }
+        }
     }
+
+    component Limited: Number_ {
+        id: limited
+        readonly property var limits: backend.settingLimits(key)
+        note: qsTr("%1 to %2, usually %3").arg(limits.low).arg(limits.high).arg(limits.standard)
+    }
+    readonly property bool adjusted: ["subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "finalDays"]
+                                         .some(key => backend.settings[key] !== backend.settingLimits(key).standard)
 
     Flickable {
         id: scroll
@@ -71,6 +85,17 @@ Item {
             Heading { text: qsTr("Routine") }
             RoutineTable { Layout.fillWidth: true }
 
+            Heading { text: qsTr("Planning") }
+            AppText { Layout.fillWidth: true; text: qsTr("The usual values are a good start. Change one at a time, after a week or so. The next days follow at once; for today, use Ctrl+R in Today."); muted: true; small: true; wrapMode: Text.Wrap }
+            Limited { label: qsTr("Subjects"); key: "subjectsPerDay"; unit: qsTr("a day, reviews aside") }
+            Limited { label: qsTr("Hard subject"); key: "weakFocuses"; unit: qsTr("focuses a day at most, if your level is up to 2") }
+            Limited { label: qsTr("Reviews"); key: "reviewPercent"; unit: qsTr("% of a normal day at most") }
+            Limited { label: qsTr("Theory"); key: "hardTheory"; unit: qsTr("min for a hard topic, half for a middling one") }
+            Limited { label: qsTr("Practice"); key: "practice"; unit: qsTr("min of questions before a topic's first review") }
+            Limited { label: qsTr("Recall"); key: "recallPercent"; unit: qsTr("% to remember at each review. More means more reviews") }
+            Limited { label: qsTr("Final stretch"); key: "finalDays"; unit: qsTr("days without new topics before the exam, at most a quarter of the plan") }
+            AppButton { visible: page.adjusted; text: qsTr("Back to the usual values"); onClicked: backend.resetPlanning() }
+
             Heading { text: qsTr("Pomodoro") }
             FormRow {
                 label: qsTr("Timer")
@@ -111,9 +136,6 @@ Item {
             }
             Switch_ { key: "sound"; text: qsTr("Sound"); Layout.fillWidth: true }
             AppText { visible: !soundAvailable; Layout.fillWidth: true; text: qsTr("The sound needs pw-play and the freedesktop sound theme, which aren't installed."); color: roles.warning; small: true; wrapMode: Text.Wrap }
-
-            Heading { text: qsTr("Final stretch") }
-            Number_ { label: qsTr("Before the exam"); key: "finalDays"; unit: qsTr("days without new topics, at most a quarter of the plan") }
 
             Heading { text: qsTr("Backups") }
             AppText { Layout.fillWidth: true; text: backend.timer.active ? qsTr("To restore one, log or discard the current session first.") : qsTr("One copy a day, kept for two weeks. Restoring one replaces today's data, which is copied first."); muted: true; small: true; wrapMode: Text.Wrap }

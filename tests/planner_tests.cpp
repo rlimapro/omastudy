@@ -67,6 +67,7 @@ private slots:
         QVERIFY(m.stability > 20);
         QVERIFY(review(m, 30, 1).stability < m.stability);
         QCOMPARE(interval(5000), 60);
+        QVERIFY(interval(10, 95) < interval(10) && interval(10) < interval(10, 80));
     }
 
     void focusesLeaveRoomForBreaks() {

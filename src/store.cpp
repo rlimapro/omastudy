@@ -132,7 +132,7 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
         t.weight = shares[id].total;
         const bool own = !row["initial_level"].isNull();
         const int level = (own ? row["initial_level"] : row["subject_level"]).toInt();
-        setGoals(t, level, row["size"].toString());
+        setGoals(t, level, row["size"].toString(), state.config);
         t.a = t.n * startingMastery(level);
         t.theoryDone = !row["theory_done_on"].isNull();
         t.reuse = row["reused"].toBool() ? 1.15 : 1;
@@ -192,8 +192,9 @@ void Store::rebuild(int topic) {
     const qint64 levelSet = (own ? info["level_set_at"] : info["subject_set_at"]).toLongLong();
 
     State state;
+    state.config = Settings::load(m_db).study;
     Topic t;
-    setGoals(t, level, info["size"].toString());
+    setGoals(t, level, info["size"].toString(), state.config);
     t.a = t.n * startingMastery(level);
     t.theoryDone = !info["theory_done_on"].isNull();
     state.topics << t;
@@ -239,7 +240,7 @@ void Store::rebuild(int topic) {
         const int own = s["user_rating"].toInt(), rating = combinedRating(own, n, score);
         now.memory = review(now.memory, now.reviewedOn == NoDay ? 0 : on - now.reviewedOn, rating);
         now.reviewedOn = on;
-        now.dueOn = on + interval(now.memory->stability);
+        now.dueOn = on + interval(now.memory->stability, state.config.recallPercent);
         now.failStreak = rating == 1 ? now.failStreak + 1 : 0;
         if (now.failStreak >= 3) {
             now.reinforceMin = 50;

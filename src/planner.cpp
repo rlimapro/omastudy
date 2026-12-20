@@ -8,14 +8,12 @@ namespace {
 
 constexpr double W[21] = {0.212,  1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001,  1.8722, 0.1666, 0.796,
                           1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542};
-constexpr double Retention = .90;
 constexpr int MaxInterval = 60;
 constexpr double PriorWeight = 15, Decay = .98;
 constexpr int FailLimit = 3, ReinforceMin = 50;
 constexpr int CyclePerSubject = 3, CycleMin = 12, CycleMax = 40, RefillBelow = 9;
 constexpr int MinTurns[6] = {4, 4, 2, 1, 1, 1};
-constexpr int MaxSubjects = 4, WeakFocuses = 2;
-constexpr double ReviewShare = .40, ReviewShareFull = .60;
+constexpr double ReviewShareFull = .60;
 constexpr int BacklogDays = 3, VeryLateDays = 7, ReviewMin = 12;
 constexpr double ReviewReserve = .30, Slack = .25;
 constexpr int EssentialMin = 25;
@@ -98,8 +96,8 @@ Memory review(std::optional<Memory> before, int days, int rating) {
     return {std::max(next, .001), clamp(W[7] * startingDifficulty(4) + (1 - W[7]) * moved)};
 }
 
-int interval(double stability) {
-    return std::clamp(roundEven(stability / factor * (std::pow(Retention, 1 / decayExponent) - 1)), 1, MaxInterval);
+int interval(double stability, int recallPercent) {
+    return std::clamp(roundEven(stability / factor * (std::pow(recallPercent / 100., 1 / decayExponent) - 1)), 1, MaxInterval);
 }
 
 double netScore(int correct, int wrong, int blank, int options) {
@@ -182,11 +180,11 @@ Status status(const Topic &t) {
     return t.theoryMin > 0 || t.practiceMin > 0 || t.theoryDone ? Status::Studying : Status::New;
 }
 
-void setGoals(Topic &t, int level, const QString &size) {
+void setGoals(Topic &t, int level, const QString &size, const Config &config) {
     const Band b = band(startingMastery(level));
     const double scale = size == "short" ? .5 : size == "long" ? 2 : 1;
-    t.theoryGoal = int((b == Band::Low ? 100 : b == Band::Middle ? 50 : 0) * scale);
-    t.practiceGoal = b == Band::High ? 25 : 50;
+    t.theoryGoal = int((b == Band::Low ? config.hardTheoryMin : b == Band::Middle ? config.hardTheoryMin / 2 : 0) * scale);
+    t.practiceGoal = b == Band::High ? std::max(25, config.practiceMin / 2) : config.practiceMin;
 }
 
 double subjectMastery(const State &state, int subject) {
@@ -473,7 +471,9 @@ QList<Task> buildDay(const State &original, Day day, const Used &before) {
         return va != vb ? va > vb : x < y;
     });
     const int per = reviewsPerFocus(config);
-    double ceiling = now == Phase::Normal ? ReviewShare : ReviewShareFull;
+    double ceiling = config.reviewPercent / 100.;
+    if (now != Phase::Normal)
+        ceiling = std::max(ceiling, ReviewShareFull);
     if (due.size() > BacklogDays * per * std::max(1, int(whole * ceiling)))
         ceiling = std::max(ceiling, ReviewShareFull);
     if (kind == DayKind::Light)
@@ -503,16 +503,16 @@ QList<Task> buildDay(const State &original, Day day, const Used &before) {
 
     // Content: walk the queue (T29).
     QList<Task> content;
-    const int perSubject = std::max(2, int(std::ceil((whole - reviewRoom) / double(MaxSubjects))));
+    const int perSubject = std::max(2, int(std::ceil((whole - reviewRoom) / double(config.subjectsPerDay))));
     bool loose = false;
     while (room > 0 && !state.queue.isEmpty()) {
         int found = -1, focuses = 0;
         Task task;
         for (int i = 0; i < state.queue.size(); ++i) {
             const Turn &turn = state.queue[i];
-            if (!today.contains(turn.subject) && today.size() >= MaxSubjects)
+            if (!today.contains(turn.subject) && today.size() >= config.subjectsPerDay)
                 continue;
-            const int limit = loose ? 99 : isWeak(state, turn.subject) ? WeakFocuses : perSubject;
+            const int limit = loose ? 99 : isWeak(state, turn.subject) ? config.weakFocuses : perSubject;
             const int already = today.value(turn.subject);
             if (already >= limit)
                 continue;
@@ -620,7 +620,7 @@ void record(State &state, Day day, const Task &task, int minutes, double questio
     const int final = combinedRating(rating, int(questions), score);
     t.memory = review(t.memory, t.reviewedOn == NoDay ? 0 : day - t.reviewedOn, final);
     t.reviewedOn = day;
-    t.dueOn = day + interval(t.memory->stability);
+    t.dueOn = day + interval(t.memory->stability, state.config.recallPercent);
     t.failStreak = final == 1 ? t.failStreak + 1 : 0;
     if (t.failStreak >= FailLimit) {
         t.reinforceMin = ReinforceMin;

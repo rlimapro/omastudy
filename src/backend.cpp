@@ -1406,6 +1406,18 @@ bool Backend::set(const QString &key, const QVariant &value) {
     return valid;
 }
 
+void Backend::resetPlanning() {
+    if (!m_db)
+        return;
+    perform(tr("settings"), [&] {
+        for (const QString &key : Settings::planning())
+            m_db->run("DELETE FROM settings WHERE key = ?", {key});
+    }, tr("The plan is back to the usual values."));
+    applyRhythm();  // which reads the settings again
+    reload();
+    emit settingsSaved();
+}
+
 QVariantList Backend::backups() const {
     QVariantList list;
     for (const QString &name : m_backups.list()) {

@@ -261,6 +261,28 @@ private slots:
         sane();
     }
 
+    void thePlanFollowsItsCalibration() {
+        withPlan();
+        auto subjects = [&] {
+            QSet<QString> found;
+            for (const Row &row : app->database()->rows("SELECT DISTINCT t.subject_id AS s FROM tasks k JOIN topics t ON t.id = k.topic_id WHERE k.kind <> 'review'"))
+                found << row["s"].toString();
+            return found.size();
+        };
+        const int before = subjects();
+        QVERIFY(!app->set("subjectsPerDay", 1));
+        QVERIFY(app->set("subjectsPerDay", 2));
+        QVERIFY(app->set("weakFocuses", 4));
+        QCOMPARE(subjects(), before);  // today is left alone until asked
+        QVERIFY(app->replanToday());
+        QCOMPARE(subjects(), 2);
+        app->resetPlanning();
+        QCOMPARE(app->settings()["subjectsPerDay"].toInt(), 4);
+        QVERIFY(app->replanToday());
+        QCOMPARE(subjects(), before);
+        sane();
+    }
+
     void prerequisitesCannotLoop() {
         withPlan();
         const int a = app->topicRows()->at(0)["topic"].toInt(), b = app->topicRows()->at(1)["topic"].toInt();

@@ -27,6 +27,11 @@ struct Config {
     DayKind weekKind[7] = {DayKind::Normal, DayKind::Normal, DayKind::Normal, DayKind::Normal,
                            DayKind::Normal, DayKind::Normal, DayKind::Light};
     int finalDays = 21;
+    // Estimates that only use can settle, so they are the user's to adjust.
+    int subjectsPerDay = 4, weakFocuses = 2;     // T29
+    int reviewPercent = 40;                      // most of a day that reviews take
+    int hardTheoryMin = 100, practiceMin = 50;   // T8, T9, for a topic of normal size
+    int recallPercent = 90;                      // T22
 };
 
 // FSRS-6 with the default parameters (T21, T22).
@@ -35,7 +40,7 @@ struct Memory {
 };
 double retrievability(double days, double stability);
 Memory review(std::optional<Memory> before, int days, int rating);
-int interval(double stability);
+int interval(double stability, int recallPercent = 90);
 
 double netScore(int correct, int wrong, int blank, int options);  // T14
 int ratingFromScore(double score);                                // T23
@@ -137,7 +142,7 @@ int capacity(const State &state, Day day);
 DayKind dayKind(const State &state, Day day);
 Phase phase(const State &state, Day day);            // T31
 Status status(const Topic &topic);                   // T7
-void setGoals(Topic &topic, int level, const QString &size);  // T8, T9
+void setGoals(Topic &topic, int level, const QString &size, const Config &config = {});  // T8, T9
 double subjectMastery(const State &state, int subject);
 bool isWeak(const State &state, int subject);
 bool isFree(const State &state, const Topic &topic); // T41

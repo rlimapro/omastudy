@@ -5,3 +5,4 @@ REGRAS:
 - frente: uma pergunta só, com uma resposta só, até 160 caracteres. verso: a resposta direta, até 300 caracteres, com a razão em uma frase se ajudar.
 - Não repita os CARTÕES QUE JÁ EXISTEM.
 - Fale com o estudante por "você", nunca "o aluno" nem "o estudante".
+- Se vier o MATERIAL DE ESTUDO, baseie-se nele, e não na memória.

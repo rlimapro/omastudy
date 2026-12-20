@@ -24,7 +24,9 @@
 #include "notifier.h"
 #include "essays.h"
 #include "importer.h"
+#include "library.h"
 #include "notebook.h"
+#include "pdfpage.h"
 #include "portalfilepicker.h"
 #include "reminders.h"
 #include "roles.h"
@@ -172,6 +174,17 @@ int main(int argc, char *argv[]) {
         fillDemoNotebook(notebook, backend);
     QObject::connect(&translator, &Translator::changed, &notebook, &Notebook::refresh);
 
+    qmlRegisterType<PdfPage>("Omastudy", 1, 0, "PdfPage");
+    Agent writer;
+    ScriptedAgent scriptedWriter(scripted);
+    PortalFilePicker sourcePicker;
+    Fetcher fetcher;
+    Library library(&backend, look ? static_cast<Agent *>(&scriptedWriter) : &writer, &sourcePicker, &fetcher, look ? demoFolder.path() : dataFolder());
+    QObject::connect(&translator, &Translator::changed, &library, &Library::refresh);
+    QObject::connect(&library, &Library::changed, &notebook, &Notebook::refresh);
+    if (look)
+        fillDemoLibrary(library, backend);
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
@@ -181,6 +194,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("importer", &importer);
     engine.rootContext()->setContextProperty("essays", &essays);
+    engine.rootContext()->setContextProperty("library", &library);
     engine.rootContext()->setContextProperty("notebook", &notebook);
     engine.rootContext()->setContextProperty("soundAvailable", !Notifier::soundFile().isEmpty());
     engine.load(QUrl("qrc:/Main.qml"));
@@ -202,6 +216,10 @@ int main(int argc, char *argv[]) {
         QObject::connect(&instance, &SingleInstance::activated, window, raise);
         QObject::connect(&notifier, &Notifier::clicked, window, raise);
         QObject::connect(&backend, &Backend::notify, &notifier, &Notifier::send);
+        QObject::connect(&library, &Library::notify, &notifier, [window, &notifier](const QString &title, const QString &body, bool sound) {
+            if (!window->isActive())
+                notifier.send(title, body, sound);
+        });
         QObject::connect(&notebook, &Notebook::notify, &notifier, [window, &notifier](const QString &title, const QString &body, bool sound) {
             if (!window->isActive())
                 notifier.send(title, body, sound);

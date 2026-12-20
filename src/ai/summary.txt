@@ -5,3 +5,4 @@ REGRAS:
 - Se a resposta certa de uma questão não foi informada, diga em faltando_gabarito e não afirme qual é.
 - Texto simples, sem marcação, sem emojis.
 - Fale com o estudante por "você", nunca "o aluno" nem "o estudante".
+- Se vier o MATERIAL DE ESTUDO, baseie-se nele, e não na memória.

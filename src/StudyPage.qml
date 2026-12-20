@@ -87,6 +87,7 @@ Item {
             }
             AppButton { visible: !page.it.over && page.it.kind === "summary"; primary: true; text: qsTr("Read"); key: "Enter"; onClicked: page.enter() }
             AppButton { visible: page.it.over || false; primary: true; text: page.task ? qsTr("Log") : qsTr("Done"); key: "Enter"; onClicked: page.finish() }
+            AppButton { visible: library.current !== undefined && page.it.kind !== undefined && library.has(page.it.topicId || 0); bare: true; text: qsTr("Study material"); key: "M"; onClicked: page.app.openMaterial(page.it.topicId) }
             AppText { visible: backend.timer.active; height: Ui.px(30); verticalAlignment: Text.AlignVCenter; text: Ui.clock(backend.timer.shownSecs); muted: true }
         }
     }

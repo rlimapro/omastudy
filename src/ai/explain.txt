@@ -1,0 +1,5 @@
+REGRAS:
+- Responda sobre o TRECHO em até 250 palavras, direto e em texto simples. Sem PERGUNTA, explique o trecho de outro jeito, com um exemplo.
+- Use o CONTEXTO e as FONTES se ajudarem. sem_fonte é verdadeiro se a resposta foi além do que eles trazem.
+- citacoes: trechos literais das FONTES que sustentam a resposta, ou vazio.
+- Se o trecho estiver errado, diga isso com clareza.

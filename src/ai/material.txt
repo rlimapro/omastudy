@@ -1,0 +1,13 @@
+REGRAS:
+- Escreva o material de primeira leitura do ASSUNTO, completo o bastante para resolver questões: de 1.200 a 2.500 palavras no total.
+- Cubra o que o EDITAL pede neste assunto, e só isso. Comece do básico se o assunto pedir, sem rodeios.
+- secao, nesta ordem: objetivos (uma lista curta), explicacao (a maior parte), exemplos, pegadinhas (o que a banca costuma explorar, e primeiro os ERROS recebidos, com a regra certa), resumo.
+- Cada bloco é uma unidade curta: um título, um parágrafo de até 120 palavras, uma lista, um código, uma tabela ou uma fórmula. ids únicos: b1, b2, b3...
+- texto em Markdown simples: **negrito** com moderação, listas com "- ", tabela Markdown, código sem cercas. Sem HTML, sem imagens, sem links. Bloco titulo: só as palavras do título.
+- Fórmulas em texto comum com símbolos Unicode, como a² + b² = c², nunca em LaTeX.
+- natureza "afirmacao" para fato, regra, definição técnica ou texto de norma; "didatico" para analogia, exemplo criado, transição e dica.
+- citacoes: fonte_id recebido e trecho literal de 20 a 300 caracteres, copiado sem mudar nada, que sustente o bloco. Melhor nenhuma citação do que uma que não prova o que está escrito.
+- Havendo fontes, parta delas. Se uma norma vier na fonte, vale o texto dela, mesmo que você lembre de outro.
+- perguntas: de 5 a 10, curtas, para lembrar o principal, com resposta direta.
+- lacunas: o que o edital pede e as fontes não cobrem, em frases curtas. Sem fontes, deixe vazio.
+- situacao "fonte_insuficiente" só se as fontes não tratarem do assunto.

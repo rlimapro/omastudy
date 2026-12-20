@@ -43,7 +43,8 @@ Follows the Omarchy theme, text size and language, in English and Brazilian Port
 | `B` | In a topic, its notebook |
 | `N` / `Shift+N` / `G` / `V` | In the notebook, attach questions, new card, ask Claude, review |
 | `/` | Find a topic |
-| `P` / `,` | Plans, settings |
+| `P` | Plans |
+| `6` or `,` | Settings |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo, redo |
 | `?` | Every shortcut |
 | `Q` | Pause, save and quit |

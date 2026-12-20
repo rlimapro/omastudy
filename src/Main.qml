@@ -135,6 +135,7 @@ ApplicationWindow {
     function confirmRemovePrompt(row) {
         confirmPanel.ask(qsTr("Delete “%1”?").arg(row.title), qsTr("What you wrote for it and its marks go too. The time you spent stays in your history."), qsTr("Delete"), () => essays.removePrompt(row.prompt))
     }
+    function openSettings() { if (screen_ !== "settings") push("settings") }
     function openNotes(topic) { notebook.open(topic); push("notes") }
     function attach(topic, mock) { notePanel.attach(topic, mock) }
     function newCard() { notePanel.edit({ row: "card" }) }
@@ -335,7 +336,8 @@ ApplicationWindow {
     Key { sequence: "Return"; onActivated: win.enter() }
     Key { sequence: "Enter"; onActivated: win.enter() }
     Key { sequence: "P"; enabled: win.planned && win.ready && win.free; onActivated: plansPanel.open() }
-    Key { sequence: ","; onActivated: win.push("settings") }
+    Key { sequence: "6"; onActivated: win.openSettings() }
+    Key { sequence: ","; onActivated: win.openSettings() }
     Key { sequence: "Up"; onActivated: win.move(-1) }
     Key { sequence: "Down"; onActivated: win.move(1) }
     Key { sequence: "Left"; onActivated: win.sideways(Qt.application.layoutDirection === Qt.RightToLeft ? 1 : -1) }
@@ -534,7 +536,7 @@ ApplicationWindow {
         { key: "Enter", text: qsTr("In Today, log the session") },
         { key: "P", text: qsTr("Plans") },
         { key: "I", text: qsTr("Import a PDF") },
-        { key: ",", text: qsTr("Settings") },
+        { key: "6", text: qsTr("Settings") },
         { key: "Ctrl+Z", text: qsTr("Undo") },
         { key: "Ctrl+Shift+Z", text: qsTr("Redo") },
         { key: "Esc", text: qsTr("Back") },
@@ -577,7 +579,7 @@ ApplicationWindow {
                         id: tab
                         required property var modelData
                         required property int index
-                        readonly property bool on: win.page === modelData.page
+                        readonly property bool on: win.page === modelData.page && win.screen_ !== "settings"
                         width: inside.implicitWidth + Ui.px(24)
                         height: tabs.height
                         Accessible.role: Accessible.PageTab
@@ -602,6 +604,7 @@ ApplicationWindow {
                 // Away from Today, the session stays in sight.
                 AppText {
                     visible: backend.timer.active && win.screen_ !== "today"
+                    anchors.verticalCenter: parent.verticalCenter
                     text: (backend.timer.paused ? "❙❙ " : "▸ ") + Ui.clock(backend.timer.shownSecs)
                           + (Ui.wide ? " " + (backend.sessionTask.title || "") : "")
                     color: roles.accent
@@ -611,11 +614,31 @@ ApplicationWindow {
                 }
                 AppText {
                     visible: !Ui.narrow
+                    anchors.verticalCenter: parent.verticalCenter
                     text: backend.plan.name || ""
                     width: Math.min(implicitWidth, Ui.px(Ui.wide ? 220 : 120))
                     TapHandler { onTapped: plansPanel.open() }
                 }
-                AppText { visible: Ui.wide; text: backend.plan.when || ""; muted: true }
+                AppText { visible: Ui.wide; anchors.verticalCenter: parent.verticalCenter; text: backend.plan.when || ""; muted: true }
+                Item {
+                    id: gear
+                    objectName: "gear"
+                    readonly property bool on: win.screen_ === "settings"
+                    width: gearRow.implicitWidth
+                    height: header.height
+                    anchors.verticalCenter: parent.verticalCenter
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Settings")
+                    Row {
+                        id: gearRow
+                        anchors.centerIn: parent
+                        spacing: Ui.px(8)
+                        KeyCap { key: "6"; anchors.verticalCenter: parent.verticalCenter }
+                        Gear { color: gear.on ? roles.accent : gearArea.containsMouse ? roles.text : roles.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    Rectangle { visible: gear.on; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: roles.accent }
+                    MouseArea { id: gearArea; anchors.fill: parent; hoverEnabled: true; onClicked: win.openSettings() }
+                }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: roles.border; z: -1 }
         }

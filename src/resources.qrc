@@ -25,6 +25,7 @@
         <file>Level.qml</file>
         <file>LevelStepper.qml</file>
         <file>LogPanel.qml</file>
+        <file>Gear.qml</file>
         <file>Main.qml</file>
         <file>MockPage.qml</file>
         <file>NewPlanPanel.qml</file>

@@ -617,7 +617,7 @@ private slots:
             key(Qt::Key_Escape);
             QTRY_VERIFY2(!panel(name)->property("visible").toBool(), name);
         }
-        type(",");
+        type("6");
         QCOMPARE(screen(), QString("settings"));
         QVERIFY(language.choose("pt-BR"));
         QTRY_COMPARE(translator.language(), QString("pt-BR"));

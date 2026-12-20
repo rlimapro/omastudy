@@ -5,7 +5,6 @@
 #include "backend.h"
 #include "essays.h"
 #include "importer.h"
-#include "library.h"
 #include "notebook.h"
 
 namespace {
@@ -198,25 +197,4 @@ void fillDemoNotebook(Notebook &notebook, Backend &backend) {
     notebook.saveSummary(topic, "Onde você escorrega\n• “Casa” sem especificação não tem artigo, então não há crase.\n\nRegra\n• Crase é a fusão da preposição a com o artigo a. Faltando um dos dois, não há acento.");
     db->run("UPDATE summaries SET origin = 'agent'");
     notebook.refresh();
-}
-
-void fillDemoLibrary(Library &library, Backend &backend) {
-    Database *db = backend.database();
-    const int topic = db ? db->value("SELECT id FROM topics WHERE name = 'Crase'").toInt() : 0;
-    if (!topic)
-        return;
-    library.open(topic);
-    library.addText("Gramática, capítulo 12", "A crase é a fusão da preposição a com o artigo feminino a. Não ocorre crase antes de verbo. Diante da palavra casa sem especificação não há artigo.");
-    const char *content = R"({"titulo":"Crase","blocos":[
-        {"id":"b1","secao":"objetivos","tipo":"lista","texto":"- Reconhecer quando há **fusão** de preposição e artigo\n- Aplicar o teste do masculino","marca":"","citacoes":[]},
-        {"id":"b2","secao":"explicacao","tipo":"titulo","texto":"O que é","marca":"","citacoes":[]},
-        {"id":"b3","secao":"explicacao","tipo":"paragrafo","texto":"Crase é o encontro de dois sons iguais. Na escrita, o acento grave avisa que a **preposição a** se juntou ao **artigo a**. Se faltar um dos dois, não há acento.","marca":"fonte","citacoes":[{"trecho":"A crase é a fusão da preposição a com o artigo feminino a.","titulo":"Gramática, capítulo 12","pagina":1}]},
-        {"id":"b4","secao":"explicacao","tipo":"tabela","texto":"| Frase | Teste | Crase |\n|---|---|---|\n| Fui à escola | Fui ao colégio | sim |\n| Começou a chover | verbo não tem artigo | não |","marca":"nao_verificado","citacoes":[]},
-        {"id":"b5","secao":"pegadinhas","tipo":"paragrafo","texto":"“Casa”, quando é o próprio lar, vem sem artigo: voltei a casa. Especificada, ganha artigo: voltei à casa de meus pais.","marca":"fonte","citacoes":[{"trecho":"Diante da palavra casa sem especificação não há artigo.","titulo":"Gramática, capítulo 12","pagina":1}]}],
-        "perguntas":[{"pergunta":"Há crase antes de verbo?","resposta":"Nunca."}],"lacunas":["Crase facultativa antes de nomes próprios femininos."]})";
-    db->insert("materials", {{"topic_id", topic}, {"content", QString::fromUtf8(content)}, {"created_at", 1}});
-    library.open(topic);
-    library.mark("highlight", {{"block", "b3"}, {"quote", "Se faltar um dos dois, não há acento."}}, {});
-    library.mark("note", {{"block", "b5"}, {"quote", "voltei a casa"}}, "Errei isto no simulado.");
-    library.open(0);
 }

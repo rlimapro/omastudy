@@ -26,8 +26,6 @@
         <file>LevelStepper.qml</file>
         <file>LogPanel.qml</file>
         <file>Main.qml</file>
-        <file>MarkList.qml</file>
-        <file>MaterialPage.qml</file>
         <file>MockPage.qml</file>
         <file>NewPlanPanel.qml</file>
         <file>PagePanel.qml</file>
@@ -40,7 +38,6 @@
         <file>PlansPanel.qml</file>
         <file>ProgressPage.qml</file>
         <file>PromptPanel.qml</file>
-        <file>ReaderPage.qml</file>
         <file>RoutineTable.qml</file>
         <file>RowGround.qml</file>
         <file>ScrollMark.qml</file>
@@ -48,7 +45,6 @@
         <file>SessionCard.qml</file>
         <file>SettingsPage.qml</file>
         <file>ShortcutsPanel.qml</file>
-        <file>SourceList.qml</file>
         <file>StudyPage.qml</file>
         <file>SwapPanel.qml</file>
         <file>SyllabusPage.qml</file>
@@ -59,17 +55,7 @@
         <file>TrailPage.qml</file>
         <file>Ui.qml</file>
         <file>WelcomePage.qml</file>
-        <file>WritePanel.qml</file>
         <file alias="omastudy.svg">../share/omastudy.svg</file>
-        <file>ai/block.json</file>
-        <file>ai/block.txt</file>
-        <file>ai/explain.json</file>
-        <file>ai/explain.txt</file>
-        <file>ai/material.json</file>
-        <file>ai/material.txt</file>
-        <file>ai/material_system.txt</file>
-        <file>ai/sources.json</file>
-        <file>ai/sources.txt</file>
         <file>ai/essay_grade.json</file>
         <file>ai/essay_grade.txt</file>
         <file>ai/essay_prompts.json</file>
@@ -91,5 +77,6 @@
         <file>schema/2.sql</file>
         <file>schema/3.sql</file>
         <file>schema/4.sql</file>
+        <file>schema/5.sql</file>
     </qresource>
 </RCC>

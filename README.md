@@ -16,8 +16,6 @@ Turns an exam's syllabus into a list for each day: theory, questions and reviews
 
 Follows the Omarchy theme, text size and language, in English and Brazilian Portuguese.
 
-- **Study material.** Claude writes a short text on a topic from sources you attach or official pages it finds, and the app checks every quote against them, word for word. What has no source says so. Highlight, take notes and ask about any passage, there or in your own PDFs.
-
 ## Shortcuts
 
 | Key | Action |
@@ -44,11 +42,6 @@ Follows the Omarchy theme, text size and language, in English and Brazilian Port
 | `D` | In Progress, essays |
 | `B` | In a topic, its notebook |
 | `N` / `Shift+N` / `G` / `V` | In the notebook, attach questions, new card, ask Claude, review |
-| `L` | In a topic or its notebook, the study material |
-| `G` / `B` / `Shift+A` | In the material, write it, find official sources, attach a PDF |
-| `D` / `A` / `E` / `P` / `M` | While reading, highlight, note, explain, ask, marks |
-| `F` / `R` / `Shift+E` / `Shift+O` | While reading, new card, report a mistake, edit, open as a PDF |
-| `M` | In the notebook, material for the next topics; in a review, the material |
 | `/` | Find a topic |
 | `P` / `,` | Plans, settings |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo, redo |

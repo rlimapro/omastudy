@@ -1,4 +1,0 @@
-REGRAS:
-- O estudante relatou um problema no BLOCO. Verifique com as FONTES. Se houver erro, devolva em bloco o bloco corrigido, com o mesmo id, tipo e secao, e situacao "corrigido". Se estiver certo, situacao "mantido" e bloco vazio. Se não der para decidir, "fonte_insuficiente".
-- explicacao: até 3 frases, dizendo o que mudou ou por que está certo.
-- Siga as mesmas regras do material: palavras próprias, citação literal das fontes, sem números de memória, Markdown simples, sem HTML.

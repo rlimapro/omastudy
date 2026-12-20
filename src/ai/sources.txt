@@ -1,4 +1,0 @@
-REGRAS:
-- Use a busca e indique até 5 páginas oficiais para estudar o ASSUNTO: texto vigente e compilado da norma (prefira planalto.gov.br), manual ou documentação oficial da tecnologia, publicação do órgão.
-- Só endereços que você viu agora nos resultados da busca. Nada de blog, cursinho, fórum, rede social ou agregador.
-- url: o endereço direto da página do assunto, com https. titulo: como a página se chama. orgao: quem publica. motivo: uma frase curta.

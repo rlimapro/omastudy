@@ -18,9 +18,7 @@
 #include "demo.h"
 #include "essays.h"
 #include "importer.h"
-#include "library.h"
 #include "notebook.h"
-#include "pdfpage.h"
 #include "languagechoice.h"
 #include "reminders.h"
 #include "roles.h"
@@ -505,10 +503,6 @@ private slots:
         Essays essays(&backend, &examiner, &clock);
         ScriptedAgent helper(QFINDTESTDATA("data/import"));
         Notebook notebook(&backend, &helper, &clock);
-        qmlRegisterType<PdfPage>("Omastudy", 1, 0, "PdfPage");
-        ScriptedAgent writer(QFINDTESTDATA("data/import"));
-        Fetcher fetcher;
-        Library library(&backend, &writer, &picker, &fetcher, dir.path() + "/data");
         QQmlApplicationEngine engine;
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -523,7 +517,6 @@ private slots:
         engine.rootContext()->setContextProperty("importer", &importer);
         engine.rootContext()->setContextProperty("essays", &essays);
         engine.rootContext()->setContextProperty("notebook", &notebook);
-        engine.rootContext()->setContextProperty("library", &library);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -771,31 +764,6 @@ private slots:
         QTRY_VERIFY(isOpen("notePanel"));
         key(Qt::Key_Escape);
         QTRY_VERIFY(!panel("notePanel")->property("visible").toBool());
-        key(Qt::Key_Escape);
-        // The material: asked for once with a question, then read and marked.
-        type("5");
-        key(Qt::Key_Return);
-        type("l");
-        QCOMPARE(screen(), QString("material"));
-        type("g");
-        QTRY_VERIFY(isOpen("confirmPanel"));
-        window->findChild<QObject *>("confirm")->metaObject()->invokeMethod(window->findChild<QObject *>("confirm"), "clicked");
-        QTRY_VERIFY(library.current()["has"].toBool());
-        QTRY_VERIFY(!panel("confirmPanel")->property("visible").toBool());
-        key(Qt::Key_Down);
-        type("d");
-        QCOMPARE(library.marks()->count(), 1);
-        type("a");
-        QTRY_VERIFY(isOpen("writePanel"));
-        type("note me");
-        key(Qt::Key_Return, Qt::ControlModifier);
-        QTRY_VERIFY(!panel("writePanel")->property("visible").toBool());
-        QCOMPARE(library.marks()->count(), 2);
-        type("m");
-        type("e");
-        QTRY_COMPARE(library.marks()->count(), 3);
-        QTest::qWait(50);
-        key(Qt::Key_Escape);
         key(Qt::Key_Escape);
         for (const QSize &size : {QSize(700, 600), QSize(500, 520), QSize(1400, 900)}) {
             window->resize(size);

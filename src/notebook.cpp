@@ -1,7 +1,5 @@
 #include "notebook.h"
 
-#include "library.h"
-
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -263,8 +261,6 @@ void Notebook::generate(int topic, const QString &what, bool withMistakes) {
         cards << card["front"].toString();
     QString prompt = "TAREFA: " + what + ", versão 1\n" + fenced("ASSUNTO", row["subject"].toString() + ": " + row["name"].toString() + (items.isEmpty() ? QString() : "\nNo edital: " + items.join(" ")))
                      + fenced("ERROS", mistakes.isEmpty() ? "nenhum" : mistakes.join("\n\n"));
-    if (const QString material = Library::plainMaterial(*db(), topic, 15000); !material.isEmpty())
-        prompt += fenced("MATERIAL DE ESTUDO", material);
     if (what == "flashcards")
         prompt += fenced("CARTÕES QUE JÁ EXISTEM", cards.isEmpty() ? "nenhum" : cards.join('\n'));
     m_busy = what;
@@ -436,7 +432,7 @@ void Notebook::buildStep() {
             m_items.removeAt(m_at);
             continue;
         }
-        m_step = {{"kind", item.kind}, {"id", item.id}, {"topic", row["topic"]}, {"topicId", row["topic_id"]}, {"shown", m_shown || item.kind == "summary"}, {"last", m_at == m_items.size() - 1}};
+        m_step = {{"kind", item.kind}, {"id", item.id}, {"topic", row["topic"]}, {"shown", m_shown || item.kind == "summary"}, {"last", m_at == m_items.size() - 1}};
         if (item.kind == "card")
             m_step.insert({{"title", tr("Card")}, {"front", row["front"]}, {"back", row["back"]}});
         else if (item.kind == "mistake")
@@ -470,8 +466,8 @@ void Notebook::build() {
     }
     for (const Row &row : db()->rows("SELECT t.id, t.name, s.name AS subject, (SELECT COUNT(*) FROM mistakes m WHERE m.topic_id = t.id AND m.due_on IS NOT NULL) AS open, "
                                      "(SELECT COUNT(*) FROM mistakes m WHERE m.topic_id = t.id) AS mistakes, (SELECT COUNT(*) FROM flashcards f WHERE f.topic_id = t.id) AS cards, "
-                                     "EXISTS(SELECT 1 FROM summaries z WHERE z.topic_id = t.id) AS summary, EXISTS(SELECT 1 FROM materials y WHERE y.topic_id = t.id) AS material FROM topics t JOIN subjects s ON s.id = t.subject_id "
-                                     "WHERE mistakes > 0 OR cards > 0 OR summary OR material ORDER BY open DESC, mistakes DESC, t.name")) {
+                                     "EXISTS(SELECT 1 FROM summaries z WHERE z.topic_id = t.id) AS summary FROM topics t JOIN subjects s ON s.id = t.subject_id "
+                                     "WHERE mistakes > 0 OR cards > 0 OR summary ORDER BY open DESC, mistakes DESC, t.name")) {
         QStringList words;
         if (row["open"].toInt())
             words << tr("%Ln mistakes", "", row["open"].toInt());
@@ -481,8 +477,6 @@ void Notebook::build() {
             words << tr("%Ln cards", "", row["cards"].toInt());
         if (row["summary"].toBool())
             words << tr("summary");
-        if (row["material"].toBool())
-            words << tr("material");
         topics << QVariantMap{{"key", "topic" + row["id"].toString()}, {"topic", row["id"]}, {"name", row["name"]}, {"subject", row["subject"]}, {"detail", words.join(", ")}};
     }
     m_topics.setRows(topics);

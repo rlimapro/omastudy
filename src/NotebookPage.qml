@@ -12,7 +12,6 @@ Item {
     readonly property var row: list.count && list.currentIndex >= 0 && list.currentIndex < model.count && model.revision >= 0 ? model.at(list.currentIndex) : null
     readonly property bool here: notebook.busy !== "" && notebook.busyTopic === it.topic
 
-    readonly property int next: { library.current; backend.cycle; return page.single || !page.visible ? 0 : library.nextTopics().length }
     function move(by) { if (list.count) list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + by)) }
     function first() { list.currentIndex = 0; list.positionViewAtBeginning() }
     function enter() {
@@ -50,12 +49,8 @@ Item {
             AppButton { visible: page.single; text: qsTr("Attach questions"); key: "N"; onClicked: page.app.attach(page.it.topic, 0) }
             AppButton { visible: page.single; text: qsTr("New card"); key: "Shift+N"; onClicked: page.app.newCard() }
             AppButton { visible: page.single && !page.here; text: page.it.fresh > 0 ? qsTr("Make it again with %Ln new mistakes", "", page.it.fresh) : qsTr("Ask Claude"); key: "G"; onClicked: page.app.askNotes() }
-            AppButton { visible: page.single; text: qsTr("Study material"); key: "L"; onClicked: page.app.openMaterial(page.it.topic) }
             AppButton { visible: page.single && list.count > 0; text: qsTr("Review this"); key: "V"; onClicked: page.study() }
             AppButton { visible: !page.single; text: qsTr("Find a topic"); key: "/"; onClicked: page.app.findTopic() }
-            AppButton { visible: !page.single && library.waiting === 0 && page.next > 0; text: qsTr("Material for the next %Ln topics", "", page.next); key: "M"; onClicked: page.app.askBatch() }
-            AppText { visible: !page.single && library.busy === "material"; height: Ui.px(30); verticalAlignment: Text.AlignVCenter; text: qsTr("Claude is writing, %1").arg(Ui.clock(library.seconds)) + (library.waiting ? ", " + qsTr("%Ln more after this", "", library.waiting) : ""); muted: true }
-            AppButton { visible: !page.single && library.busy === "material"; text: qsTr("Cancel"); onClicked: library.cancel() }
             AppText { visible: page.single && page.here; height: Ui.px(30); verticalAlignment: Text.AlignVCenter; text: qsTr("Claude is writing, %1").arg(Ui.clock(notebook.seconds)); muted: true }
             AppButton { visible: page.single && page.here; text: qsTr("Cancel"); onClicked: notebook.cancel() }
         }

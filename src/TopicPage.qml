@@ -60,12 +60,7 @@ Item {
                 delegate: AppText { required property var modelData; text: modelData.name }
             }
         }
-        Flow {
-            Layout.fillWidth: true
-            spacing: Ui.px(10)
-            AppButton { text: qsTr("Study material"); key: "L"; onClicked: page.app.openMaterial(page.topic) }
-            AppButton { text: qsTr("Notebook of this topic"); key: "B"; onClicked: page.app.openNotes(page.topic) }
-        }
+        AppButton { text: qsTr("Notebook of this topic"); key: "B"; onClicked: page.app.openNotes(page.topic) }
         RowLayout {
             Layout.fillWidth: true
             AppText { text: qsTr("Sessions"); font.bold: true; Layout.fillWidth: true }

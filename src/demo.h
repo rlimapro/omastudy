@@ -8,7 +8,6 @@ class Backend;
 class FixedClock;
 class Essays;
 class Importer;
-class Library;
 class Notebook;
 
 // Made-up study history, for screenshots and for looking at the screens
@@ -33,7 +32,6 @@ private:
 void fillDemoImport(Importer &importer, const QString &folder, bool check);
 
 // Two prompts, one written and marked.
-void fillDemoLibrary(Library &library, Backend &backend);
 void fillDemoNotebook(Notebook &notebook, Backend &backend);
 void fillDemoEssays(Essays &essays, Backend &backend);
 

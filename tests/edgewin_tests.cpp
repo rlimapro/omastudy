@@ -10,9 +10,7 @@
 #include "demo.h"
 #include "essays.h"
 #include "importer.h"
-#include "library.h"
 #include "notebook.h"
-#include "pdfpage.h"
 #include "languagechoice.h"
 #include "roles.h"
 #include "theme.h"
@@ -36,9 +34,6 @@ struct Win {
     std::unique_ptr<Essays> essays;
     ScriptedAgent helper{QFINDTESTDATA("data/import")};
     std::unique_ptr<Notebook> notebook;
-    ScriptedAgent writer{QFINDTESTDATA("data/import")};
-    Fetcher fetcher;
-    std::unique_ptr<Library> library;
     QQmlApplicationEngine engine;
     QStringList warnings;
     QQuickWindow *window = nullptr;
@@ -48,12 +43,11 @@ struct Win {
         importer = std::make_unique<Importer>(&backend, &agent, &picker, dir.path() + "/data", &clock);
         essays = std::make_unique<Essays>(&backend, &examiner, &clock);
         notebook = std::make_unique<Notebook>(&backend, &helper, &clock);
-        library = std::make_unique<Library>(&backend, &writer, &picker, &fetcher, dir.path() + "/data");
         if (prepare) prepare(*this);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &e) { for (auto &x : e) warnings << x.toString(); });
         QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         QObject::connect(&translator, &Translator::changed, &backend, &Backend::refresh);
-        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}, {"notebook", notebook.get()}, {"library", library.get()}}) engine.rootContext()->setContextProperty(n, o);
+        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}, {"notebook", notebook.get()}}) engine.rootContext()->setContextProperty(n, o);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -77,7 +71,7 @@ struct Win {
 class EdgeWin : public QObject {
     Q_OBJECT
 private slots:
-    void initTestCase() { qmlRegisterType<PdfPage>("Omastudy", 1, 0, "PdfPage"); QQuickStyle::setStyle("Material"); }
+    void initTestCase() { QQuickStyle::setStyle("Material"); }
     void rolesListEmpty() {
         Win w([](Win &w) { w.plan(); });
         QTemporaryDir f; { QFile o(f.filePath("overview.json")); QVERIFY(o.open(QIODevice::WriteOnly)); o.write("{\"situacao\":\"ok\",\"cargos\":[]}"); }
@@ -164,36 +158,6 @@ private slots:
     }
     void searchNothing() { Win w([](Win &w) { w.plan(); }); w.type("3/"); QTRY_VERIFY(w.open("searchPanel")); w.type("zzz"); w.key(Qt::Key_Down); w.key(Qt::Key_Up); w.key(Qt::Key_Return); QTest::qWait(30); QVERIFY(w.open("searchPanel")); w.closeAll(); CLEAN(w); }
     void removeEverythingInSyllabus() { Win w([](Win &w) { w.plan(); }); w.type("3"); w.key(Qt::Key_Right); for (int i = 0; i < 12; ++i) w.key(Qt::Key_Delete); qInfo() << w.backend.subjectRows()->count() << w.screen(); w.type("+e"); QTest::qWait(30); w.closeAll(); w.type("1"); qInfo() << w.backend.today()["kind"]; w.type("3"); w.key(Qt::Key_Z, Qt::ControlModifier); qInfo() << w.backend.subjectRows()->count() << w.backend.notice(); CLEAN(w); }
-    void aPdfIsReadAndMarked() {
-        Win w([](Win &w) { w.plan(); });
-        const int topic = w.backend.database()->value("SELECT id FROM topics LIMIT 1").toInt();
-        w.library->open(topic);
-        w.library->addFile(qEnvironmentVariable("PDF", QFINDTESTDATA("data/import/sample.pdf")));
-        QTRY_COMPARE(w.library->current()["sources"].toList().size(), 1);
-        QMetaObject::invokeMethod(w.window, "openMaterial", Q_ARG(QVariant, topic));
-        QMetaObject::invokeMethod(w.window, "readPdf", Q_ARG(QVariant, w.library->current()["sources"].toList()[0].toMap()["source"]));
-        QTRY_COMPARE(w.screen(), QString("reader"));
-        QTest::qWait(100);
-        w.type("d");  // nothing selected: it says so, and no more
-        QCOMPARE(w.library->marks()->count(), 0);
-        auto *list = w.window->findChild<QQuickItem *>("pageList");
-        QVERIFY(list);
-        const QPoint from = list->mapToScene(QPointF(200, 40)).toPoint(), to = list->mapToScene(QPointF(520, 110)).toPoint();
-        QTest::mousePress(w.window, Qt::LeftButton, {}, from);
-        QTest::mouseMove(w.window, (from + to) / 2);
-        QTest::mouseMove(w.window, to);
-        QTest::mouseRelease(w.window, Qt::LeftButton, {}, to);
-        w.type("d");
-        QCOMPARE(w.library->marks()->count(), 1);
-        w.type("m");
-        w.shot("leitor");
-        w.key(Qt::Key_Right);
-        w.key(Qt::Key_Plus, Qt::ControlModifier);
-        QTest::qWait(50);
-        w.key(Qt::Key_Escape);
-        QCOMPARE(w.screen(), QString("material"));
-        CLEAN(w);
-    }
     void toastUnderPanel() { Win w([](Win &w) { w.plan(); w.draft(); w.backend.startTask(w.backend.todayRows()->at(0)["task"].toInt()); }); w.type("i"); w.key(Qt::Key_Return, Qt::ControlModifier); QTRY_VERIFY(w.open("importPlanPanel")); w.key(Qt::Key_Tab); w.key(Qt::Key_Return); QTest::qWait(60); qInfo() << w.openPanels() << w.said(); w.shot("criar-com-sessao"); CLEAN(w); }
 };
 QTEST_MAIN(EdgeWin)

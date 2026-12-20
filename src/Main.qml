@@ -27,7 +27,7 @@ ApplicationWindow {
     readonly property bool planned: backend.hasPlan
     readonly property string screen_: failed ? "failure" : !planned ? (over === "import" || over === "settings" ? over : "welcome") : over || page
     readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, writePanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -50,10 +50,6 @@ ApplicationWindow {
             essayPage.load()
         else if (screen_ === "notes")
             notesPage.first()
-        else if (screen_ === "material")
-            Qt.callLater(materialPage.load)
-        else if (screen_ === "reader")
-            Qt.callLater(readerPage.load)
         else if (screen_ === "today")
             todayPage.toNext()
     }
@@ -129,7 +125,7 @@ ApplicationWindow {
     }
     function newPrompt(part) { promptPanel.openFor(part) }
     function askFirst(run) {
-        if (importer.busy || notebook.busy || library.busy)
+        if (importer.busy || notebook.busy)
             return say(qsTr("Claude is already busy with something else."))
         if (backend.state("essayConsent"))
             return run()
@@ -139,45 +135,12 @@ ApplicationWindow {
     function confirmRemovePrompt(row) {
         confirmPanel.ask(qsTr("Delete “%1”?").arg(row.title), qsTr("What you wrote for it and its marks go too. The time you spent stays in your history."), qsTr("Delete"), () => essays.removePrompt(row.prompt))
     }
-    function openMaterial(topic) { library.open(topic); push("material") }
-    function readPdf(source) { if (library.read(source)) push("reader") }
-    function writeOn(mode, where, text) { writePanel.openFor(mode, where, text) }
-    function cardFrom(topic, text) { notebook.open(topic); notePanel.edit({ row: "card", back: text }) }
-    // Everything but the first request for a text goes straight through.
-    function withClaude(run) {
-        if (importer.busy || essays.busy || notebook.busy || library.busy)
-            return say(qsTr("Claude is already busy with something else."))
-        if (backend.state("materialConsent"))
-            return run()
-        confirmPanel.ask(qsTr("Send it to Claude?"), qsTr("To write or explain, the name of the topic, the passages of your sources that speak of it and, if you have any, up to five questions you got wrong go to Claude, through your own plan. A long PDF is sent in part. It uses part of your plan's limit: a whole material takes a few minutes. Attach only what you may use this way. This is asked only once."),
-                         qsTr("Send"), () => { backend.setState("materialConsent", true); run() })
-    }
-    function askMaterial() {
-        const topic = library.current.topic
-        const go = () => withClaude(() => library.generate(topic, true))
-        if (library.current.has)
-            confirmPanel.ask(qsTr("Write it again?"), qsTr("The new text takes the place of this one. Your marks stay, and those whose passage is gone are listed apart."), qsTr("Write it again"), go)
-        else
-            go()
-    }
-    function askBatch() {
-        const names = library.nextTopics().map(t => t.name)
-        confirmPanel.ask(qsTr("Write the next materials?"), names.join(", ") + ".\n\n" + qsTr("One after the other, a few minutes each. If your plan reaches its limit, it stops there. Topics about a law are left out until they have a source."), qsTr("Write them"), () => withClaude(() => library.generateNext()))
-    }
-    function exportMaterial() {
-        const path = library.exportPdf()
-        if (path)
-            Qt.openUrlExternally("file://" + encodeURI(path))
-    }
-    function confirmRemoveMaterial() {
-        confirmPanel.ask(qsTr("Delete the material?"), qsTr("Its marks and notes go too. The sources and the notebook stay."), qsTr("Delete"), () => library.removeMaterial(library.current.topic))
-    }
     function openNotes(topic) { notebook.open(topic); push("notes") }
     function attach(topic, mock) { notePanel.attach(topic, mock) }
     function newCard() { notePanel.edit({ row: "card" }) }
     function editNote(row) { notePanel.edit(row) }
     function askNotes() {
-        if (importer.busy || essays.busy || notebook.busy || library.busy)
+        if (importer.busy || essays.busy || notebook.busy)
             return say(qsTr("Claude is already busy with something else."))
         askPanel.open()
     }
@@ -233,8 +196,6 @@ ApplicationWindow {
                 openTopic(syllabusPage.topic.topic)
             else
                 syllabusPage.enterTopics()
-        } else if (screen_ === "material") {
-            materialPage.enter()
         } else if (screen_ === "notebook") {
             notebookPage.enter()
         } else if (screen_ === "notes") {
@@ -318,15 +279,13 @@ ApplicationWindow {
         what(row)
     }
     function move(by) {
-        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage, essays: essaysPage, essay: essayPage, notebook: notebookPage, notes: notesPage, study: studyPage, material: materialPage, reader: readerPage })[screen_]?.move(by)
+        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage, essays: essaysPage, essay: essayPage, notebook: notebookPage, notes: notesPage, study: studyPage })[screen_]?.move(by)
     }
     function sideways(by) {
         if (screen_ === "trail")
             trailPage.open(by > 0)
         else if (screen_ === "progress")
             progressPage.move(7 * by)
-        else if (screen_ === "reader")
-            readerPage.turn(by)
         else if (screen_ === "syllabus")
             by > 0 ? syllabusPage.enterTopics() : syllabusPage.inTopics = false
     }
@@ -352,7 +311,6 @@ ApplicationWindow {
         function onToast(text) { win.show(text, false) }
         function onPageReady(image, page) { pagePanel.openFor(image, page) }
     }
-    Connections { target: library; function onToast(text) { win.show(text, false) } }
     Connections { target: notebook; function onToast(text) { win.show(text, false) } }
     Connections { target: essays; function onToast(text) { win.show(text, false) } }
     Timer { id: toastTimer; interval: 6000; onTriggered: win.notice = "" }
@@ -376,7 +334,7 @@ ApplicationWindow {
     Key { sequence: "Space"; onActivated: win.space() }
     Key { sequence: "Return"; onActivated: win.enter() }
     Key { sequence: "Enter"; onActivated: win.enter() }
-    Key { sequence: "P"; enabled: win.planned && win.ready && win.free && !win.reads; onActivated: plansPanel.open() }
+    Key { sequence: "P"; enabled: win.planned && win.ready && win.free; onActivated: plansPanel.open() }
     Key { sequence: ","; onActivated: win.push("settings") }
     Key { sequence: "Up"; onActivated: win.move(-1) }
     Key { sequence: "Down"; onActivated: win.move(1) }
@@ -446,27 +404,6 @@ ApplicationWindow {
     Key { sequence: "N"; enabled: win.ready && win.free && win.screen_ === "essay"; onActivated: essayPage.again() }
     Shortcut { sequence: "Ctrl+Space"; enabled: win.ready && !win.panelOpen && win.screen_ === "essay" && backend.timer.active; onActivated: backend.timer.toggle() }
     Key { sequence: "B"; enabled: win.ready && win.free && win.screen_ === "topic"; onActivated: win.openNotes(topicPage.topic) }
-    Key { sequence: "L"; enabled: win.ready && win.free && (win.screen_ === "topic" || win.screen_ === "notes"); onActivated: win.openMaterial(win.screen_ === "topic" ? topicPage.topic : notebook.current.topic) }
-    Key { sequence: "M"; enabled: win.ready && win.free && win.screen_ === "notebook" && notebookPage.next > 0; onActivated: win.askBatch() }
-    Key { sequence: "M"; enabled: win.ready && win.free && win.screen_ === "study" && library.has(notebook.step.topicId || 0); onActivated: win.openMaterial(notebook.step.topicId) }
-    readonly property var reader: screen_ === "material" ? materialPage : readerPage
-    readonly property bool reads: ready && free && (screen_ === "reader" || screen_ === "material" && materialPage.has)
-    Shortcut { sequence: "D"; enabled: win.reads; onActivated: win.reader.highlight() }
-    Shortcut { sequence: "A"; enabled: win.reads; onActivated: win.reader.write("note") }
-    Shortcut { sequence: "E"; enabled: win.reads; onActivated: win.reader.explain() }
-    Shortcut { sequence: "P"; enabled: win.reads; onActivated: win.reader.write("ask") }
-    Shortcut { sequence: "F"; enabled: win.reads; onActivated: win.reader.card() }
-    Shortcut { sequence: "M"; enabled: win.reads; onActivated: win.reader.listing = !win.reader.listing }
-    component MaterialKey: Key { enabled: win.ready && win.free && win.screen_ === "material" }
-    MaterialKey { sequence: "G"; onActivated: win.askMaterial() }
-    MaterialKey { sequence: "B"; onActivated: win.withClaude(() => library.findSources()) }
-    MaterialKey { sequence: "Shift+A"; onActivated: library.attach() }
-    MaterialKey { sequence: "R"; enabled: win.reads && win.screen_ === "material"; onActivated: materialPage.write("report") }
-    MaterialKey { sequence: "Shift+E"; enabled: win.reads && win.screen_ === "material"; onActivated: materialPage.write("block") }
-    Shortcut { sequence: "Shift+O"; enabled: win.reads; onActivated: win.screen_ === "reader" ? Qt.openUrlExternally("file://" + encodeURI(library.filePath())) : win.exportMaterial() }
-    Shortcut { sequence: "Ctrl++"; enabled: win.reads && win.screen_ === "reader"; onActivated: readerPage.zoom = Math.min(3, readerPage.zoom * 1.2) }
-    Shortcut { sequence: "Ctrl+="; enabled: win.reads && win.screen_ === "reader"; onActivated: readerPage.zoom = Math.min(3, readerPage.zoom * 1.2) }
-    Shortcut { sequence: "Ctrl+-"; enabled: win.reads && win.screen_ === "reader"; onActivated: readerPage.zoom = Math.max(.5, readerPage.zoom / 1.2) }
     component NotesKey: Key { enabled: win.ready && win.free && win.screen_ === "notes" }
     NotesKey { sequence: "N"; onActivated: win.attach(notebook.current.topic, 0) }
     NotesKey { sequence: "Shift+N"; onActivated: win.newCard() }
@@ -526,36 +463,6 @@ ApplicationWindow {
             { key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],
-        material: materialPage.has ? [
-            { key: "D", text: qsTr("Highlight"), run: () => materialPage.highlight() },
-            { key: "A", text: qsTr("Note"), run: () => materialPage.write("note") },
-            { key: "E", text: qsTr("Explain"), run: () => materialPage.explain() },
-            { key: "P", text: qsTr("Ask"), run: () => materialPage.write("ask") },
-            { key: "M", text: qsTr("Marks"), run: () => materialPage.listing = !materialPage.listing },
-            { key: "F", text: qsTr("New card"), run: () => materialPage.card() },
-            { key: "R", text: qsTr("Report a mistake"), run: () => materialPage.write("report") },
-            { key: "Shift+E", text: qsTr("Edit this passage"), run: () => materialPage.write("block") },
-            { key: "Shift+O", text: qsTr("Open as a PDF"), run: () => exportMaterial() },
-            { key: "G", text: qsTr("Write it again"), run: () => askMaterial() },
-            { key: "Esc", text: qsTr("Back"), run: () => back() }
-        ] : [
-            { key: "G", text: qsTr("Write the material"), run: () => askMaterial() },
-            { key: "Shift+A", text: qsTr("Attach a PDF"), run: () => library.attach() },
-            { key: "B", text: qsTr("Find official ones"), run: () => withClaude(() => library.findSources()) },
-            { key: "Esc", text: qsTr("Back"), run: () => back() }
-        ],
-        reader: [
-            { key: "D", text: qsTr("Highlight"), run: () => readerPage.highlight() },
-            { key: "A", text: qsTr("Note"), run: () => readerPage.write("note") },
-            { key: "E", text: qsTr("Explain"), run: () => readerPage.explain() },
-            { key: "P", text: qsTr("Ask"), run: () => readerPage.write("ask") },
-            { key: "M", text: qsTr("Marks"), run: () => readerPage.listing = !readerPage.listing },
-            { key: "F", text: qsTr("New card"), run: () => readerPage.card() },
-            { key: "←/→", text: qsTr("Turn the page"), run: () => readerPage.turn(1) },
-            { key: "Ctrl++/-", text: qsTr("Zoom"), run: () => readerPage.zoom = Math.min(3, readerPage.zoom * 1.2) },
-            { key: "Shift+O", text: qsTr("Open in the system's reader"), run: () => Qt.openUrlExternally("file://" + encodeURI(library.filePath())) },
-            { key: "Esc", text: qsTr("Back"), run: () => back() }
-        ],
         notebook: [
             { key: "Enter", text: qsTr("Open"), run: () => enter() },
             { key: "/", text: qsTr("Find a topic"), run: () => findTopic() }
@@ -601,7 +508,6 @@ ApplicationWindow {
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],
         topic: [
-            { key: "L", text: qsTr("Study material"), run: () => openMaterial(topicPage.topic) },
             { key: "B", text: qsTr("Notebook"), run: () => openNotes(topicPage.topic) },
             { key: "R", text: qsTr("Log"), run: () => logHere() },
             { key: "+ -", text: qsTr("Level"), run: () => level(1) },
@@ -767,8 +673,6 @@ ApplicationWindow {
             NotebookPage { id: notebookPage; app: win; anchors.fill: parent; visible: win.screen_ === "notebook" }
             NotebookPage { id: notesPage; app: win; single: true; anchors.fill: parent; visible: win.screen_ === "notes" }
             StudyPage { id: studyPage; app: win; anchors.fill: parent; visible: win.screen_ === "study" }
-            MaterialPage { id: materialPage; app: win; anchors.fill: parent; visible: win.screen_ === "material" }
-            ReaderPage { id: readerPage; app: win; anchors.fill: parent; visible: win.screen_ === "reader"; onVisibleChanged: if (!visible && library.reading.document) library.stopReading() }
             WelcomePage { id: welcomePage; app: win; anchors.fill: parent; visible: win.screen_ === "welcome" }
             FailurePage { app: win; anchors.fill: parent; visible: win.screen_ === "failure" }
         }
@@ -843,6 +747,5 @@ ApplicationWindow {
     PromptPanel { id: promptPanel; objectName: "promptPanel"; app: win }
     NotePanel { id: notePanel; objectName: "notePanel"; app: win }
     AskPanel { id: askPanel; objectName: "askPanel" }
-    WritePanel { id: writePanel; objectName: "writePanel"; app: win }
     ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.screen_] || []; everywhere: win.globalKeys }
 }

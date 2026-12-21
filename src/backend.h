@@ -278,6 +278,7 @@ private:
     QString kindName(const QString &kind) const;
     QString statusName(const planner::Topic &topic) const;
     QString duration(int minutes) const;
+    QString counted() const { return m_settings.study.baseCounts ? "1" : "kind <> 'lesson'"; }  // of sessions and tasks, for the totals
     QString shortDay(planner::Day day) const;
     QString longDay(const QDate &date) const;
     QString subjectName(int index) const { return m_loaded.subjects.value(index).name; }

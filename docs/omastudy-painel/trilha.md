@@ -366,3 +366,8 @@ Muda a T28/T50 na escolha do **assunto novo dentro da disciplina**: vem primeiro
 - `O` pede ao Claude uma sugestão para todas as disciplinas (só nomes; tarefa `order`), que espera a confirmação. Ao criar um plano por importação, o pedido sai sozinho.
 - Motivo: no edital do BACEN, "Reescrita de frases" pesa quatro itens e vinha antes de classes de palavras.
 - **Chamada real:** 135 assuntos, 21 s; em Português, a mesma sequência combinada antes com o usuário.
+
+## Base fora dos totais (21/12/2026, a pedido do usuário)
+Muda a T40. Configuração `baseCounts`, **desligada por padrão**: as aulas vêm por cima das horas do dia, que ficam inteiras para o edital, e não entram em focos previstos e feitos, semana, horas totais, mapa de atividade nem tempo por disciplina. Ligada, vale a regra antiga: ocupam as horas do dia e contam em tudo.
+- Continua igual nos dois casos: cota semanal (`baseMinutes`), até 2 focos por dia, nada em dia leve, folga ou reta final, e qualquer estudo mantém a sequência (T47).
+- "Termina por volta de" inclui a aula, porque o relógio anda. O tempo de cada trilha de base aparece na tela Base.

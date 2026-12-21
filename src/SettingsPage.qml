@@ -52,7 +52,7 @@ Item {
         readonly property var limits: backend.settingLimits(key)
         note: qsTr("%1 to %2, usually %3").arg(limits.low).arg(limits.high).arg(limits.standard)
     }
-    readonly property bool adjusted: ["subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "baseMinutes", "finalDays", "keepGoal"]
+    readonly property bool adjusted: ["subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "baseMinutes", "baseCounts", "finalDays", "keepGoal"]
                                          .some(key => backend.settings[key] !== backend.settingLimits(key).standard)
 
     Flickable {
@@ -114,6 +114,8 @@ Item {
                 Limited { label: qsTr("Practice"); key: "practice"; unit: qsTr("min of questions before a topic's first review") }
                 Limited { label: qsTr("Recall"); key: "recallPercent"; unit: qsTr("% to remember at each review. More means more reviews") }
                 Limited { label: qsTr("Foundation"); key: "baseMinutes"; unit: qsTr("min of lessons a week, when you have a track") }
+                Switch_ { key: "baseCounts"; text: qsTr("Count the lessons as study of the syllabus"); Layout.fillWidth: true }
+                AppText { Layout.fillWidth: true; Layout.leftMargin: Ui.px(24); text: qsTr("Off, they come on top of the hours of the day and stay out of the totals. Any study keeps the streak."); muted: true; small: true; wrapMode: Text.Wrap }
                 Limited { label: qsTr("Final stretch"); key: "finalDays"; unit: qsTr("days without new topics before the exam, at most a quarter of the plan") }
                 Switch_ { key: "keepGoal"; text: qsTr("While another exam has the focus, keep the reviews of the final goal"); Layout.fillWidth: true }
                 AppText { Layout.fillWidth: true; Layout.leftMargin: Ui.px(24); text: qsTr("They take only the room the other reviews leave, one focus at most on a common day, and none in the final stretch."); muted: true; small: true; wrapMode: Text.Wrap }

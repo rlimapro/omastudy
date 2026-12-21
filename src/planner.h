@@ -35,6 +35,7 @@ struct Config {
     int hardTheoryMin = 100, practiceMin = 50;   // T8, T9, for a topic of normal size
     int recallPercent = 90;                      // T22
     int baseMinutes = 180;                       // of foundation lessons a week (T40)
+    bool baseCounts = false;                     // within the hours of the day, or on top of them
 };
 
 // FSRS-6 with the default parameters (T21, T22).

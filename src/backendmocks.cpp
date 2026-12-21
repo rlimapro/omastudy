@@ -323,9 +323,11 @@ void Backend::buildLessons() {
                                    {"name", row["name"]}, {"url", row["url"].toString()}, {"done", over}, {"detail", over ? tr("done") : QString()}};
         }
         const bool on = track["is_enabled"].toBool();
+        const int spent = m_db->value("SELECT COALESCE(SUM(s.focus_secs), 0) / 60 FROM sessions s JOIN lessons l ON l.topic_id = s.topic_id WHERE l.track_id = ? AND s.kind = 'lesson'",
+                                      {track["id"]}).toInt();
         rows << QVariantMap{{"row", "track"}, {"key", "track" + track["id"].toString()}, {"track", track["id"]}, {"topic", 0}, {"name", track["name"]}, {"url", ""},
                             {"enabled", on}, {"done", false},
-                            {"detail", tr("%1 of %2 lessons").arg(done).arg(lessons.size()) + (on ? QString() : ", " + tr("paused"))}};
+                            {"detail", tr("%1 of %2 lessons").arg(done).arg(lessons.size()) + (spent ? ", " + duration(spent) : QString()) + (on ? QString() : ", " + tr("paused"))}};
         rows += lessons;
     }
     m_lessonRows.setRows(rows);

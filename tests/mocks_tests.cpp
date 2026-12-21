@@ -219,6 +219,44 @@ private slots:
         sane();
     }
 
+    void lessonsStayOutOfTheTotals() {
+        QVERIFY(!app->settings()["baseCounts"].toBool());
+        go(monday.addDays(1));
+        const int planned = app->today()["planned"].toInt();
+        QVERIFY(app->addLessonSet("math"));
+        QVERIFY(app->replanToday());
+        const int task = taskOf("lesson");
+        QVERIFY(task);
+        QCOMPARE(app->today()["planned"].toInt(), planned);  // the whole day is still the syllabus's
+        const int size = count(QString("SELECT planned_focus_count FROM tasks WHERE id = %1").arg(task));
+        QCOMPARE(count(QString("SELECT SUM(planned_focus_count) FROM tasks WHERE kind NOT IN ('lesson','review') AND status = 'planned' AND planned_on = '%1'").arg(app->today()["date"].toString())), planned);
+        // Less time for the syllabus leaves the lesson; a day off takes it.
+        QVERIFY(app->setDayMinutes(app->today()["date"].toString(), 60));
+        QCOMPARE(taskOf("lesson"), task);
+        QVERIFY(app->setDayMinutes(app->today()["date"].toString(), 0));
+        QCOMPARE(taskOf("lesson"), 0);
+        QVERIFY(app->setDayMinutes(app->today()["date"].toString(), -1));
+        QVERIFY(taskOf("lesson"));
+        const QVariantMap before = app->week();
+        study();
+        const int all = count("SELECT SUM(focus_secs) / 60 FROM sessions"), lessons = count("SELECT SUM(focus_secs) / 60 FROM sessions WHERE kind = 'lesson'");
+        QVERIFY(lessons > 0);
+        QCOMPARE(lessons, size * 25);
+        QCOMPARE(app->today()["doneMinutes"].toInt(), all - lessons);
+        QCOMPARE(app->today()["done"].toInt(), app->today()["planned"].toInt());
+        QCOMPARE(app->today()["left"].toInt(), 0);
+        QVERIFY(app->activityOn(app->today()["date"].toString())["text"].toString().contains("foundation"));
+        QVERIFY(app->lessonRows()->at(0)["detail"].toString().contains(app->durationText(lessons)));
+        // Turned on, they count again, those already logged too.
+        QVERIFY(app->set("baseCounts", true));
+        QCOMPARE(app->today()["doneMinutes"].toInt(), all);
+        go(monday.addDays(2));
+        QVERIFY(taskOf("lesson"));
+        QCOMPARE(count(QString("SELECT SUM(planned_focus_count) FROM tasks WHERE kind <> 'review' AND status = 'planned' AND planned_on = '%1'").arg(app->today()["date"].toString()))
+                     <= planned, true);
+        sane();
+    }
+
     void aTopicWaitsForALesson() {
         QVERIFY(app->addTrack("Base"));
         QVERIFY(!app->addTrack("Base"));

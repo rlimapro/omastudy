@@ -92,7 +92,7 @@ void Backend::buildToday() {
     const Day now = todayNumber();
     const State &state = m_loaded.state;
     QList<QVariantMap> rows, reviews;
-    int planned = 0, done = 0, left = 0, reviewCount = 0, reviewsDone = 0;
+    int planned = 0, done = 0, left = 0, apart = 0, reviewCount = 0, reviewsDone = 0;
     QStringList reviewNames;
 
     for (const Row &row : m_plan ? m_db->rows("SELECT k.*, t.name, s.name AS subject, t.subject_id FROM tasks k LEFT JOIN topics t ON t.id = k.topic_id "
@@ -118,9 +118,14 @@ void Backend::buildToday() {
             reviews << view;
             continue;
         }
+        rows << view;
+        if (row["kind"] == "lesson" && !m_settings.study.baseCounts) {
+            apart += focuses;
+            left += isDone ? 0 : focuses;  // the clock still has to pass
+            continue;
+        }
         planned += focuses;
         (isDone ? done : left) += focuses;
-        rows << view;
     }
     if (reviewCount) {
         const int block = reviewFocuses(state.config, reviewCount), blockDone = reviewsDone == reviewCount ? block : reviewsDone * block / reviewCount;
@@ -143,7 +148,7 @@ void Backend::buildToday() {
     QString kind = "tasks", message, action;
     const DayKind type = dayKind(state, now);
     const Phase fase = m_plan ? phase(state, now) : Phase::Normal;
-    const int doneMinutes = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ?", {Store::iso(now)}).toInt();
+    const int doneMinutes = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ? AND " + counted(), {Store::iso(now)}).toInt();
     if (m_plan && state.topics.isEmpty()) {
         kind = "empty";
         message = tr("This plan has no topics yet.");
@@ -173,6 +178,8 @@ void Backend::buildToday() {
         action = tr("Study more");
     }
     QString summary = tr("%Ln focuses planned", "", planned) + ", " + tr("%Ln done", "", done) + ".";
+    if (apart > 0)
+        summary += " " + tr("Foundation: %1.").arg(duration(apart * state.config.focusMin));
     if (left > 0)
         summary += " " + tr("Ends around %1.").arg(QLocale().toString(m_clock->now().addSecs(60 * clockMinutes(state.config, left)).time(), QLocale::ShortFormat));
     if (fase == Phase::Eve)
@@ -455,7 +462,7 @@ void Backend::setTrailFar(bool far) {
 void Backend::buildWeek() {
     const QDate today = openDate(), monday = today.addDays(1 - today.dayOfWeek());
     QHash<QString, int> minutes;
-    for (const Row &row : m_db->rows("SELECT study_on, SUM(focus_secs) / 60 AS m FROM sessions WHERE study_on >= ? GROUP BY study_on", {monday.toString(Qt::ISODate)}))
+    for (const Row &row : m_db->rows("SELECT study_on, SUM(focus_secs) / 60 AS m FROM sessions WHERE study_on >= ? AND " + counted() + " GROUP BY study_on", {monday.toString(Qt::ISODate)}))
         minutes[row["study_on"].toString()] = row["m"].toInt();
     QVariantList days;
     int planned = 0, done = 0;
@@ -593,10 +600,12 @@ void Backend::buildTopicRows() {
 // planned neither counts nor breaks; today hasn't broken anything yet (T47).
 void Backend::buildProgress() {
     const QDate today = openDate();
-    QHash<QDate, int> minutes;
+    QHash<QDate, int> minutes, studied;  // all of it, for the streak, and what counts
     QHash<QDate, QPair<QString, int>> meant;
     for (const Row &row : m_db->rows("SELECT study_on, SUM(focus_secs) / 60 AS m FROM sessions GROUP BY study_on"))
         minutes[QDate::fromString(row["study_on"].toString(), Qt::ISODate)] = row["m"].toInt();
+    for (const Row &row : m_db->rows("SELECT study_on, SUM(focus_secs) / 60 AS m FROM sessions WHERE " + counted() + " GROUP BY study_on"))
+        studied[QDate::fromString(row["study_on"].toString(), Qt::ISODate)] = row["m"].toInt();
     QDate first = today;
     for (auto it = minutes.begin(); it != minutes.end(); ++it)
         first = qMin(first, it.key());
@@ -605,7 +614,7 @@ void Backend::buildProgress() {
 
     int current = 0, best = 0, hours = 0;
     for (QDate day = first; day <= today; day = day.addDays(1)) {
-        hours += minutes.value(day);
+        hours += studied.value(day);
         if (minutes.value(day) >= StreakMinutes) {
             best = qMax(best, ++current);
         } else if (day != today) {
@@ -620,7 +629,7 @@ void Backend::buildProgress() {
     QVariantList cells, months;
     int lastMonth = 0;
     for (QDate day = start; day <= end; day = day.addDays(1)) {
-        const int m = minutes.value(day);
+        const int m = studied.value(day);
         cells << QVariantMap{{"date", day.toString(Qt::ISODate)}, {"level", day > today ? -1 : m == 0 ? 0 : m < 60 ? 1 : m < 120 ? 2 : m < 210 ? 3 : 4}};
         if (day.dayOfWeek() == 1) {
             const bool fresh = day.month() != lastMonth && day.day() <= 7;
@@ -633,7 +642,7 @@ void Backend::buildProgress() {
     int most = 1;
     const Rows bySubject = m_db->rows("SELECT s.name, SUM(x.focus_secs) / 60 AS m, SUM(q.correct_count) AS c, SUM(q.wrong_count + q.blank_count) AS w FROM sessions x "
                                       "JOIN topics t ON t.id = x.topic_id JOIN subjects s ON s.id = t.subject_id LEFT JOIN question_results q ON q.session_id = x.id "
-                                      "WHERE x.study_on > ? GROUP BY s.id ORDER BY m DESC", {today.addDays(-30).toString(Qt::ISODate)});
+                                      "WHERE x.study_on > ? AND " + QString(m_settings.study.baseCounts ? "1" : "x.kind <> 'lesson'") + " GROUP BY s.id ORDER BY m DESC", {today.addDays(-30).toString(Qt::ISODate)});
     for (const Row &row : bySubject)
         most = qMax(most, row["m"].toInt());
     for (const Row &row : bySubject)
@@ -679,9 +688,12 @@ void Backend::buildProgress() {
 
 QVariantMap Backend::activityOn(const QString &date) const {
     const QDate day = QDate::fromString(date, Qt::ISODate);
-    const int minutes = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ?", {date}).toInt();
+    const int minutes = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ? AND " + counted(), {date}).toInt();
+    const int lessons = m_settings.study.baseCounts ? 0 : m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ? AND kind = 'lesson'", {date}).toInt();
     const int questions = m_db->value("SELECT COALESCE(SUM(correct_count + wrong_count + blank_count), 0) FROM question_results WHERE answered_on = ?", {date}).toInt();
-    QString text = minutes ? tr("%1 of focus").arg(duration(minutes)) : tr("nothing logged");
+    QString text = minutes ? tr("%1 of focus").arg(duration(minutes)) : lessons ? QString() : tr("nothing logged");
+    if (lessons)
+        text += (text.isEmpty() ? QString() : ", ") + tr("%1 of foundation").arg(duration(lessons));
     if (questions)
         text += ", " + tr("%Ln questions", "", questions);
     return {{"text", tr("%1: %2").arg(longDay(day), text)}};

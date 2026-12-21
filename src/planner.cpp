@@ -233,7 +233,8 @@ Fit fit(const State &state, Day day) {
                 }
         if (state.essays.on)
             available -= days / 14 * state.essays.focuses * (1 - ReviewReserve);
-        available -= std::min(state.base.lessons * 2, days * state.base.weekly / 7);
+        if (state.config.baseCounts)
+            available -= std::min(state.base.lessons * 2, days * state.base.weekly / 7);
         available = std::max(0., available);
         available *= 1 - Slack;
         result.capacity = int(available);
@@ -429,7 +430,23 @@ Extras extras(const State &state, Day day, const Used &used) {
     const Phase now = phase(state, day);
     const DayKind kind = dayKind(state, day);
     int room = capacity(state, day) - used.focuses;
-    if (room <= 0 || day < state.start || now == Phase::Over || now == Phase::Eve || kind == DayKind::Off)
+    if (capacity(state, day) <= 0 || day < state.start || now == Phase::Over || now == Phase::Eve || kind == DayKind::Off)
+        return out;
+
+    auto lesson = [&](int most) {
+        const Foundation &b = state.base;
+        if (used.lesson || b.lessons <= 0 || now != Phase::Normal || kind == DayKind::Light || most <= 0)
+            return 0;
+        const Day monday = day - day % 7;
+        const int left = b.weekly - (b.week == monday ? b.done : 0);
+        int days = 0;
+        for (Day d = day; d < monday + 7; ++d)
+            days += dayKind(state, d) != DayKind::Light && capacity(state, d) > 0;
+        return left > 0 ? std::min({2, (left + days - 1) / std::max(1, days), most}) : 0;
+    };
+    if (!state.config.baseCounts)  // on top of the day, however full it is
+        out.lesson = lesson(2);
+    if (room <= 0)
         return out;
 
     // Cards and questions wait until there is enough for a focus, or one has
@@ -485,16 +502,8 @@ Extras extras(const State &state, Day day, const Used &used) {
         }
     }
 
-    const Foundation &b = state.base;
-    if (!used.lesson && b.lessons > 0 && now == Phase::Normal && room > 0) {
-        const Day monday = day - day % 7;
-        const int left = b.weekly - (b.week == monday ? b.done : 0);
-        int days = 0;
-        for (Day d = day; d < monday + 7; ++d)
-            days += dayKind(state, d) != DayKind::Light && capacity(state, d) > 0;
-        if (left > 0)
-            out.lesson = std::min({2, (left + days - 1) / std::max(1, days), room});
-    }
+    if (state.config.baseCounts)
+        out.lesson = lesson(room);
     return out;
 }
 
@@ -510,7 +519,8 @@ QList<Task> buildDay(const State &original, Day day, const Used &before, QList<i
         room /= 2;
         kind = DayKind::Light;
     }
-    room -= before.focuses + extras(original, day, before).total();
+    const Extras beside = extras(original, day, before);
+    room -= before.focuses + beside.total() - (config.baseCounts ? 0 : beside.lesson);
 
     QList<Task> tasks;
     QSet<int> used = before.topics;

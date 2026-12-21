@@ -204,7 +204,7 @@ void Backend::closeDays(const QDate &last) {
         int planned = 0;
         if (day == m_openedOn) {
             planned = m_db->value("SELECT COALESCE(SUM(planned_focus_count), 0) FROM tasks WHERE planned_on = ? "
-                                  "AND status IN ('planned','done')", {date}).toInt();
+                                  "AND status IN ('planned','done') AND " + counted(), {date}).toInt();
             planned += reviewFocuses(m_settings.study, m_db->value("SELECT COUNT(*) FROM tasks WHERE planned_on = ? AND "
                                                                    "kind = 'review' AND status IN ('planned','done')", {date}).toInt());
         } else if (m_plan && number >= m_loaded.state.start && phase(m_loaded.state, number) != Phase::Over) {
@@ -445,7 +445,8 @@ Used Backend::usedToday(const State &ahead) const {
             if (row["kind"] != "review")
                 used.subjects[m_loaded.state.topics[topic].subject] += row["planned_focus_count"].toInt();
         }
-        used.focuses += row["planned_focus_count"].toInt();
+        if (row["kind"] != "lesson" || m_settings.study.baseCounts)
+            used.focuses += row["planned_focus_count"].toInt();
         used.reviews += row["kind"] == "review";
     }
     used.focuses += reviewFocuses(m_settings.study, used.reviews);
@@ -1129,8 +1130,10 @@ bool Backend::setDayMinutes(const QString &date, int minutes) {
         loadState();
         const int room = capacity(m_loaded.state, now);
         int used = usedToday(m_loaded.state).focuses;
+        if (room == 0)
+            m_db->run("DELETE FROM tasks WHERE planned_on = ? AND kind = 'lesson' AND status = 'planned' AND id <> ?", {date, m_timer.taskId()});
         for (const Row &task : m_db->rows("SELECT * FROM tasks WHERE planned_on = ? AND plan_id = ? AND status = 'planned' AND is_pinned = 0 "
-                                          "AND id <> ? ORDER BY position DESC", {date, m_plan, m_timer.taskId()})) {
+                                          "AND id <> ? AND " + counted() + " ORDER BY position DESC", {date, m_plan, m_timer.taskId()})) {
             if (used <= room)
                 break;
             m_db->run("DELETE FROM tasks WHERE id = ?", {task["id"]});

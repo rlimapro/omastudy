@@ -1,0 +1,13 @@
+{
+  "bar.progress": "%1/%2",
+  "tip.closed": "Omastudy is closed. Click to open it.",
+  "tip.focus": "Studying: %1",
+  "tip.break": "On a break after: %1",
+  "tip.paused": "Paused: %1",
+  "tip.focusOf": "Focus %1 of %2",
+  "tip.next": "Next: %1",
+  "tip.allDone": "Everything planned for today is done.",
+  "tip.today": { "one": "%1 of %2 focus today", "other": "%1 of %2 focuses today" },
+  "tip.hint": "Click to open Omastudy",
+  "tip.hintSession": "Click to open Omastudy, right click to pause or resume"
+}

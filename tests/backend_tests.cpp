@@ -4,6 +4,11 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "barstatus.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
 
 namespace {
 
@@ -102,6 +107,28 @@ private slots:
         start();
     }
     void cleanup() { app.reset(); }
+
+    void theBarFileFollowsTheTimer() {
+        withPlan();
+        const QString path = dir->filePath("run/omastudy-bar.json");
+        BarStatus bar(app.get(), path);
+        auto read = [&] {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+        };
+        QTRY_VERIFY(read()["open"].toBool());
+        QVERIFY(read()["planned"].toInt() > 0);
+        QVERIFY(!read()["next"].toObject()["title"].toString().isEmpty());
+        QVERIFY(!read().contains("session"));
+        QVERIFY(app->startTask(app->todayRows()->at(0)["task"].toInt()));
+        QTRY_VERIFY(read().contains("session"));
+        QCOMPARE(read()["session"].toObject()["title"].toString(), app->todayRows()->at(0)["title"].toString());
+        QVERIFY(read()["session"].toObject()["down"].toBool());
+        app->timer()->pause();
+        QTRY_VERIFY(read()["session"].toObject()["paused"].toBool());
+        bar.write(false);
+        QVERIFY(!read()["open"].toBool());
+    }
 
     void aPastedSyllabusBecomesToday() {
         QVERIFY(!app->hasPlan());

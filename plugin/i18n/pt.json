@@ -1,0 +1,13 @@
+{
+  "bar.progress": "%1/%2",
+  "tip.closed": "O Omastudy está fechado. Clique para abrir.",
+  "tip.focus": "Estudando: %1",
+  "tip.break": "No intervalo depois de: %1",
+  "tip.paused": "Pausado: %1",
+  "tip.focusOf": "Foco %1 de %2",
+  "tip.next": "Próxima: %1",
+  "tip.allDone": "Tudo o que estava planejado para hoje está feito.",
+  "tip.today": { "one": "%1 de %2 foco hoje", "many": "%1 de %2 focos hoje", "other": "%1 de %2 focos hoje" },
+  "tip.hint": "Clique para abrir o Omastudy",
+  "tip.hintSession": "Clique para abrir o Omastudy; clique direito para pausar ou retomar"
+}

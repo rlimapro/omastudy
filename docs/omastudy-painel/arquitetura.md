@@ -815,3 +815,10 @@ O usuário preferiu buscar a teoria em outras fontes. Saíram `Library`, `Fetche
 - **Documento longo** (acima de 400 mil caracteres): blocos de 300 mil, até 8, com uma página repetida. A identificação roda por bloco e junta cargos e datas; a triagem (`sonnet`, baixo, e não `opus`) escolhe as páginas do cargo, mais vizinhas e as 3 primeiras.
 - **Muitos cargos:** o campo de texto filtra a lista. Áreas com o mesmo nome de cargo aparecem com a área.
 - **Chamadas reais:** retificação nº 2 do BACEN 2024: 47 s, 3 datas incluídas, nada perdido. Edital do BACEN 2024 relido inteiro sobre o plano: 284 s, nenhuma diferença nos 130 itens. FUB 2025 (93 cargos, 62 páginas), com o limite reduzido para forçar a leitura em partes: 198 s, cargo e conteúdo certos. Um edital que passe mesmo de 400 mil caracteres não foi testado.
+
+## Widget da barra (20/12/2026, etapa 3)
+- Plugin do Omarchy em `plugin/` (`io.github.rlimapro.omastudy`), copiado para `~/.config/omarchy/plugins/`. Depois de mudar, copiar de novo.
+- O app grava `$XDG_RUNTIME_DIR/omastudy-bar.json` (`BarStatus`) a cada mudança e uma vez por minuto; ao sair, grava `open: false`. Mais de 150 s sem gravação é lido como fechado. O widget faz a contagem dos segundos sozinho.
+- Clique esquerdo executa `omastudy` (instância única); direito chama `Toggle` por D-Bus, só com foco em andamento.
+- Testes: `node plugin/tests/status.test.mjs` e `theBarFileFollowsTheTimer`.
+- Configurações é a aba `6`; o nome da tarefa no topo encolhe quando falta espaço.

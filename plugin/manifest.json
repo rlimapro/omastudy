@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.rlimapro.omastudy",
+  "name": "Omastudy",
+  "version": "1.0.0",
+  "author": "rlimapro",
+  "description": "The focus under way in Omastudy, and today's progress, on the bar.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Omastudy",
+    "description": "Time left in the focus; click to open the app, right click to pause",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  },
+  "license": "MIT"
+}

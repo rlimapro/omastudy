@@ -16,8 +16,11 @@ public:
 public slots:
     Q_SCRIPTABLE void Activate(const QString &token) { emit activated(token); }
     Q_SCRIPTABLE void Remind() { emit reminded(); }
+    // Pauses or resumes the focus under way, from the desktop's bar.
+    Q_SCRIPTABLE void Toggle() { emit toggled(); }
 
 signals:
     void activated(const QString &token);
     void reminded();
+    void toggled();
 };

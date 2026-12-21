@@ -29,6 +29,7 @@
 #include "reminders.h"
 #include "roles.h"
 #include "singleinstance.h"
+#include "barstatus.h"
 #include "sleepwatch.h"
 #include "theme.h"
 #include "translator.h"
@@ -188,6 +189,12 @@ int main(int argc, char *argv[]) {
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &backend, &Backend::shutdown);
+    BarStatus bar(&backend, look ? QString() : BarStatus::standardPath());
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &bar, [&bar] { bar.write(false); });
+    QObject::connect(&instance, &SingleInstance::toggled, &backend, [&backend] {
+        if (backend.timer()->active())
+            backend.timer()->toggle();
+    });
 
     Notifier notifier;
     SleepWatch sleep;

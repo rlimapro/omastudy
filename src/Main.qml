@@ -546,12 +546,11 @@ ApplicationWindow {
         settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
     })
     readonly property var globalKeys: [
-        { key: "1 2 3 4 5", text: qsTr("Change screens") },
+        { key: "1 2 3 4 5 6", text: qsTr("Change screens") },
         { key: "Space", text: qsTr("Start, pause or resume") },
         { key: "Enter", text: qsTr("In Today, log the session") },
         { key: "P", text: qsTr("Plans") },
         { key: "I", text: qsTr("Import a PDF") },
-        { key: "6", text: qsTr("Settings") },
         { key: "Ctrl+Z", text: qsTr("Undo") },
         { key: "Ctrl+Shift+Z", text: qsTr("Redo") },
         { key: "Esc", text: qsTr("Back") },
@@ -589,12 +588,12 @@ ApplicationWindow {
                 height: parent.height
                 visible: win.planned
                 Repeater {
-                    model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }, { page: "notebook", name: qsTr("Notebook") }]
+                    model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }, { page: "notebook", name: qsTr("Notebook") }, { page: "settings", name: qsTr("Settings") }]
                     delegate: Item {
                         id: tab
                         required property var modelData
                         required property int index
-                        readonly property bool on: win.page === modelData.page && win.screen_ !== "settings"
+                        readonly property bool on: modelData.page === "settings" ? win.screen_ === "settings" : win.page === modelData.page && win.screen_ !== "settings"
                         width: inside.implicitWidth + Ui.px(24)
                         height: tabs.height
                         Accessible.role: Accessible.PageTab
@@ -607,53 +606,41 @@ ApplicationWindow {
                             AppText { visible: !Ui.narrow || tab.on; text: tab.modelData.name; muted: !tab.on && !tabArea.containsMouse; anchors.verticalCenter: parent.verticalCenter }
                         }
                         Rectangle { visible: tab.on; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: roles.accent }
-                        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; onClicked: win.go(tab.modelData.page) }
+                        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; onClicked: tab.modelData.page === "settings" ? win.openSettings() : win.go(tab.modelData.page) }
                     }
                 }
             }
             Row {
+                id: corner
+                // What is left beside the tabs; the session's name gives way first.
+                readonly property real room: header.width - tabs.x - tabs.width - Ui.margin - Ui.px(24)
                 anchors.right: parent.right
                 anchors.rightMargin: Ui.margin
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Ui.px(12)
                 // Away from Today, the session stays in sight.
                 AppText {
+                    id: session
                     visible: backend.timer.active && win.screen_ !== "today"
                     anchors.verticalCenter: parent.verticalCenter
                     text: (backend.timer.paused ? "❙❙ " : "▸ ") + Ui.clock(backend.timer.shownSecs)
                           + (Ui.wide ? " " + (backend.sessionTask.title || "") : "")
                     color: roles.accent
-                    width: Math.min(implicitWidth, Ui.px(220))
+                    width: Math.max(0, Math.min(implicitWidth, Ui.px(220), corner.room - (planName.visible ? planName.width + corner.spacing : 0) - (when.visible ? when.implicitWidth + corner.spacing : 0)))
+                    elide: Text.ElideRight
                     Accessible.name: qsTr("Session: %1").arg(backend.sessionTask.title || "")
                     TapHandler { onTapped: win.go("today") }
                 }
                 AppText {
-                    visible: !Ui.narrow
+                    id: planName
+                    visible: !Ui.narrow && corner.room > Ui.px(160)
                     anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
                     text: backend.plan.name || ""
                     width: Math.min(implicitWidth, Ui.px(Ui.wide ? 220 : 120))
                     TapHandler { onTapped: plansPanel.open() }
                 }
-                AppText { visible: Ui.wide; anchors.verticalCenter: parent.verticalCenter; text: backend.plan.when || ""; muted: true }
-                Item {
-                    id: gear
-                    objectName: "gear"
-                    readonly property bool on: win.screen_ === "settings"
-                    width: gearRow.implicitWidth
-                    height: header.height
-                    anchors.verticalCenter: parent.verticalCenter
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Settings")
-                    Row {
-                        id: gearRow
-                        anchors.centerIn: parent
-                        spacing: Ui.px(8)
-                        KeyCap { key: "6"; anchors.verticalCenter: parent.verticalCenter }
-                        Gear { color: gear.on ? roles.accent : gearArea.containsMouse ? roles.text : roles.textMuted; anchors.verticalCenter: parent.verticalCenter }
-                    }
-                    Rectangle { visible: gear.on; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: roles.accent }
-                    MouseArea { id: gearArea; anchors.fill: parent; hoverEnabled: true; onClicked: win.openSettings() }
-                }
+                AppText { id: when; visible: Ui.wide && corner.room > Ui.px(260); anchors.verticalCenter: parent.verticalCenter; text: backend.plan.when || ""; muted: true }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: roles.border; z: -1 }
         }

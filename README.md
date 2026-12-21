@@ -20,7 +20,7 @@ Follows the Omarchy theme, text size and language, in English and Brazilian Port
 
 | Key | Action |
 | --- | --- |
-| `1` to `5` | Today, Schedule, Syllabus, Progress, Notebook |
+| `1` to `6` | Today, Schedule, Syllabus, Progress, Notebook, Settings |
 | `Space` | Start, pause or resume |
 | `Enter` | Log the session, or open what is selected |
 | `D` | Details of the task |
@@ -44,10 +44,19 @@ Follows the Omarchy theme, text size and language, in English and Brazilian Port
 | `N` / `Shift+N` / `G` / `V` | In the notebook, attach questions, new card, ask Claude, review |
 | `/` | Find a topic |
 | `P` | Plans |
-| `6` or `,` | Settings |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo, redo |
 | `?` | Every shortcut |
 | `Q` | Pause, save and quit |
+
+## On the bar
+
+`plugin/` is a widget for the Omarchy bar: the time left in the focus, or today's progress. Click to open the app, right click to pause or resume.
+
+```
+mkdir -p ~/.config/omarchy/plugins/io.github.rlimapro.omastudy
+cp -r plugin/{manifest.json,BarWidget.qml,Status.js,LICENSE,i18n} ~/.config/omarchy/plugins/io.github.rlimapro.omastudy/
+omarchy bar put io.github.rlimapro.omastudy --section right
+```
 
 ## Your data
 

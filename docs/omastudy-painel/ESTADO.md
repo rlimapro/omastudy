@@ -19,7 +19,7 @@ Especificação 1.2 em `../omastudy-spec.md`. **Etapa 1a implementada, testada e
 - Nunca conferido no desktop real: notificações e o foco ao clicar nelas, som, lembrete com o app fechado, suspensão da máquina.
 
 ## Próximas etapas
-Só resta a **3**: widget da barra (sugerido primeiro), comparar editais e outros agentes. Avisar o usuário antes de começar cada uma.
+Da **3**, o widget da barra está pronto (`plugin/`). Restam comparar editais e outros agentes (Codex). Avisar o usuário antes de começar cada uma.
 
 ## Como trabalhar no código
 - `bin/test` roda tudo; ver telas com `omarchy agent look app -- ./build/omastudy` (dados fictícios; `OMASTUDY_DEMO=empty|new|exam`).

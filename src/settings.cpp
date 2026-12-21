@@ -1,5 +1,7 @@
 #include "settings.h"
 
+#include <QDir>
+
 #include "database.h"
 
 #include <QJsonArray>
@@ -77,6 +79,16 @@ const QMap<QString, Field> &fields() {
         f["notifyTimer"] = flag(&Settings::notifyTimer);
         f["notifyStudy"] = flag(&Settings::notifyStudy);
         f["notifyEvening"] = flag(&Settings::notifyEvening);
+        f["materials"] = {[](const Settings &s) { return s.materials; },
+                          [](Settings &s, const QVariant &v) {
+                              QString path = v.toString().trimmed();
+                              if (path.startsWith("~/"))
+                                  path = QDir::homePath() + path.mid(1);
+                              if (!path.isEmpty() && !QDir::isAbsolutePath(path))
+                                  return false;
+                              s.materials = path.isEmpty() ? QString() : QDir::cleanPath(path);
+                              return true;
+                          }};
         f["evening"] = {[](const Settings &s) { return s.evening.toString("HH:mm"); },
                         [](Settings &s, const QVariant &v) { return setTime(s.evening, v); }};
         for (int day = 0; day < 7; ++day) {

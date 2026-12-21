@@ -1,0 +1,43 @@
+#pragma once
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+// What a course's PDF is made of, read from its own table of contents, the
+// way the user would look it up: the titles, and the page each one really
+// starts on. The printed page numbers are only a hint, since a course counts
+// its pages its own way; the page is where the title is found in the text.
+// The rules are in docs/omastudy-painel/materiais.md (M3 to M6).
+namespace outline {
+
+struct Section {
+    QString title;
+    int page = 0, pageEnd = 0;  // 0 when it couldn't be told
+    QString kind;               // theory, questions or summary
+};
+
+// What a file is, from its name: book, slides, summary, map, questions or
+// other; and which copy of a book, when the course gives several.
+QString kindOf(const QString &fileName);
+QString variantOf(const QString &fileName);  // "", "grifada" or "simplificada"
+// The book that a copy of it belongs to, by name: "Aula 05_Apostila".
+QString baseOf(const QString &fileName);
+QString kindOfSection(const QString &title);
+
+// The pages as pdftotext writes them, laid out and plain, form feeds apart.
+// Of the laid out text only the first pages are needed.
+QList<Section> read(const QStringList &layoutPages, const QStringList &plainPages);
+// A name for a file that has no table of contents: its own name, when that
+// says something, or else the first lines of its first page.
+QString titleOf(const QString &fileName, const QString &firstPage);
+// The name of the chapter, as it heads its contents ("PADRÕES GRASP" over
+// "Sumário"), or "".
+QString chapterOf(const QStringList &layoutPages);
+// Whether the name of a file only says where it is in its course.
+bool bareName(const QString &fileName);
+
+// Lower case, no accents, letters and digits only: what is compared.
+QString folded(const QString &text);
+
+} // namespace outline

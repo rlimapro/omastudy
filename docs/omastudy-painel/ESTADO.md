@@ -12,6 +12,8 @@ Especificação 1.2 em `../omastudy-spec.md`. **Etapa 1a implementada, testada e
 
 **Etapa 2, segunda parte (material gerado e leitor de PDF): feita e depois removida a pedido do usuário (20/12/2026).** A teoria vem de fontes fora do app. O código está no commit `6639eab`.
 
+**Materiais (21/12/2026):** os PDFs dos cursos em `~/Documents/Concursos/Multimateriais` (muda em Configurações) são lidos uma vez e ligados a cada assunto pelo Claude, para estudar e para revisar, com complemento entre cursos; `M` em Hoje, no assunto e no Edital. Regras M1–M14 em `materiais.md`. Teste real (gasta o plano): `OMASTUDY_REAL_LINKING=<pasta com cópia do omastudy.db> OMASTUDY_REAL_MATERIALS=<pasta> PLAN=<id> OUT=<arquivo> QTEST_FUNCTION_TIMEOUT=21600000 build/materials_tests theRealLinking`.
+
 **Casos de fronteira** revisados em 20/12/2026 por dois agentes; 40 correções.
 
 ## Falta na 1a

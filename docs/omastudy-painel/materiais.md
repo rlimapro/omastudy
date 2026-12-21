@@ -1,0 +1,44 @@
+# Materiais: os PDFs dos cursos ligados a cada assunto (21/12/2026)
+
+O usuário estuda por PDFs de cursinho (Estratégia e outros). O app lê a pasta desses PDFs uma vez, devagar e em segundo plano, e liga cada assunto do edital às partes que o ensinam, para estudar e para revisar. O Claude faz a ligação; o usuário corrige à mão o que quiser.
+
+Código: `src/library.{h,cpp}` (leitura, ligação, telas), `src/outline.{h,cpp}` (sumário e páginas), `src/schema/8.sql`, `src/ai/material_folders.*` e `src/ai/materials.*`, `src/MaterialsPage.qml`, `src/MaterialsPanel.qml`. Testes em `tests/materials_tests.cpp` e `materialsFromTheKeyboard` em `tests/edgewin_tests.cpp`.
+
+## Regras
+
+**M1. A pasta.** Por padrão `~/Documents/Concursos/Multimateriais`, com uma pasta por curso (o "pacote"): `BACEN/…`, `DATAPREV/…`. Muda em Configurações → Materiais; `~/` vale. A pasta padrão é guardada como "nenhuma escolha", para seguir a pasta pessoal.
+
+**M2. Só leitura, só PDF.** Os arquivos nunca são copiados, movidos ou alterados. O texto sai do `pdftotext` (poppler), no computador, sem custo: as 6 primeiras páginas com layout (para o sumário) e o texto inteiro (para achar as páginas). Vídeos e outros arquivos são ignorados por enquanto. PDF sem texto (só imagem) ou ilegível fica de fora e aparece em "Deixados de fora".
+
+**M3. O tipo pelo nome.** Livro ("apostila", ou o padrão `N. Título` dos pacotes novos), slides, mapa mental, resumo, questões, outro. Na ordem de um assunto, o livro vem antes de resumo, mapa e slides. O título é o nome do arquivo; quando o nome só diz a posição no curso ("Aula 03_007_Slide"), são as primeiras linhas da capa, até o sumário.
+
+**M4. Cópias.** "Grifada" e "Simplificada" são a mesma aula do livro e vão com ele (o painel diz "também grifada"); arquivos com o mesmo texto contam uma vez. Cópias não são enviadas ao Claude.
+
+**M5. O sumário.** Os PDFs não têm marcadores; o sumário impresso é lido numa das 6 primeiras páginas: linhas com pontilhado e número de página, ou numeradas sob "Sumário/Índice/Conteúdo". Partes de questões (questões comentadas, lista, gabarito, simulado) são marcadas e não são ligadas aos assuntos. Arquivo sem sumário vai inteiro, com o começo do texto, sem as saudações.
+
+**M6. A página de cada parte.** A página impressa nem sempre é a do PDF: cada título é procurado no texto, como título de página, a partir da parte anterior. Um deslocamento só é usado quando a maioria das partes concorda. A parte vai até a página antes da seguinte.
+
+**M7. Pastas e disciplinas.** Primeiro o Claude diz, pasta por pasta, de quais disciplinas do plano ela ensina algo (com os títulos dos arquivos e das partes), ou nenhuma. Pasta sem nada do edital não entra nas ligações e aparece em "Deixados de fora". Até 40 pastas por pedido.
+
+**M8. Assuntos e partes.** Depois, disciplina por disciplina, o Claude recebe os assuntos (com o texto do edital) e as partes das pastas daquela disciplina (até 90 mil caracteres por pedido; o resto vai num pedido seguinte) e devolve as partes de cada assunto, de todos os cursos. "Parcial": a parte trata só de um pedaço do assunto. "Dúvida": o usuário deve conferir; vai para "Para ver" na página de Materiais. Modelo Sonnet, esforço médio; nas pastas, esforço baixo.
+
+**M9. Estudar ou revisar.** O Passo Estratégico (pelo caminho ou pela capa), resumos e mapas mentais são "para revisar"; o resto, "para estudar". A tarefa de teoria abre o primeiro "para estudar"; a revisão e as questões abrem o primeiro "para revisar", ou o livro se não houver.
+
+**M10. Curso principal.** O plano tem um curso principal: o escolhido em Materiais, ou o pacote cujo nome está no nome do plano, ou o que mais cobre. Os PDFs dele vêm primeiro; os de outro curso trazem "Complementado · <curso>". A página de Materiais conta, por disciplina, os assuntos com material e quantos usam outro curso.
+
+**M11. À mão.** No painel do assunto (`M` em Hoje, no assunto e em Materiais → Enter): Enter abre, `N` liga uma parte procurando pelo título (sem acento), `E` troca estudar/revisar, `C` confirma a dúvida, `Del` tira. Tudo se desfaz com Ctrl+Z. Uma ligação tirada fica marcada e o Claude não a devolve nas leituras seguintes; ligar de novo à mão a recupera.
+
+**M12. Abrir na página.** Pelo leitor de PDF padrão do sistema: Papers, Evince, Atril e Xreader com `-i` (página do PDF), Okular `-p`, Zathura `-P`; outro leitor abre o arquivo no começo. Arquivo que saiu da pasta aparece riscado, "fora da pasta", e avisa em vez de abrir.
+
+**M13. Avisos.** Sem travar o app: pasta inexistente, pasta vazia, nenhum PDF, nada a ver com o edital, sem `pdftotext`, plano sem edital, Claude indisponível (pausa; "Continuar" retoma de onde parou). A pasta inexistente já aparece em Configurações.
+
+**M14. Ler de novo.** Só arquivos novos ou alterados (tamanho e data) são lidos; os que saíram da pasta saem do índice. Os assuntos já ligados só são enviados de novo com as partes de arquivos novos. Pausa a qualquer momento; o que já foi lido fica. Ao fim, notificação "Materiais ligados" se o app não estiver em foco.
+
+## Custo medido
+
+Rodada real de 21/12/2026, numa cópia do banco com o plano do BACEN (11 disciplinas, 131 assuntos) e a pasta Multimateriais (973 PDFs, 4,4 GB):
+- Leitura local: cerca de 3,5 minutos (780 PDFs, 193 cópias, 3.563 partes), sem custo.
+- Ligação: 13 pedidos ao Claude (1 de pastas e 1 a 2 por disciplina), cerca de 2,5 minutos.
+- Plano: a janela de 5 horas foi de 17% a 26% com as duas rodadas e o trabalho de programação no mesmo plano; a semana foi de 59% a 60%. Uma leitura completa custa no máximo uns 5% da janela de 5 horas e menos de 1% da semana.
+- Resultado: 122 de 131 assuntos com material, 58 complementados por outro curso, 1.177 ligações, 92 marcadas para conferir. Sem material: comunicação dos atos administrativos, oferta e demanda, SAML/OAuth2/OIDC, privacidade por padrão, tratamento de incidentes, IaC, monitoramento, Puppet/Ansible e, numa das rodadas, redes LAN/WAN/SDN (o Claude varia entre rodadas nos casos de fronteira).
+- Pastas deixadas de fora, com razão: Ética e LAI, Discursivas, Sistema Financeiro Nacional, LGPD e Inglês da Dataprev.

@@ -10,6 +10,7 @@
 #include "demo.h"
 #include "essays.h"
 #include "importer.h"
+#include "library.h"
 #include "notebook.h"
 #include "languagechoice.h"
 #include "roles.h"
@@ -34,6 +35,8 @@ struct Win {
     std::unique_ptr<Essays> essays;
     ScriptedAgent helper{QFINDTESTDATA("data/import")};
     std::unique_ptr<Notebook> notebook;
+    ScriptedAgent librarian{QFINDTESTDATA("data/import")};
+    std::unique_ptr<Library> library;
     QQmlApplicationEngine engine;
     QStringList warnings;
     QQuickWindow *window = nullptr;
@@ -43,11 +46,12 @@ struct Win {
         importer = std::make_unique<Importer>(&backend, &agent, &picker, dir.path() + "/data", &clock);
         essays = std::make_unique<Essays>(&backend, &examiner, &clock);
         notebook = std::make_unique<Notebook>(&backend, &helper, &clock);
+        library = std::make_unique<Library>(&backend, &librarian, &clock);
         if (prepare) prepare(*this);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &e) { for (auto &x : e) warnings << x.toString(); });
         QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         QObject::connect(&translator, &Translator::changed, &backend, &Backend::refresh);
-        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}, {"notebook", notebook.get()}}) engine.rootContext()->setContextProperty(n, o);
+        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}, {"notebook", notebook.get()}, {"library", library.get()}}) engine.rootContext()->setContextProperty(n, o);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -62,7 +66,7 @@ struct Win {
     QObject *it(const char *n) { if (auto *o = window->findChild<QObject *>(n)) return o; return item(window->contentItem(), n); }
     QString said() { return window->property("notice").toString(); }
     void shot(const QString &n) { QTest::qWait(250); window->grabWindow().save(qEnvironmentVariable("SHOTS") + "/" + n + ".png"); }
-    QString openPanels() { QStringList o; for (auto n : {"logPanel","taskPanel","swapPanel","hoursPanel","plansPanel","newPlanPanel","itemPanel","pastePanel","searchPanel","confirmPanel","importPlanPanel","pagePanel","shortcutsPanel"}) if (open(n)) o << n; return o.join(','); }
+    QString openPanels() { QStringList o; for (auto n : {"logPanel","taskPanel","swapPanel","hoursPanel","plansPanel","newPlanPanel","itemPanel","pastePanel","searchPanel","confirmPanel","importPlanPanel","pagePanel","shortcutsPanel","materialsPanel"}) if (open(n)) o << n; return o.join(','); }
     void closeAll() { for (int i = 0; i < 4 && !openPanels().isEmpty(); ++i) { key(Qt::Key_Escape); QTest::qWait(30); } }
     void draft() { importer->openText(text()); importer->agree(); QTRY_COMPARE(importer->step(), QString("role")); importer->pickRole("Analista de Sistemas"); QTRY_COMPARE(importer->step(), QString("draft")); for (int a = importer->nextPending(-1); a >= 0; a = importer->nextPending(-1)) importer->settle(importer->rows()->at(a), true); }
     void plan(const QString &name = "A", const QString &syl = "# Port\nCrase\nVerbo\n# Eng\nTestes\nGit\n# Redes\nDNS\nTCP\n") { backend.createPlan(name, 5, {}, {}); backend.setVisiting(true); if (!syl.isEmpty()) backend.paste(syl, {}); backend.setVisiting(false); }
@@ -369,6 +373,48 @@ private slots:
         QTRY_COMPARE(w.screen(), QString("syllabus"));
         QCOMPARE(w.backend.database()->value("SELECT exam_on FROM plans WHERE is_active = 1").toString(), QString("2027-06-20"));
         CLEAN(w);
+    }
+    void materialsFromTheKeyboard() {
+        QList<int> pages;
+        Win w([&](Win &w) {
+            w.plan();
+            QDir(w.dir.path()).mkpath("pdfs/BACEN/Redes");
+            QFile pdf(w.dir.path() + "/pdfs/BACEN/Redes/a.pdf"); QVERIFY(pdf.open(QIODevice::WriteOnly)); pdf.close();
+            QVERIFY(w.library->setFolder(w.dir.path() + "/pdfs"));
+            w.library->setOpener([&](const QString &, int page) { pages << page; return true; });
+            Database *db = w.backend.database();
+            const int file = db->insert("material_files", {{"path", "BACEN/Redes/a.pdf"}, {"package", "BACEN"}, {"folder", "BACEN/Redes"}, {"title", "Aula 1 - Protocolos"}, {"kind", "book"}, {"pages", 9}, {"size", 0}, {"modified", 0}, {"read_at", 1}});
+            db->insert("material_sections", {{"file_id", file}, {"position", 1}, {"title", "DNS e seus registros"}, {"page_start", 2}, {"page_end", 5}, {"kind", "theory"}});
+            const int dns = db->value("SELECT id FROM topics WHERE name = 'DNS'").toInt(), tcp = db->value("SELECT id FROM topics WHERE name = 'TCP'").toInt();
+            db->run("INSERT INTO material_links(topic_id, path, section, page_start, page_end, role, doubt, origin) VALUES(?, 'BACEN/Redes/a.pdf', 'DNS e seus registros', 2, 5, 'study', 1, 'agent')", {dns});
+            for (const int t : {dns, tcp}) db->run("INSERT INTO material_checks(topic_id, asked_at) VALUES(?, 1)", {t});
+            w.library->refresh();
+        });
+        w.type("3m"); QCOMPARE(w.screen(), QString("materials"));
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais");
+        // Gaps first: TCP has nothing; Enter shows it, N links one by hand.
+        w.key(Qt::Key_Return); QTRY_VERIFY(w.open("materialsPanel"));
+        QCOMPARE(w.panel("materialsPanel")->property("links").toList().size(), 0);
+        w.type("n"); QVERIFY(w.panel("materialsPanel")->property("adding").toBool());
+        w.type("registros"); QTRY_COMPARE(w.panel("materialsPanel")->property("found").toList().size(), 1);
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais-ligar");
+        w.key(Qt::Key_Return); QTRY_VERIFY(!w.panel("materialsPanel")->property("adding").toBool());
+        QCOMPARE(w.panel("materialsPanel")->property("links").toList().size(), 1);
+        w.key(Qt::Key_Return); QCOMPARE(pages, QList<int>{2});
+        w.type("e"); QTRY_COMPARE(w.panel("materialsPanel")->property("links").toList()[0].toMap()["role"].toString(), QString("review"));
+        w.key(Qt::Key_Delete); QTRY_COMPARE(w.panel("materialsPanel")->property("links").toList().size(), 0);
+        w.key(Qt::Key_Escape); QTRY_VERIFY(!w.open("materialsPanel"));
+        QCOMPARE(w.screen(), QString("materials"));
+        // The doubt on DNS, then confirmed.
+        w.key(Qt::Key_Down); w.key(Qt::Key_Return); QTRY_VERIFY(w.open("materialsPanel"));
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais-assunto");
+        w.type("c"); QTRY_COMPARE(w.panel("materialsPanel")->property("links").toList()[0].toMap()["doubt"].toBool(), false);
+        w.key(Qt::Key_Escape); QTRY_VERIFY(!w.open("materialsPanel"));
+        w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("syllabus"));
+        // From the topic and from Today.
+        w.type("1m"); QTest::qWait(30);
+        QVERIFY(w.open("materialsPanel") || !w.said().isEmpty());
+        w.closeAll(); CLEAN(w);
     }
     void toastUnderPanel() { Win w([](Win &w) { w.plan(); w.draft(); w.backend.startTask(w.backend.todayRows()->at(0)["task"].toInt()); }); w.type("i"); w.key(Qt::Key_Return, Qt::ControlModifier); w.key(Qt::Key_Return, Qt::ControlModifier); QTRY_VERIFY(w.open("importPlanPanel")); w.key(Qt::Key_Tab); w.key(Qt::Key_Return); QTest::qWait(60); qInfo() << w.openPanels() << w.said(); w.shot("criar-com-sessao"); CLEAN(w); }
 };

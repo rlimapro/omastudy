@@ -293,7 +293,7 @@ private slots:
     }
     void restoreOldVersion() {
         withPlan(); Backups b(dir->path() + "/backups"); b.makeDaily(*app->database(), QDate(2027, 1, 1));
-        { QSqlDatabase o = QSqlDatabase::addDatabase("QSQLITE", "v"); o.setDatabaseName(b.folder() + "/omastudy-2027-01-01.db"); QVERIFY(o.open()); QSqlQuery q(o); for (const char *t : {"mistake_attempts", "mistakes", "flashcards", "summaries"}) QVERIFY(q.exec(QString("DROP TABLE %1").arg(t))); QVERIFY(q.exec("ALTER TABLE topics DROP COLUMN learn_order")); QVERIFY(q.exec("ALTER TABLE plans DROP COLUMN is_goal")); QVERIFY(q.exec("ALTER TABLE plans DROP COLUMN notice_out")); QVERIFY(q.exec("PRAGMA user_version=1")); }
+        { QSqlDatabase o = QSqlDatabase::addDatabase("QSQLITE", "v"); o.setDatabaseName(b.folder() + "/omastudy-2027-01-01.db"); QVERIFY(o.open()); QSqlQuery q(o); for (const char *t : {"mistake_attempts", "mistakes", "flashcards", "summaries", "material_links", "material_checks", "material_folders", "material_sections", "material_files"}) QVERIFY(q.exec(QString("DROP TABLE %1").arg(t))); QVERIFY(q.exec("ALTER TABLE plans DROP COLUMN material_package")); QVERIFY(q.exec("ALTER TABLE topics DROP COLUMN learn_order")); QVERIFY(q.exec("ALTER TABLE plans DROP COLUMN is_goal")); QVERIFY(q.exec("ALTER TABLE plans DROP COLUMN notice_out")); QVERIFY(q.exec("PRAGMA user_version=1")); }
         QSqlDatabase::removeDatabase("v");
         QVERIFY(app->restoreBackup("omastudy-2027-01-01.db")); QVERIFY(app->hasPlan()); QVERIFY(!app->canUndo());
         app->set("focus", 30); app->undo(); QCOMPARE(app->settings()["focus"].toInt(), 25);

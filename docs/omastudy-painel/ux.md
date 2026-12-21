@@ -732,3 +732,6 @@ Vale sobre as descrições de layout anteriores. As cores continuam vindo do tem
 - **Desempenho:** as últimas 26 semanas ao lado dos quatro números; medidores finos (`Meter`) em duas colunas.
 - **Rodapé:** só os atalhos que nenhum botão da tela já mostra (`offered`, em `Main.qml`); `?` mostra todos.
 - Texto um ponto maior que o tamanho do Omarchy; medidas seguem o tamanho do Omarchy (`Ui.unit`).
+
+## Materiais (21/12/2026, a pedido do usuário)
+Nova página **Materiais** (`M` no Edital, ou "Ver os materiais" em Configurações): botão "Ler a pasta" / "Pausar" / "Continuar" (Espaço), progresso, avisos em cor de alerta, totais, curso principal, uma barra por disciplina (assuntos com material) e a lista "Para ver" (sem material primeiro, depois as dúvidas; ↑/↓ e Enter). Painel **Materiais** do assunto (`M` em Hoje e no assunto): cada material com tipo, uso, páginas e marcas ("Complementado · curso", "em parte", "confira", "fora da pasta"); Enter abre na página, `N` liga outro, `E` troca estudar/revisar, `C` confirma, `Del` tira. Detalhes da tarefa ganham "Abrir o material". Regras em `materiais.md`.

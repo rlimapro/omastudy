@@ -1,0 +1,407 @@
+#include "library.h"
+#include "outline.h"
+
+#include <QDirIterator>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QPainter>
+#include <QPdfWriter>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+
+namespace {
+
+QStringList pages(const QString &file, bool layout, int last = 0) {
+    QProcess p;
+    QStringList args;
+    if (layout)
+        args << "-layout";
+    if (last)
+        args << "-l" << QString::number(last);
+    p.start("pdftotext", args << file << "-");
+    p.waitForFinished(120000);
+    QStringList out = QString::fromUtf8(p.readAllStandardOutput()).split('\f');
+    if (!out.isEmpty() && out.last().trimmed().isEmpty())
+        out.removeLast();
+    return out;
+}
+
+// A PDF with these pages of text, one line under the other.
+void writePdf(const QString &path, const QList<QStringList> &pages) {
+    QDir().mkpath(QFileInfo(path).path());
+    QPdfWriter writer(path);
+    writer.setResolution(72);
+    QPainter painter(&writer);
+    QFont font("DejaVu Sans");
+    font.setPixelSize(11);
+    painter.setFont(font);
+    for (int p = 0; p < pages.size(); ++p) {
+        if (p)
+            writer.newPage();
+        int y = 40;
+        for (const QString &line : pages[p]) {
+            painter.drawText(40, y, line);
+            y += 16;
+        }
+    }
+}
+
+QStringList body(const QString &title, int lines = 30) {
+    QStringList out{title};
+    for (int i = 0; i < lines; ++i)
+        out << QString("Texto de estudo sobre %1, linha %2, com palavras bastantes para ler.").arg(title.toLower()).arg(i);
+    return out;
+}
+
+// Answers what it is asked by what the test says, at once.
+class Canned : public Agent {
+public:
+    std::function<QJsonObject(const Request &)> answer;
+    QList<Request> asked;
+    QString trouble;
+    void ask(const Request &request) override {
+        asked << request;
+        QTimer::singleShot(0, this, [this, request] {
+            if (!trouble.isEmpty())
+                return emit failed(trouble, 0, {});
+            emit answered(answer(request));
+        });
+    }
+    void cancel() override {}
+};
+
+// The numbers of the lines that start with a mark and say something.
+QList<int> numbered(const QString &prompt, const QString &mark, const QString &wanted) {
+    QList<int> out;
+    for (const QString &line : prompt.split('\n'))
+        if (line.startsWith(mark) && line.contains(wanted, Qt::CaseInsensitive))
+            out << line.mid(mark.size()).section(':', 0, 0).toInt();
+    return out;
+}
+
+} // namespace
+
+class MaterialsTests : public QObject {
+    Q_OBJECT
+
+    std::unique_ptr<QTemporaryDir> dir, root;
+    std::unique_ptr<FixedClock> clock;
+    std::unique_ptr<Backend> app;
+    std::unique_ptr<Canned> agent;
+    std::unique_ptr<Library> library;
+    QList<QPair<QString, int>> opened;
+
+    Database *db() const { return app->database(); }
+    int count(const QString &sql) const { return db()->value(sql).toInt(); }
+    int topic(const QString &name) const { return db()->value("SELECT id FROM topics WHERE name = ?", {name}).toInt(); }
+    bool finish() {
+        library->start();
+        return QTest::qWaitFor([&] { return library->busy().isEmpty() || library->busy() == "paused"; }, 20000);
+    }
+    // Two courses: the main one teaches DNS and TCP; the other has a review of
+    // DNS, and a folder of law, out of this syllabus.
+    void lay() {
+        const QString r = root->path();
+        writePdf(r + "/BACEN/Redes/Aula 01_Apostila.pdf",
+                 {{"Aula 01 - Protocolos", "Sumário", "1. DNS ........................ 2", "2. TCP e UDP .................. 3", "3. Questões comentadas ......... 4"},
+                  body("DNS"), body("TCP e UDP"), body("Questões comentadas")});
+        writePdf(r + "/BACEN/Redes/Aula 01_Apostila_Grifada.pdf",
+                 {{"Aula 01 - Protocolos", "Sumário", "1. DNS ........................ 2", "2. TCP e UDP .................. 3"}, body("DNS"), body("TCP e UDP")});
+        writePdf(r + "/DATAPREV/Passo-Estrategico/Redes/Passo Estratégico - DNS.pdf", {body("Passo Estratégico - DNS em revisão"), body("DNS resumo")});
+        writePdf(r + "/DATAPREV/Direito Civil/Aula 00.pdf", {body("Contratos"), body("Obrigações")});
+        QFile video(r + "/BACEN/Redes/aula.mp4");
+        QVERIFY(video.open(QIODevice::WriteOnly));
+    }
+    // Folders by what their line says; links by the topic and the part.
+    QJsonObject answer(const Agent::Request &request) {
+        const QString p = request.prompt;
+        if (p.contains("TAREFA: material_folders")) {
+            QJsonArray folders;
+            for (const QString &line : p.split('\n'))
+                if (line.startsWith("P")) {
+                    const int n = line.mid(1).section(':', 0, 0).toInt();
+                    folders << QJsonObject{{"numero", n}, {"disciplinas", line.contains("Direito Civil") ? QJsonArray{} : QJsonArray{1}}};
+                }
+            return {{"pastas", folders}};
+        }
+        QJsonArray topics;
+        for (const char *name : {"DNS", "TCP"}) {
+            QJsonArray picks;
+            for (const int m : numbered(p, "M", name))
+                picks << QJsonObject{{"numero", m}, {"parcial", false}};
+            for (const int a : numbered(p, "A", name))
+                topics << QJsonObject{{"numero", a}, {"materiais", picks}, {"duvida", QString(name) == "TCP"}};
+        }
+        return {{"assuntos", topics}};
+    }
+
+private slots:
+    void init() {
+        dir = std::make_unique<QTemporaryDir>();
+        root = std::make_unique<QTemporaryDir>();
+        clock = std::make_unique<FixedClock>(QDateTime(QDate(2026, 12, 21), QTime(19, 0)));
+        app = std::make_unique<Backend>(dir->path(), clock.get());
+        app->open();
+        QVERIFY(app->createPlan("BACEN", 2, {}, {}) > 0);
+        app->setVisiting(true);
+        QVERIFY(app->paste("# Redes\nDNS\nTCP\nIPv6\n", {}));
+        app->setVisiting(false);
+        agent = std::make_unique<Canned>();
+        agent->answer = [this](const Agent::Request &r) { return answer(r); };
+        library = std::make_unique<Library>(app.get(), agent.get(), clock.get());
+        opened.clear();
+        library->setOpener([this](const QString &file, int page) { opened << qMakePair(file, page); return true; });
+        QVERIFY(library->setFolder(root->path()));
+    }
+    void cleanup() {
+        library.reset();
+        agent.reset();
+        app.reset();
+    }
+
+    void aFolderOfNoUseIsSaid() {
+        QVERIFY(finish());
+        QCOMPARE(library->property("problem").toString().contains("empty"), true);
+        QFile mp4(root->path() + "/aula.mp4");
+        QVERIFY(mp4.open(QIODevice::WriteOnly));
+        mp4.close();
+        QVERIFY(finish());
+        QVERIFY(library->problem().contains("PDF"));
+        QVERIFY(library->setFolder(root->path() + "/nowhere"));
+        QVERIFY(library->problem().contains("isn't there"));
+        QVERIFY(finish());
+        QVERIFY(library->problem().contains("isn't there"));
+        // Only what has nothing to do with the syllabus.
+        QVERIFY(library->setFolder(root->path()));
+        writePdf(root->path() + "/DATAPREV/Direito Civil/Aula 00.pdf", {body("Contratos")});
+        QVERIFY(finish());
+        QVERIFY2(library->problem().contains("Nothing in"), qPrintable(library->problem()));
+        QCOMPARE(count("SELECT COUNT(*) FROM material_links"), 0);
+        // The agent's trouble pauses, and says so.
+        agent->trouble = "limit";
+        db()->run("DELETE FROM material_folders");
+        QVERIFY(finish());
+        QCOMPARE(library->busy(), QString("paused"));
+        QVERIFY(!library->problem().isEmpty());
+    }
+
+    void theFolderIsReadAndLinked() {
+        lay();
+        QSignalSpy undo(app.get(), &Backend::changed);
+        QVERIFY(finish());
+        QCOMPARE(library->problem(), QString());
+        // Files: the mp4 is left out, the marked copy goes with its book.
+        QCOMPARE(count("SELECT COUNT(*) FROM material_files"), 4);
+        QCOMPARE(db()->value("SELECT copy_of FROM material_files WHERE path LIKE '%Grifada%'").toString(), QString("BACEN/Redes/Aula 01_Apostila.pdf"));
+        QCOMPARE(count("SELECT review FROM material_files WHERE path LIKE '%Passo%'"), 1);
+        const Rows sections = db()->rows("SELECT s.title, s.page_start, s.kind FROM material_sections s JOIN material_files f ON f.id = s.file_id WHERE f.path = 'BACEN/Redes/Aula 01_Apostila.pdf' ORDER BY position");
+        QCOMPARE(sections.size(), 3);
+        QCOMPARE(sections[0]["title"].toString(), QString("DNS"));
+        QCOMPARE(sections[0]["page_start"].toInt(), 2);
+        QCOMPARE(sections[1]["page_start"].toInt(), 3);
+        QCOMPARE(sections[2]["kind"].toString(), QString("questions"));
+        // Questions aren't sent to be linked; the folder of law isn't either.
+        const QString asked = agent->asked.last().prompt;
+        QVERIFY(!asked.contains("Questões comentadas"));
+        QVERIFY(!asked.contains("Contratos"));
+        QCOMPARE(db()->value("SELECT subjects FROM material_folders WHERE folder = 'DATAPREV/Direito Civil'").toString(), QString("[]"));
+
+        // DNS: the book to study, first; the other course's review after, marked.
+        const QVariantList dns = library->linksOf(topic("DNS"));
+        QCOMPARE(dns.size(), 2);
+        QCOMPARE(dns[0].toMap()["section"].toString(), QString("DNS"));
+        QCOMPARE(dns[0].toMap()["role"].toString(), QString("study"));
+        QCOMPARE(dns[0].toMap()["complement"].toBool(), false);
+        QCOMPARE(dns[0].toMap()["copies"].toString(), QString("grifada"));
+        QCOMPARE(dns[1].toMap()["role"].toString(), QString("review"));
+        QCOMPARE(dns[1].toMap()["complement"].toBool(), true);
+        QCOMPARE(dns[1].toMap()["package"].toString(), QString("DATAPREV"));
+        QCOMPARE(library->linksOf(topic("TCP")).constFirst().toMap()["doubt"].toBool(), true);
+
+        const QVariantMap view = library->view();
+        QCOMPARE(view["linked"].toInt(), 2);
+        QCOMPARE(view["topics"].toInt(), 3);
+        QCOMPARE(view["complemented"].toInt(), 1);
+        QCOMPARE(view["gaps"].toList().size(), 1);
+        QCOMPARE(view["gaps"].toList()[0].toMap()["name"].toString(), QString("IPv6"));
+        QCOMPARE(view["doubts"].toList().size(), 1);
+        QCOMPARE(view["main"].toString(), QString("BACEN"));
+        QCOMPARE(view["unrelated"].toStringList(), QStringList{"DATAPREV/Direito Civil"});
+
+        // Opened at the page; the main course is the user's to choose.
+        QVERIFY(library->open(dns[0].toMap()["link"].toInt()));
+        QCOMPARE(opened.last().second, 2);
+        QVERIFY(opened.last().first.endsWith("BACEN/Redes/Aula 01_Apostila.pdf"));
+        QVERIFY(library->setMain("DATAPREV"));
+        QCOMPARE(library->linksOf(topic("DNS")).constFirst().toMap()["package"].toString(), QString("DATAPREV"));
+        QCOMPARE(library->linksOf(topic("DNS")).constFirst().toMap()["complement"].toBool(), false);
+    }
+
+    // The real folder and the real Claude, on a copy of a database: by hand,
+    // OMASTUDY_REAL_LINKING=<folder with omastudy.db> and OMASTUDY_REAL_MATERIALS=<root>.
+    // It spends the plan, once. OUT=<file> gets every link, topic by topic.
+    void theRealLinking() {
+        const QString data = qEnvironmentVariable("OMASTUDY_REAL_LINKING"), materials = qEnvironmentVariable("OMASTUDY_REAL_MATERIALS");
+        if (data.isEmpty() || materials.isEmpty())
+            QSKIP("By hand only");
+        SystemClock real;
+        Backend backend(data, &real);
+        backend.open();
+        if (qEnvironmentVariableIsSet("PLAN"))
+            QVERIFY(backend.activatePlan(qEnvironmentVariableIntValue("PLAN")));
+        Agent claude;
+        Library library(&backend, &claude, &real);
+        QVERIFY(library.setFolder(materials));
+        QElapsedTimer took;
+        took.start();
+        QString last;
+        connect(&library, &Library::progressed, this, [&] {
+            const QString now = QString("%1 %2/%3 %4").arg(library.busy()).arg(library.done()).arg(library.total()).arg(library.current());
+            if (now.section(' ', 0, 1) != last.section(' ', 0, 1))
+                qInfo().noquote() << QString::number(took.elapsed() / 1000) + "s" << now;
+            last = now;
+        });
+        library.start();
+        QVERIFY(QTest::qWaitFor([&] { return library.busy().isEmpty() || library.busy() == "paused"; }, 6 * 3600 * 1000));
+        qInfo().noquote() << "took" << took.elapsed() / 1000 << "s; problem:" << library.problem();
+        const QVariantMap view = library.view();
+        for (const char *key : {"files", "copies", "sections", "topics", "linked", "complemented", "main"})
+            qInfo().noquote() << key << view[key].toString();
+        for (const QVariant &s : view["subjects"].toList())
+            qInfo().noquote() << s.toMap()["name"].toString() << s.toMap()["linked"].toInt() << "/" << s.toMap()["topics"].toInt() << "compl." << s.toMap()["complemented"].toInt();
+        if (const QString out = qEnvironmentVariable("OUT"); !out.isEmpty()) {
+            QFile file(out);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+            QTextStream text(&file);
+            Database *db = backend.database();
+            for (const Row &f : db->rows("SELECT folder, subjects FROM material_folders ORDER BY folder"))
+                text << "PASTA " << f["folder"].toString() << " -> " << f["subjects"].toString() << "\n";
+            for (const Row &t : db->rows("SELECT DISTINCT t.id, t.name, ps.label FROM topics t JOIN syllabus_item_topics st ON st.topic_id = t.id JOIN syllabus_items si ON si.id = st.item_id "
+                                         "JOIN plan_subjects ps ON ps.id = si.plan_subject_id WHERE ps.plan_id = ? AND si.removed_at IS NULL ORDER BY ps.position, si.position", {backend.planId()})) {
+                text << "\n## " << t["label"].toString() << " · " << t["name"].toString() << "\n";
+                for (const QVariant &l : library.linksOf(t["id"].toInt())) {
+                    const QVariantMap m = l.toMap();
+                    text << "  - [" << m["roleName"].toString() << (m["complement"].toBool() ? ", complemento " + m["package"].toString() : QString())
+                         << (m["partial"].toBool() ? ", parcial" : "") << (m["doubt"].toBool() ? ", DÚVIDA" : "") << "] " << m["path"].toString() << " · "
+                         << m["section"].toString() << " · " << m["pages"].toString() << "\n";
+                }
+            }
+        }
+    }
+
+    void theUserSetsTheLinksRight() {
+        lay();
+        QVERIFY(finish());
+        const int dns = topic("DNS"), ipv6 = topic("IPv6");
+        const int book = library->linksOf(dns).constFirst().toMap()["link"].toInt();
+        // Removed, and undone.
+        QVERIFY(library->unlink(book));
+        QCOMPARE(library->linksOf(dns).size(), 1);
+        app->undo();
+        QCOMPARE(library->linksOf(dns).size(), 2);
+        QVERIFY(library->unlink(book));
+        // Linked by hand, found by part of a name without its accents.
+        const QVariantList found = library->find("estrategico");
+        QVERIFY(!found.isEmpty());
+        QVERIFY(library->link(ipv6, found[0].toMap()["section"].toInt(), found[0].toMap()["file"].toInt(), "study"));
+        QCOMPARE(library->linksOf(ipv6).size(), 1);
+        QCOMPARE(library->linksOf(ipv6)[0].toMap()["mine"].toBool(), true);
+        QVERIFY(library->setRole(library->linksOf(ipv6)[0].toMap()["link"].toInt(), "review"));
+        QCOMPARE(library->linksOf(ipv6)[0].toMap()["role"].toString(), QString("review"));
+        const int tcp = library->linksOf(topic("TCP"))[0].toMap()["link"].toInt();
+        QVERIFY(library->confirm(tcp));
+        QCOMPARE(library->linksOf(topic("TCP"))[0].toMap()["doubt"].toBool(), false);
+
+        // Read again: nothing new is read or asked, and the removed stays out.
+        const int asks = agent->asked.size();
+        const qint64 read = db()->value("SELECT MAX(read_at) FROM material_files").toLongLong();
+        clock->advance(3600);
+        QVERIFY(finish());
+        QCOMPARE(agent->asked.size(), asks);
+        QCOMPARE(db()->value("SELECT MAX(read_at) FROM material_files").toLongLong(), read);
+        QCOMPARE(library->linksOf(dns).size(), 1);
+        // A new file: only it is read, and the topics are asked about it.
+        writePdf(root->path() + "/BACEN/Redes/Aula 02_Apostila.pdf", {{"Aula 02", "Sumário", "1. DNS reverso .............. 2"}, body("DNS reverso")});
+        QVERIFY(finish());
+        QCOMPARE(agent->asked.size(), asks + 1);
+        QCOMPARE(count("SELECT COUNT(*) FROM material_files WHERE read_at > " + QString::number(read)), 1);
+        const QString prompt = agent->asked.last().prompt;
+        QVERIFY(prompt.contains("DNS reverso"));
+        QVERIFY(!prompt.contains("TCP e UDP"));
+        QCOMPARE(library->linksOf(dns).size(), 2);
+        // The removed book didn't come back with the new reading.
+        for (const QVariant &one : library->linksOf(dns))
+            QVERIFY(one.toMap()["section"].toString() != "DNS" || one.toMap()["path"].toString().contains("Aula 02"));
+        // A file that leaves the folder is marked, and doesn't open.
+        QVERIFY(QFile::remove(root->path() + "/DATAPREV/Passo-Estrategico/Redes/Passo Estratégico - DNS.pdf"));
+        QVERIFY(finish());
+        const QVariantMap gone = library->linksOf(ipv6)[0].toMap();
+        QCOMPARE(gone["missing"].toBool(), true);
+        QSignalSpy toast(library.get(), &Library::toast);
+        QVERIFY(!library->open(gone["link"].toInt()));
+        QCOMPARE(toast.size(), 1);
+    }
+
+    void namesSayWhatAFileIs() {
+        QCOMPARE(outline::kindOf("Aula 05_Apostila_Grifada.pdf"), QString("book"));
+        QCOMPARE(outline::variantOf("Aula 05_Apostila_Grifada.pdf"), QString("grifada"));
+        QCOMPARE(outline::baseOf("Aula 05_Apostila_Simplificada.pdf"), QString("Aula 05_Apostila.pdf"));
+        QCOMPARE(outline::kindOf("Aula 03_007_Slide.pdf"), QString("slides"));
+        QCOMPARE(outline::kindOf("6. HTTP, SMTP, POP3 e IMAP.pdf"), QString("book"));
+        QCOMPARE(outline::kindOf("Aula 07_002_Mapa Mental.pdf"), QString("map"));
+        QCOMPARE(outline::titleOf("6. HTTP, SMTP, POP3 e IMAP.pdf", ""), QString("6. HTTP, SMTP, POP3 e IMAP"));
+        QCOMPARE(outline::titleOf("Aula 09_013_Slide.pdf", "WEBSOCKET\nProf. Raphael Lacerda\n"), QString("WEBSOCKET · Prof. Raphael Lacerda"));
+        QCOMPARE(outline::titleOf("Aula 03_001_Slide.pdf", "  @canetas.pretas\nDICAS E AGENDA!\nPROCESSOS\n"), QString("PROCESSOS"));
+        // Contents with the page far to the right, and no dots.
+        const QString contents = "  Aula 12\n                 PADRÕES GRASP\nSumário\nConteúdo\n   Introdução                                   4\n"
+                                 "   Criador                                      7\n   Controlador                                  9\n";
+        QStringList plain{"capa", "sumário", "x", "Introdução\ntexto", "x", "x", "Criador\ntexto", "x", "Controlador\ntexto", "x"};
+        const auto parts = outline::read({"capa", contents}, plain);
+        QCOMPARE(parts.size(), 3);
+        QCOMPARE(parts[1].title, QString("Criador"));
+        QCOMPARE(parts[1].page, 7);
+        QCOMPARE(outline::chapterOf({"capa", contents}), QString("PADRÕES GRASP"));
+    }
+
+    // The real folder, read as the app reads it: OMASTUDY_REAL_MATERIALS=<folder>.
+    void theRealFolder() {
+        const QString root = qEnvironmentVariable("OMASTUDY_REAL_MATERIALS");
+        if (root.isEmpty())
+            return;
+        const QString only = qEnvironmentVariable("ONLY");
+        QFile log(qEnvironmentVariable("OUT", "/tmp/materials.txt"));
+        QVERIFY(log.open(QIODevice::WriteOnly));
+        QTextStream out(&log);
+        int files = 0, sections = 0, found = 0, none = 0;
+        QDirIterator it(root, {"*.pdf"}, QDir::Files, QDirIterator::Subdirectories);
+        QStringList all;
+        while (it.hasNext())
+            all << it.next();
+        all.sort();
+        for (const QString &file : all) {
+            const QString name = QFileInfo(file).fileName();
+            if (!only.isEmpty() && !file.contains(QRegularExpression(only)))
+                continue;
+            if (outline::variantOf(name).size() || outline::kindOf(name) == "slides" || outline::kindOf(name) == "map")
+                continue;
+            const QStringList plain = pages(file, false);
+            const QList<outline::Section> got = outline::read(pages(file, true, 6), plain);
+            ++files;
+            none += got.isEmpty();
+            out << "## " << file.mid(root.size() + 1) << " [" << plain.size() << "p] " << outline::titleOf(name, plain.value(0)) << '\n';
+            for (const outline::Section &s : got) {
+                ++sections;
+                found += s.page > 0;
+                out << "   " << s.page << '-' << s.pageEnd << ' ' << s.kind.left(1) << ' ' << s.title << '\n';
+            }
+        }
+        qInfo() << "files" << files << "without contents" << none << "sections" << sections << "placed" << found;
+    }
+};
+
+QTEST_MAIN(MaterialsTests)
+#include "materials_tests.moc"

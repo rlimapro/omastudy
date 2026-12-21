@@ -22,6 +22,8 @@
         <file>KindMark.qml</file>
         <file>LessonPanel.qml</file>
         <file>LessonsPage.qml</file>
+        <file>MaterialsPage.qml</file>
+        <file>MaterialsPanel.qml</file>
         <file>Level.qml</file>
         <file>LevelStepper.qml</file>
         <file>LogPanel.qml</file>
@@ -86,6 +88,10 @@
         <file>ai/overview.json</file>
         <file>ai/overview.txt</file>
         <file>ai/syllabus.json</file>
+        <file>ai/material_folders.json</file>
+        <file>ai/material_folders.txt</file>
+        <file>ai/materials.json</file>
+        <file>ai/materials.txt</file>
         <file>ai/syllabus.txt</file>
         <file>ai/system.txt</file>
         <file>i18n/en.json</file>
@@ -97,5 +103,6 @@
         <file>schema/5.sql</file>
         <file>schema/6.sql</file>
         <file>schema/7.sql</file>
+        <file>schema/8.sql</file>
     </qresource>
 </RCC>

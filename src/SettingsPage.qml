@@ -143,6 +143,27 @@ Item {
             }
 
             Part {
+                title: qsTr("Materials")
+                AppText { Layout.fillWidth: true; text: qsTr("The folder of your courses' PDFs, one folder for each course. The app only reads it."); muted: true; small: true; wrapMode: Text.Wrap }
+                FormRow {
+                    label: qsTr("Folder")
+                    AppField {
+                        id: folderField
+                        Layout.fillWidth: true
+                        text: library.folder
+                        Accessible.name: qsTr("Folder of materials")
+                        onEditingFinished: {
+                            if (text.trim() === "" || !library.setFolder(text))
+                                library.setFolder("")
+                            text = Qt.binding(() => library.folder)
+                        }
+                    }
+                }
+                AppText { visible: library.problem !== ""; Layout.fillWidth: true; text: library.problem; color: roles.warning; small: true; wrapMode: Text.Wrap }
+                AppButton { visible: backend.hasPlan; text: qsTr("See the materials"); onClicked: page.app.push("materials") }
+            }
+
+            Part {
                 title: qsTr("AI")
                 Switch_ { key: "codex"; text: qsTr("Use Codex when Claude's plan is over 90%, or runs out"); Layout.fillWidth: true }
                 AppText { Layout.fillWidth: true; Layout.leftMargin: Ui.px(24); text: qsTr("What would go to Claude then goes to OpenAI, through the Codex installed here and your ChatGPT plan. The app says when it happens. If Codex can't answer, Claude does."); muted: true; small: true; wrapMode: Text.Wrap }

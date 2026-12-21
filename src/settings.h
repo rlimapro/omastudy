@@ -20,6 +20,7 @@ struct Settings {
     bool keepGoal = true;  // its reviews go on while another exam has the focus
     bool notifyTimer = true, notifyStudy = true, notifyEvening = true;
     QTime evening{21, 0};
+    QString materials;  // the folder of course materials; empty is the standard one
 
     Settings();
     static Settings load(const Database &database);

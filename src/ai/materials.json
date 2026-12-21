@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["assuntos"],
+  "properties": {
+    "assuntos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["numero", "materiais", "duvida"],
+        "properties": {
+          "numero": {"type": "integer"},
+          "materiais": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["numero", "parcial"],
+              "properties": {
+                "numero": {"type": "integer"},
+                "parcial": {"type": "boolean"}
+              }
+            }
+          },
+          "duvida": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}

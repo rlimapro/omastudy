@@ -24,6 +24,7 @@
 #include "notifier.h"
 #include "essays.h"
 #include "importer.h"
+#include "library.h"
 #include "notebook.h"
 #include "portalfilepicker.h"
 #include "reminders.h"
@@ -176,6 +177,11 @@ int main(int argc, char *argv[]) {
         fillDemoNotebook(notebook, backend);
     QObject::connect(&translator, &Translator::changed, &notebook, &Notebook::refresh);
 
+    Agent librarian;
+    ScriptedAgent scriptedLibrarian(scripted);
+    Library library(&backend, look ? static_cast<Agent *>(&scriptedLibrarian) : &librarian, clock);
+    QObject::connect(&translator, &Translator::changed, &library, &Library::refresh);
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
@@ -186,6 +192,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("importer", &importer);
     engine.rootContext()->setContextProperty("essays", &essays);
     engine.rootContext()->setContextProperty("notebook", &notebook);
+    engine.rootContext()->setContextProperty("library", &library);
     engine.rootContext()->setContextProperty("soundAvailable", !Notifier::soundFile().isEmpty());
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
@@ -217,6 +224,10 @@ int main(int argc, char *argv[]) {
                 notifier.send(title, body, sound);
         });
         QObject::connect(&essays, &Essays::notify, &notifier, [window, &notifier](const QString &title, const QString &body, bool sound) {
+            if (!window->isActive())
+                notifier.send(title, body, sound);
+        });
+        QObject::connect(&library, &Library::notify, &notifier, [window, &notifier](const QString &title, const QString &body, bool sound) {
             if (!window->isActive())
                 notifier.send(title, body, sound);
         });

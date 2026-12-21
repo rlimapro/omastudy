@@ -27,7 +27,7 @@ ApplicationWindow {
     readonly property bool planned: backend.hasPlan
     readonly property string screen_: failed ? "failure" : !planned ? (over === "import" || over === "settings" ? over : "welcome") : over || page
     readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, orderPanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, orderPanel, materialsPanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -91,6 +91,8 @@ ApplicationWindow {
     function space() {
         if (backend.timer.active)
             return backend.timer.toggle()
+        if (screen_ === "materials")
+            return materialsPage.run()
         if (screen_ !== "today")
             return say(qsTr("No task under way."))
         const row = todayPage.row
@@ -138,6 +140,16 @@ ApplicationWindow {
     }
     function confirmRemovePrompt(row) {
         confirmPanel.ask(qsTr("Delete “%1”?").arg(row.title), qsTr("What you wrote for it and its marks go too. The time you spent stays in your history."), qsTr("Delete"), () => essays.removePrompt(row.prompt))
+    }
+    function openMaterials(topic, name) { materialsPanel.openFor(topic, name) }
+    function materialsHere() {
+        if (screen_ === "topic")
+            return openMaterials(topicPage.topic, topicPage.view.name || "")
+        const row = todayPage.row
+        if (row && row.topic > 0)
+            openMaterials(row.topic, row.title || "")
+        else
+            say(qsTr("This task has no topic."))
     }
     function openSettings() { if (screen_ !== "settings") push("settings") }
     function openNotes(topic) { notebook.open(topic); push("notes") }
@@ -219,6 +231,8 @@ ApplicationWindow {
             essaysPage.enter()
         } else if (screen_ === "lessons") {
             lessonsPage.enter()
+        } else if (screen_ === "materials") {
+            materialsPage.enter()
         } else if (screen_ === "import") {
             importPage.enter()
         } else if (screen_ === "topic" && topicPage.session) {
@@ -310,7 +324,7 @@ ApplicationWindow {
         what(row)
     }
     function move(by) {
-        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage, essays: essaysPage, essay: essayPage, compare: comparePage, notebook: notebookPage, notes: notesPage, study: studyPage })[screen_]?.move(by)
+        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage, materials: materialsPage, essays: essaysPage, essay: essayPage, compare: comparePage, notebook: notebookPage, notes: notesPage, study: studyPage })[screen_]?.move(by)
     }
     function sideways(by) {
         if (screen_ === "trail")
@@ -344,6 +358,7 @@ ApplicationWindow {
     }
     Connections { target: notebook; function onToast(text) { win.show(text, false) } }
     Connections { target: essays; function onToast(text) { win.show(text, false) } }
+    Connections { target: library; function onToast(text) { win.show(text, false) } }
     Timer { id: toastTimer; interval: 6000; onTriggered: win.notice = "" }
 
     // --- keys. Every one also has a button or an item to click.
@@ -455,6 +470,9 @@ ApplicationWindow {
     LessonKey { sequence: "Delete"; onActivated: lessonsPage.remove() }
     LessonKey { sequence: "Shift+Up"; onActivated: lessonsPage.shift(-1) }
     LessonKey { sequence: "Shift+Down"; onActivated: lessonsPage.shift(1) }
+    TodayKey { sequence: "M"; onActivated: win.materialsHere() }
+    SyllabusKey { sequence: "M"; onActivated: win.push("materials") }
+    Key { sequence: "M"; enabled: win.ready && win.free && win.screen_ === "topic"; onActivated: win.materialsHere() }
     SyllabusKey { sequence: "/"; onActivated: { searchPanel.notes = false; searchPanel.open() } }
     Key { sequence: "/"; enabled: win.ready && win.free && win.screen_ === "notebook"; onActivated: win.findTopic() }
 
@@ -467,6 +485,7 @@ ApplicationWindow {
             { key: "T", text: qsTr("Swap"), run: () => onTask(row => row.kind === "review" ? say(qsTr("A review can only be postponed.")) : swapPanel.openFor(row.task)) },
             { key: "X", text: qsTr("Skip"), run: () => onTask(row => backend.skip(row.task)) },
             { key: "H", text: qsTr("Today's hours"), run: () => openHours(backend.today.date) },
+            { key: "M", text: qsTr("Materials"), run: () => materialsHere() },
             { key: "F", text: qsTr("Let go of a pinned task"), run: () => onTask(row => row.pinned && backend.unpinTask(row.task)) },
             { key: "Ctrl+R", text: qsTr("Plan today again"), run: () => backend.replanToday() }
         ],
@@ -486,6 +505,7 @@ ApplicationWindow {
             { key: "I", text: qsTr("Import a PDF"), run: () => push("import") },
             { key: "Ctrl+V", text: qsTr("Paste the syllabus"), run: () => openPaste() },
             { key: "B", text: qsTr("Foundation"), run: () => push("lessons") },
+            { key: "M", text: qsTr("Materials"), run: () => push("materials") },
             { key: "O", text: qsTr("Suggest an order"), run: () => checkOrder() },
             { key: "C", text: qsTr("Plan settings"), run: () => push("setup") },
             { key: "Shift+N", text: qsTr("New subject"), run: () => newSubject() },
@@ -546,6 +566,7 @@ ApplicationWindow {
         ],
         topic: [
             { key: "B", text: qsTr("Notebook"), run: () => openNotes(topicPage.topic) },
+            { key: "M", text: qsTr("Materials"), run: () => materialsHere() },
             { key: "R", text: qsTr("Log"), run: () => logHere() },
             { key: "+ -", text: qsTr("Level"), run: () => level(1) },
             { key: "E", text: qsTr("Edit"), run: () => edit() },
@@ -574,10 +595,15 @@ ApplicationWindow {
             { key: "Ctrl+Z", text: qsTr("Undo"), run: () => importer.undo() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ] : [{ key: "Enter", text: qsTr("Continue"), run: () => enter() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
+        materials: [
+            { key: "Space", text: library.busy === "reading" || library.busy === "linking" ? qsTr("Pause") : qsTr("Read the folder"), run: () => materialsPage.run() },
+            { key: "Enter", text: qsTr("Open"), run: () => enter() },
+            { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ],
         setup: [{ key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
         settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
     })
-    readonly property var offered: ({ trail: ["M"], syllabus: ["O"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
+    readonly property var offered: ({ materials: ["Space"], trail: ["M"], syllabus: ["O"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
     readonly property var globalKeys: [
         { key: "1 2 3 4 5 6", text: qsTr("Change screens") },
         { key: "Space", text: qsTr("Start, pause or resume") },
@@ -666,6 +692,7 @@ ApplicationWindow {
             ComparePage { id: comparePage; app: win; anchors.fill: parent; visible: win.screen_ === "compare" }
             ImportPage { id: importPage; app: win; anchors.fill: parent; visible: win.screen_ === "import" }
             MockPage { id: mockPage; app: win; anchors.fill: parent; visible: win.screen_ === "mock" }
+            MaterialsPage { id: materialsPage; app: win; anchors.fill: parent; visible: win.screen_ === "materials" }
             LessonsPage { id: lessonsPage; app: win; anchors.fill: parent; visible: win.screen_ === "lessons" }
             EssaysPage { id: essaysPage; app: win; anchors.fill: parent; visible: win.screen_ === "essays" }
             EssayPage { id: essayPage; app: win; anchors.fill: parent; visible: win.screen_ === "essay" }
@@ -733,6 +760,7 @@ ApplicationWindow {
 
     LogPanel { id: logPanel; objectName: "logPanel"; app: win }
     TaskPanel { id: taskPanel; objectName: "taskPanel"; app: win }
+    MaterialsPanel { id: materialsPanel; objectName: "materialsPanel"; app: win }
     SwapPanel { id: swapPanel; objectName: "swapPanel" }
     HoursPanel { id: hoursPanel; objectName: "hoursPanel" }
     PlansPanel { id: plansPanel; objectName: "plansPanel"; app: win }

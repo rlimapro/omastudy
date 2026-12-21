@@ -18,6 +18,7 @@
 #include "demo.h"
 #include "essays.h"
 #include "importer.h"
+#include "library.h"
 #include "notebook.h"
 #include "languagechoice.h"
 #include "reminders.h"
@@ -503,6 +504,8 @@ private slots:
         Essays essays(&backend, &examiner, &clock);
         ScriptedAgent helper(QFINDTESTDATA("data/import"));
         Notebook notebook(&backend, &helper, &clock);
+        ScriptedAgent librarian(QFINDTESTDATA("data/import"));
+        Library library(&backend, &librarian, &clock);
         QQmlApplicationEngine engine;
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -517,6 +520,7 @@ private slots:
         engine.rootContext()->setContextProperty("importer", &importer);
         engine.rootContext()->setContextProperty("essays", &essays);
         engine.rootContext()->setContextProperty("notebook", &notebook);
+        engine.rootContext()->setContextProperty("library", &library);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());

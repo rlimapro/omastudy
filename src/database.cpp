@@ -11,7 +11,7 @@ namespace {
 
 // Files, running state and AI results stay out of undo (A16).
 const QStringList &untracked() {
-    static const QStringList tables{"documents", "active_session", "study_days", "app_state", "agent_jobs"};
+    static const QStringList tables{"documents", "active_session", "study_days", "app_state", "agent_jobs", "material_files", "material_sections", "material_folders", "material_checks"};
     return tables;
 }
 

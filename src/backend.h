@@ -222,6 +222,7 @@ signals:
     void restored();  // another database is in place
 
 private:
+    friend class Library;
     bool perform(const QString &label, const std::function<void()> &change, const QString &message = {});
     bool performThenRestart(const QString &why, const QString &label, const std::function<void()> &change, const QString &message = {});
     void switchTo(int plan);

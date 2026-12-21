@@ -110,6 +110,14 @@ struct EssayDays {
     Day last = NoDay;
 };
 
+// A topic of the final goal while another exam has the focus: it isn't
+// studied, only kept from being forgotten, where the day has room.
+struct Kept {
+    int id = 0;  // of the topic itself
+    Memory memory;
+    Day reviewedOn = NoDay, dueOn = NoDay;
+};
+
 struct State {
     Config config;
     QList<Subject> subjects;
@@ -124,6 +132,7 @@ struct State {
     Mocks mocks;
     Foundation base;
     EssayDays essays;
+    QList<Kept> kept;
     QList<Day> practice;  // when each card and question of the notebook falls due (T57)
 };
 
@@ -143,6 +152,7 @@ struct Used {
     QHash<int, int> subjects;
     QSet<int> topics;
     QSet<int> turns;
+    QSet<int> kept;  // by topic id
     bool mock = false, lesson = false, essay = false, practice = false;  // had their chance today
 };
 
@@ -162,6 +172,7 @@ struct Forecast {
         QList<Task> tasks;
         Extras extras;
         int cycleEnded = 0;
+        QList<int> kept = {};
     };
     QList<DayPlan> days;
     double coverage = 0;  // at the end, if everything foreseen is done
@@ -194,7 +205,8 @@ QList<int> refill(State &state, Day day, bool *added);
 Task activity(const State &state, Day day, int subject, const QSet<int> &used, Phase phase);
 Extras extras(const State &state, Day day, const Used &used = {});
 int mockSize(const State &state, bool full);  // T42, before it is cut to fit a day
-QList<Task> buildDay(const State &state, Day day, const Used &used = {});
+// The reviews of the final goal, by topic id, go to `kept`.
+QList<Task> buildDay(const State &state, Day day, const Used &used = {}, QList<int> *kept = nullptr);
 Task nextTask(const State &state, Day day, const Used &used);  // "Study more"
 int reviewFocuses(const Config &config, int reviews);
 void consume(State &state, int turn, int focuses);

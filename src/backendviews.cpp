@@ -53,6 +53,8 @@ QString Backend::reason(const QString &code, const QVariantMap &args) const {
         text = args["name"].toString();
     else if (code == "notebook")
         text = tr("Cards and questions you got wrong");
+    else if (code == "kept")
+        text = tr("Kept for %1").arg(args["goal"].toString());
     else if (code == "lesson")
         text = tr("Foundation, beside the cycle");
     else if (code == "own")
@@ -150,6 +152,11 @@ void Backend::buildToday() {
         kind = state.exam == now ? "exam" : "over";
         message = kind == "exam" ? tr("Good luck today.") : tr("The exam has passed. What now?");
         action = kind == "exam" ? QString() : tr("Plan settings");
+        if (const Row goal = goalRow(); kind == "over" && !goal.isEmpty() && goal["id"].toInt() != m_plan) {
+            kind = "back";
+            message = tr("The exam has passed. Back to “%1”?").arg(goal["name"].toString());
+            action = tr("Back to it");
+        }
     } else if (m_plan && now < state.start) {
         kind = "future";
         message = tr("The plan starts on %1.").arg(longDay(QDate::fromJulianDay(state.start)));
@@ -322,7 +329,7 @@ void Backend::buildCycle() {
     for (int i = 0; i < m_forecast.days.size() && i < 27; ++i) {
         const auto &day = m_forecast.days[i];
         QStringList subjects;
-        int reviews = 0;
+        int reviews = int(day.kept.size());
         for (const Task &task : day.tasks) {
             if (task.kind == Activity::Review) {
                 ++reviews;
@@ -380,7 +387,7 @@ void Backend::buildTrail() {
         const bool open = day.day == m_trailDay;
         const QString date = Store::iso(day.day);
         QStringList subjects;
-        int reviews = 0;
+        int reviews = int(day.kept.size());
         QList<QVariantMap> inside;
         for (const Task &task : day.tasks) {
             if (task.kind == Activity::Review) {
@@ -810,4 +817,63 @@ QString Backend::reminderText(bool evening) const {
     if (!first.isEmpty())
         parts << tr("First up: %1.").arg(first);
     return parts.join(" ");
+}
+
+// Two sets of topics side by side: what they share, how much of it was
+// already studied, and what each has alone.
+QVariantMap comparison(const QString &other, const QString &mine, const QList<ComparedTopic> &theirs, const QList<ComparedTopic> &ours) {
+    QHash<int, int> had;
+    for (int i = 0; i < ours.size(); ++i)
+        had[ours[i].id] = i;
+    QVariantList shared, fresh, left;
+    QSet<int> met;
+    int studied = 0;
+    auto row = [](const ComparedTopic &one) {
+        return QVariantMap{{"row", "topic"}, {"name", one.name}, {"subject", one.subject}, {"studied", one.studied},
+                           {"detail", one.studied ? Backend::tr("%1, studied").arg(one.subject) : one.subject}};
+    };
+    int known = 0;
+    for (const ComparedTopic &one : theirs) {
+        if (one.id && had.contains(one.id)) {
+            if (met.contains(one.id))
+                continue;
+            met << one.id;
+            shared << row(one);
+            studied += one.studied;
+        } else {
+            fresh << row(one);
+            known += one.studied;
+        }
+    }
+    for (const ComparedTopic &one : ours)
+        if (!met.contains(one.id))
+            left << row(one);
+    QVariantList rows;
+    auto add = [&](const QString &name, const QVariantList &list) {
+        if (list.isEmpty())
+            return;
+        rows << QVariantMap{{"row", "group"}, {"name", name}, {"detail", Backend::tr("%Ln topics", "", list.size())}};
+        rows += list;
+    };
+    add(Backend::tr("In both"), shared);
+    add(Backend::tr("Only in %1").arg(other), fresh);
+    add(Backend::tr("Only in %1").arg(mine), left);
+    return {{"other", other}, {"mine", mine}, {"shared", shared.size()}, {"studied", studied}, {"fresh", fresh.size()}, {"known", known}, {"left", left.size()}, {"rows", rows}};
+}
+
+QList<ComparedTopic> Backend::topicsOf(int plan) const {
+    QList<ComparedTopic> out;
+    for (const Row &row : m_db->rows("SELECT t.id, t.name, ps.label, MIN(ps.position * 100000 + i.position) AS place, "
+                                     "EXISTS(SELECT 1 FROM topic_memory m WHERE m.topic_id = t.id) OR t.theory_done_on IS NOT NULL AS studied "
+                                     "FROM topics t JOIN syllabus_item_topics x ON x.topic_id = t.id JOIN syllabus_items i ON i.id = x.item_id "
+                                     "JOIN plan_subjects ps ON ps.id = i.plan_subject_id WHERE ps.plan_id = ? AND i.removed_at IS NULL GROUP BY t.id ORDER BY place", {plan}))
+        out << ComparedTopic{row["id"].toInt(), row["name"].toString(), row["label"].toString(), row["studied"].toBool()};
+    return out;
+}
+
+QVariantMap Backend::comparePlans(int mine, int other) const {
+    if (!m_db)
+        return {};
+    auto name = [&](int id) { return m_db->value("SELECT name FROM plans WHERE id = ?", {id}).toString(); };
+    return comparison(name(other), name(mine), topicsOf(other), topicsOf(mine));
 }

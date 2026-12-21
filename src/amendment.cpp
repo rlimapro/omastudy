@@ -113,6 +113,8 @@ QString dateKind(const QString &event) {
 
 } // namespace
 
+double Amendment::alike(const QString &a, const QString &b) { return likeness(a, b); }
+
 QJsonObject Amendment::current(Database &db, int plan) {
     const Row row = db.row("SELECT * FROM plans WHERE id = ?", {plan});
     QJsonArray parts, dates, subjects;

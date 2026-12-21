@@ -284,6 +284,13 @@ void Proposal::settle(int at, int item, bool keep) {
         one.status = !keep ? "removed" : "accepted";
 }
 
+int Proposal::linked(const QString &subject, const QString &topic) const {
+    for (const Link &link : links)
+        if (link.on && same(link.subject, subject) && same(link.topic, topic))
+            return link.id;
+    return 0;
+}
+
 // --- as it is kept between two visits
 
 QJsonObject Proposal::toJson() const {
@@ -303,7 +310,10 @@ QJsonObject Proposal::toJson() const {
         }
         subjectList << QJsonObject{{"name", subject.name}, {"part", subject.part}, {"scope", subject.scope}, {"questions", subject.questions}, {"items", items}};
     }
-    return {{"role", role}, {"organization", organization}, {"board", board}, {"number", this->number}, {"exam", exam}, {"oddDate", oddDate}, {"tentative", tentative},
+    QJsonArray linkList;
+    for (const Link &link : links)
+        linkList << QJsonObject{{"subject", link.subject}, {"topic", link.topic}, {"id", link.id}, {"name", link.name}, {"nameSubject", link.nameSubject}, {"on", link.on}};
+    return {{"links", linkList}, {"matched", matched}, {"role", role}, {"organization", organization}, {"board", board}, {"number", this->number}, {"exam", exam}, {"oddDate", oddDate}, {"tentative", tentative},
             {"minutes", minutes}, {"least", number(least)}, {"leastEssay", number(leastEssay)}, {"parts", partList}, {"subjects", subjectList},
             {"warnings", QJsonArray::fromStringList(warnings)}};
 }
@@ -311,6 +321,11 @@ QJsonObject Proposal::toJson() const {
 Proposal Proposal::fromJson(const QJsonObject &json) {
     auto number = [](const QJsonValue &value) { return value.isDouble() ? std::optional<double>(value.toDouble()) : std::nullopt; };
     Proposal out;
+    out.matched = json["matched"].toBool();
+    for (const QJsonValue &value : json["links"].toArray()) {
+        const QJsonObject one = value.toObject();
+        out.links << Link{one["subject"].toString(), one["topic"].toString(), one["id"].toInt(), one["name"].toString(), one["nameSubject"].toString(), one["on"].toBool()};
+    }
     out.role = json["role"].toString();
     out.organization = json["organization"].toString();
     out.board = json["board"].toString();

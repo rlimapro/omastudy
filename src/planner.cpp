@@ -493,7 +493,7 @@ Extras extras(const State &state, Day day, const Used &used) {
     return out;
 }
 
-QList<Task> buildDay(const State &original, Day day, const Used &before) {
+QList<Task> buildDay(const State &original, Day day, const Used &before, QList<int> *keptOut) {
     const Phase now = phase(original, day);
     if (now == Phase::Over || day < original.start)
         return {};
@@ -592,12 +592,34 @@ QList<Task> buildDay(const State &original, Day day, const Used &before) {
         used << t;
     }
     room -= reviewRoom;
+
+    // The goal behind this exam takes what its reviews leave: the places free
+    // in their last focus and one focus more, or all of a light day. Nothing
+    // in the final stretch, which is this exam's alone.
+    int keptRoom = 0;
+    if (now == Phase::Normal && !original.kept.isEmpty()) {
+        QList<Kept> waiting;
+        for (const Kept &one : original.kept)
+            if (one.dueOn != NoDay && one.dueOn <= day && !before.kept.contains(one.id))
+                waiting << one;
+        std::stable_sort(waiting.begin(), waiting.end(), [&](const Kept &a, const Kept &b) {
+            return retrievability(day - a.reviewedOn, a.memory.stability) < retrievability(day - b.reviewedOn, b.memory.stability);
+        });
+        const int spare = std::max(0, reviewRoom * per - int(reviews.size()));
+        const int more = std::min(room, kind == DayKind::Light ? room : std::min(before.kept.isEmpty() ? 1 : 0, std::max(0, ceilingFocuses - reviewRoom)));
+        waiting = waiting.mid(0, spare + more * per);
+        keptRoom = reviewFocuses(config, std::max(0, int(waiting.size()) - spare));
+        room -= keptRoom;
+        if (keptOut)
+            for (const Kept &one : std::as_const(waiting))
+                *keptOut << one.id;
+    }
     if (kind == DayKind::Light)
         return tasks;
 
     // Content: walk the queue (T29).
     QList<Task> content;
-    const int perSubject = std::max(2, int(std::ceil((whole - reviewRoom) / double(config.subjectsPerDay))));
+    const int perSubject = std::max(2, int(std::ceil((whole - reviewRoom - keptRoom) / double(config.subjectsPerDay))));
     bool loose = false;
     while (room > 0 && !state.queue.isEmpty()) {
         int found = -1, focuses = 0;
@@ -737,7 +759,15 @@ Forecast forecast(State state, Day from, int days) {
     for (Day day = from; day < from + days; ++day) {
         bool added;
         refill(state, day, &added);
-        Forecast::DayPlan plan{day, dayKind(state, day), capacity(state, day), buildDay(state, day), extras(state, day), 0};
+        QList<int> kept;
+        Forecast::DayPlan plan{day, dayKind(state, day), capacity(state, day), buildDay(state, day, {}, &kept), extras(state, day), 0, {}};
+        plan.kept = kept;
+        for (Kept &one : state.kept)
+            if (kept.contains(one.id)) {
+                one.memory = review(one.memory, day - one.reviewedOn, 3);
+                one.reviewedOn = day;
+                one.dueOn = day + interval(one.memory.stability, state.config.recallPercent);
+            }
         const int first = state.queue.isEmpty() ? 0 : state.queue.first().cycle;
         for (const Task &task : std::as_const(plan.tasks)) {
             const double questions = task.kind == Activity::Questions ? 14 * task.focuses

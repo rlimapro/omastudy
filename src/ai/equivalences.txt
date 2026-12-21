@@ -1,0 +1,6 @@
+REGRAS:
+- O DOCUMENTO traz duas listas de assuntos de estudo, uma por linha: NOVOS, de um edital que o candidato importou, e CONHECIDOS, de outros planos dele. Cada linha tem número | disciplina | assunto.
+- Aponte os pares em que quem estudou o conhecido já estudou o novo: o mesmo conteúdo com outro nome, ou em disciplina com outro nome ("Português" e "Língua Portuguesa").
+- grau "mesmo": os dois cobrem o mesmo conteúdo. grau "parecido": o conteúdo é quase o mesmo, mas um deles é um pouco mais amplo ou há dúvida.
+- Não aponte par quando o assunto é só da mesma área, quando um é uma parte pequena do outro, quando são leis, normas, versões ou tecnologias diferentes, ou quando a mesma palavra tem outro sentido na outra disciplina. Na dúvida, não aponte.
+- Cada novo aparece no máximo uma vez. Use só os números recebidos.

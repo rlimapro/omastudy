@@ -66,6 +66,7 @@ const QMap<QString, Field> &fields() {
         f["pomodoro"] = flag(&Settings::pomodoro);
         f["autoBreak"] = flag(&Settings::autoBreak);
         f["autoFocus"] = flag(&Settings::autoFocus);
+        f["keepGoal"] = flag(&Settings::keepGoal);
         f["sound"] = flag(&Settings::sound);
         f["notifyTimer"] = flag(&Settings::notifyTimer);
         f["notifyStudy"] = flag(&Settings::notifyStudy);
@@ -135,7 +136,7 @@ QVariantMap Settings::limits(const QString &key) {
 }
 
 QStringList Settings::planning() {
-    return {"subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "baseMinutes", "finalDays"};
+    return {"subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "baseMinutes", "finalDays", "keepGoal"};
 }
 
 QVariantMap Settings::toMap() const {

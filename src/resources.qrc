@@ -56,6 +56,11 @@
         <file>Ui.qml</file>
         <file>WelcomePage.qml</file>
         <file alias="omastudy.svg">../share/omastudy.svg</file>
+        <file>ai/equivalences.json</file>
+        <file>ai/equivalences.txt</file>
+        <file>CompareView.qml</file>
+        <file>ComparePage.qml</file>
+        <file>ComebackPanel.qml</file>
         <file>ai/amendment.json</file>
         <file>ai/amendment.txt</file>
         <file>ai/triage.json</file>
@@ -83,5 +88,6 @@
         <file>schema/3.sql</file>
         <file>schema/4.sql</file>
         <file>schema/5.sql</file>
+        <file>schema/6.sql</file>
     </qresource>
 </RCC>

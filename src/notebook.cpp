@@ -345,8 +345,9 @@ void Notebook::cancel() {
 bool Notebook::has(int topic) const {
     if (!db())
         return false;
+    const QString mine = Store::relevant("d.topic_id", m_backend->currentSettings().keepGoal);
     if (!topic)
-        return !db()->value("SELECT 1 FROM flashcards WHERE due_on <= ? UNION ALL SELECT 1 FROM mistakes WHERE due_on <= ? LIMIT 1", {today(), today()}).isNull();
+        return !db()->value("SELECT 1 FROM flashcards d WHERE due_on <= ? AND " + mine + " UNION ALL SELECT 1 FROM mistakes d WHERE due_on <= ? AND " + mine + " LIMIT 1", {today(), today()}).isNull();
     return !db()->value("SELECT 1 FROM flashcards WHERE topic_id = ? UNION ALL SELECT 1 FROM mistakes WHERE topic_id = ? AND due_on IS NOT NULL "
                         "UNION ALL SELECT 1 FROM summaries WHERE topic_id = ? LIMIT 1", {topic, topic, topic}).isNull();
 }
@@ -370,8 +371,9 @@ bool Notebook::begin(int topic) {
                                   "AND a.answered_on = ?) ORDER BY due_on, id LIMIT ?", {topic, day, GuidedMistakes}));
         add("summary", db()->rows("SELECT id FROM summaries WHERE topic_id = ?", {topic}));
     } else {
-        add("card", db()->rows("SELECT id FROM flashcards WHERE due_on <= ? ORDER BY due_on, id LIMIT ?", {day, PracticeItems}));
-        add("mistake", db()->rows("SELECT id FROM mistakes WHERE due_on <= ? ORDER BY due_on, id LIMIT ?", {day, PracticeItems / 2}));
+        const QString mine = Store::relevant("d.topic_id", m_backend->currentSettings().keepGoal);
+        add("card", db()->rows("SELECT id FROM flashcards d WHERE due_on <= ? AND " + mine + " ORDER BY due_on, id LIMIT ?", {day, PracticeItems}));
+        add("mistake", db()->rows("SELECT id FROM mistakes d WHERE due_on <= ? AND " + mine + " ORDER BY due_on, id LIMIT ?", {day, PracticeItems / 2}));
     }
     buildStep();
     emit changed();

@@ -23,6 +23,9 @@ class Importer : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     // The next document updates the active plan, instead of starting another.
+    // The draft beside the plans there are: what it shares with them.
+    Q_PROPERTY(QVariantMap comparison READ comparison NOTIFY changed)
+    Q_PROPERTY(bool matching READ matching NOTIFY changed)
     Q_PROPERTY(bool amending READ amending WRITE setAmending NOTIFY changed)
 
 public:
@@ -33,9 +36,11 @@ public:
     QVariantList roles() const { return m_roles; }
     RowsModel *rows() { return &m_rows; }
     int seconds() const { return m_busySince.isValid() ? int(m_busySince.elapsed() / 1000) : 0; }
-    bool busy() const { return m_step == "extracting" || m_step == "identifying" || m_step == "reading"; }
+    bool busy() const { return m_matching || m_step == "extracting" || m_step == "identifying" || m_step == "reading"; }
     bool canUndo() const { return !m_before.isEmpty() || !m_changesBefore.isEmpty(); }
     bool amending() const { return m_amending; }
+    QVariantMap comparison() const { return m_comparison; }
+    bool matching() const { return m_matching; }
     void setAmending(bool on);
     const Amendment &amendment() const { return m_amendment; }
     const Proposal &proposal() const { return m_proposal; }
@@ -59,6 +64,9 @@ public:
     Q_INVOKABLE int nextPending(int after) const;
     Q_INVOKABLE void showPage(int page);  // answers with pageReady
     Q_INVOKABLE void toggle(int change);
+    Q_INVOKABLE void match();           // looks for the same topics under other names
+    Q_INVOKABLE void toggleLink(int link);
+    Q_INVOKABLE void update(bool on);   // at the role: change the plan of this same exam, or make another
     Q_INVOKABLE bool amend();
     Q_INVOKABLE void readAgain(bool full);  // as a whole notice, or as a list of changes
     Q_INVOKABLE bool create(const QVariantMap &values);
@@ -89,6 +97,9 @@ private:
     void mergeOverview(const QJsonObject &answer);
     void draft(const QString &message);
     void buildChanges();
+    void buildComparison();
+    int knownTopic(const QString &subject, const QString &topic) const;
+    int findTwin() const;
     void readSyllabus();
     void answered(const QJsonObject &answer);
     void failed(const QString &code, qint64 resumeAt);
@@ -113,7 +124,10 @@ private:
     Amendment m_amendment;
     QList<Amendment> m_changesBefore;
     bool m_amending = false, m_full = false;
-    int m_plan = 0;
+    int m_plan = 0, m_twin = 0;
+    bool m_matching = false;
+    QVariantMap m_comparison;
+    QHash<int, Proposal::Link> m_asked;  // by the number sent
     // A document too long to be read at once goes in parts.
     QString m_asking;  // overview, changes, triage or syllabus
     QList<QSet<int>> m_blocks;

@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pares"
+  ],
+  "properties": {
+    "pares": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "novo",
+          "conhecido",
+          "grau"
+        ],
+        "properties": {
+          "novo": {
+            "type": "integer"
+          },
+          "conhecido": {
+            "type": "integer"
+          },
+          "grau": {
+            "type": "string",
+            "enum": [
+              "mesmo",
+              "parecido"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

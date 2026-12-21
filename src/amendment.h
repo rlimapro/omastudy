@@ -38,6 +38,9 @@ struct Amendment {
     static Amendment fromJson(const QJsonObject &json);
     QJsonObject toJson() const;
 
+    // How much two names share, from 0 to 1.
+    static double alike(const QString &a, const QString &b);
+
     void toggle(int change, bool on);  // a new subject takes its items along
     int chosen() const;
 };

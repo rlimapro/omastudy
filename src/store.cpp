@@ -199,12 +199,20 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
     state.essays.focuses = std::clamp(int(std::lround(EssayRule::read(essay["essay_rule"].toString()).lines * 2. / state.config.focusMin)), 1, 4);
     state.essays.last = day(m_db.value("SELECT MAX(planned_on) FROM tasks WHERE plan_id = ? AND kind = 'essay' AND status = 'done'", {plan}));
     // What belongs to a topic with a review due is met in that review.
-    for (const Row &row : m_db.rows("SELECT topic_id, due_on FROM flashcards UNION ALL SELECT topic_id, due_on FROM mistakes WHERE due_on IS NOT NULL")) {
+    for (const Row &row : m_db.rows("SELECT topic_id, due_on FROM (SELECT topic_id, due_on FROM flashcards UNION ALL SELECT topic_id, due_on FROM mistakes WHERE due_on IS NOT NULL) d WHERE "
+                                    + relevant("d.topic_id", settings.keepGoal))) {
         const Day due = day(row["due_on"]);
         const int index = out.topicIndex.value(row["topic_id"].toInt(), -1);
         if (index < 0 || state.topics[index].dueOn == NoDay || state.topics[index].dueOn > due + 2)
             state.practice << due;
     }
+    if (settings.keepGoal)
+        for (const Row &row : m_db.rows("SELECT m.topic_id, m.stability, m.difficulty, m.last_reviewed_on, m.due_on FROM topic_memory m WHERE m.stability IS NOT NULL AND m.due_on IS NOT NULL "
+                                        "AND m.reinforce_min = 0 AND m.topic_id IN (SELECT t.topic_id FROM syllabus_item_topics t JOIN syllabus_items i ON i.id = t.item_id "
+                                        "JOIN plan_subjects ps ON ps.id = i.plan_subject_id JOIN plans p ON p.id = ps.plan_id "
+                                        "WHERE p.is_goal = 1 AND p.id <> ? AND p.archived_at IS NULL AND i.removed_at IS NULL) ORDER BY m.topic_id", {plan}))
+            if (!out.topicIndex.contains(row["topic_id"].toInt()))
+                state.kept << Kept{row["topic_id"].toInt(), {row["stability"].toDouble(), row["difficulty"].toDouble()}, day(row["last_reviewed_on"]), day(row["due_on"])};
     state.base.weekly = rounded(state.config, state.config.baseMinutes);
     if (state.config.baseMinutes <= 0)
         state.base.weekly = 0;
@@ -237,6 +245,12 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
 Row Store::nextEssayPart(int plan) const {
     return m_db.row("SELECT e.id, e.name, e.essay_rule FROM exam_parts e WHERE e.plan_id = ? AND e.kind = 'essay' ORDER BY COALESCE((SELECT MAX(w.finished_at) "
                     "FROM essays w JOIN essay_prompts p ON p.id = w.prompt_id WHERE p.exam_part_id = e.id), 0), e.position LIMIT 1", {plan});
+}
+
+QString Store::relevant(const QString &topic, bool keepGoal) {
+    const QString in = "EXISTS(SELECT 1 FROM syllabus_item_topics rt JOIN syllabus_items ri ON ri.id = rt.item_id JOIN plan_subjects rs ON rs.id = ri.plan_subject_id "
+                       "JOIN plans rp ON rp.id = rs.plan_id WHERE rt.topic_id = " + topic;
+    return "(NOT " + in + ") OR " + in + " AND (rp.is_active = 1" + (keepGoal ? " OR rp.is_goal = 1 AND rp.archived_at IS NULL" : "") + ")))";
 }
 
 void Store::rebuild(int topic) {

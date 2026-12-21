@@ -11,13 +11,21 @@ Item {
     readonly property var view: importer.view
     property int role: -1
     readonly property bool amending: importer.amending
+    // The last look before the plan: what it shares with the one at hand.
+    property bool comparing: false
     readonly property bool changing: step === "draft" && amending
     // Dozens of roles are easier to find by typing.
     readonly property string sought: typed.text.trim().toLowerCase()
     readonly property var found: importer.roles.filter(r => !sought || (r.name + " " + r.area).toLowerCase().includes(sought))
-    readonly property var row: step === "draft" && !amending && list.count && list.currentIndex >= 0 && list.currentIndex < importer.rows.count && importer.rows.revision >= 0 ? importer.rows.at(list.currentIndex) : null
+    readonly property var row: step === "draft" && !amending && !comparing && list.count && list.currentIndex >= 0 && list.currentIndex < importer.rows.count && importer.rows.revision >= 0 ? importer.rows.at(list.currentIndex) : null
 
-    onStepChanged: load()
+    onStepChanged: { comparing = false; load() }
+    function create() {
+        if (!comparing && importer.comparison.other !== undefined)
+            comparing = true
+        else if (!importer.matching)
+            app.openImportPlan()
+    }
     function load() {
         role = importer.roles.length && importer.roles[0].suggested ? 0 : -1
         typed.text = ""
@@ -28,6 +36,8 @@ Item {
             list.currentIndex = Math.max(0, importer.view.pending ? importer.nextPending(-1) : 0)
     }
     function move(by) {
+        if (comparing)
+            return beside.move(by)
         if (step === "role")
 {
             role = !found.length ? -1 : Math.max(0, Math.min(found.length - 1, role + by))
@@ -48,6 +58,8 @@ Item {
             scroll.contentY = y + line.height - scroll.height + Ui.px(20)
     }
     function enter() {
+        if (comparing)
+            return beside.toggle()
         if (changing)
             return changes.toggle()
         if (step === "idle")
@@ -179,6 +191,17 @@ Item {
 
             AppText { Layout.fillWidth: true; visible: page.step === "role" && text !== ""; text: page.view.examPast || ""; color: roles.warning; wrapMode: Text.Wrap }
 
+            Choice {
+                objectName: "importTwin"
+                Layout.fillWidth: true
+                visible: page.step === "role" && page.view.twin !== ""
+                label: qsTr("What to do with it")
+                options: [{ value: true, text: qsTr("Update “%1”").arg(page.view.twin) }, { value: false, text: qsTr("Create another plan") }]
+                value: page.amending
+                onPicked: v => importer.update(v)
+            }
+            AppText { Layout.fillWidth: true; visible: page.step === "role" && page.view.twin !== ""; text: page.amending ? qsTr("You already have a plan for this exam. What you have studied in it stays, and you see each change before it is made.") : qsTr("The two plans will share what you know of each topic."); muted: true; wrapMode: Text.Wrap }
+
             ColumnLayout {
                 visible: page.step === "role"
                 Layout.fillWidth: true
@@ -252,6 +275,32 @@ Item {
         }
     }
 
+    CompareView {
+        id: beside
+        objectName: "beside"
+        visible: page.comparing
+        info: importer.comparison
+        anchors.fill: parent
+        anchors.margins: Ui.margin
+        anchors.bottomMargin: 0
+        onToggled: link => importer.toggleLink(link)
+        AppText {
+            Layout.fillWidth: true
+            visible: !importer.matching && !importer.comparison.matched && importer.comparison.unknown > 0
+            text: qsTr("Claude can look for topics you already have under another name, so that you don't start them over. Only the names of topics and subjects are sent, and you confirm each pair.")
+            muted: true
+            wrapMode: Text.Wrap
+        }
+        AppText { Layout.fillWidth: true; visible: importer.matching; text: qsTr("Looking for the same topics under other names, %1").arg(Ui.clock(importer.seconds)); muted: true }
+        AppText { Layout.fillWidth: true; visible: (importer.comparison.matched || false) && importer.comparison.rows.length > 0 && importer.comparison.rows[0].row === "topic"; text: qsTr("No other topic seems to be the same."); muted: true }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Ui.px(10)
+            AppButton { visible: !importer.matching && !importer.comparison.matched && importer.comparison.unknown > 0; primary: true; text: qsTr("Look for the same topics"); onClicked: importer.match() }
+            AppButton { visible: importer.matching; text: qsTr("Cancel"); onClicked: importer.cancel() }
+            AppButton { objectName: "compareContinue"; visible: !importer.matching; primary: importer.comparison.matched || !importer.comparison.unknown; text: qsTr("Continue"); key: "Ctrl+Enter"; onClicked: page.create() }
+        }
+    }
     AmendmentView {
         id: changes
         visible: page.changing
@@ -261,7 +310,7 @@ Item {
         anchors.bottomMargin: 0
     }
     GridLayout {
-        visible: page.step === "draft" && !page.amending
+        visible: page.step === "draft" && !page.amending && !page.comparing
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0

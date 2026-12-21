@@ -32,6 +32,9 @@ public:
     };
 
     Loaded load(int plan, const Settings &settings) const;
+    // For a WHERE on a topic's cards and questions: those only of plans that
+    // are neither the focus nor the goal being kept wait for their turn.
+    static QString relevant(const QString &topic, bool keepGoal);
 
     // Replays every session of the topic in order (A6). Call it after any
     // change to its sessions, its level or its size.

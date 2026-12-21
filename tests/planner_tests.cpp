@@ -130,6 +130,68 @@ private slots:
         QVERIFY(compared > 240);
     }
 
+    void theGoalIsKeptWithWhatIsLeft() {
+        State state = makeState(bacen);
+        state.config.weekKind[5] = DayKind::Normal;
+        auto total = [&](Day day, const QList<Task> &tasks, int kept) {
+            int focuses = extras(state, day).total(), reviews = kept;
+            for (const Task &task : tasks) {
+                focuses += task.focuses;
+                reviews += task.kind == Activity::Review;
+            }
+            return focuses + reviewFocuses(state.config, reviews);
+        };
+        bool added;
+        refill(state, Base, &added);
+        const int alone = buildDay(state, Base).size();
+        for (int i = 0; i < 40; ++i)
+            state.kept << Kept{1000 + i, {double(5 + i), 5}, Base - 20, Base - 1};
+        QList<int> kept;
+        QList<Task> day = buildDay(state, Base, {}, &kept);
+        const int per = reviewsPerFocus(state.config);
+        QCOMPARE(kept.size(), per);          // one focus, whatever waits
+        QCOMPARE(kept.first(), 1000);        // the one closest to being forgotten
+        QCOMPARE(total(Base, day, kept.size()), capacity(state, Base));
+        QVERIFY(day.size() >= alone - 1);
+        // Planned again on the same day, it doesn't take another focus.
+        Used used;
+        used.kept = {1000, 1001, 1002};
+        used.reviews = 3;
+        used.focuses = 1;
+        kept.clear();
+        buildDay(state, Base, used, &kept);
+        QVERIFY(kept.isEmpty());
+        // Reviews of this exam come first, and leave no room.
+        State full = state;
+        for (Topic &t : full.topics) {
+            t.memory = Memory{10, 5};
+            t.reviewedOn = Base - 12;
+            t.dueOn = Base - 2;
+        }
+        kept.clear();
+        const int own = [&] { int n = 0; for (const Task &t : buildDay(full, Base, {}, &kept)) n += t.kind == Activity::Review; return n; }();
+        QVERIFY(own > 0 && kept.size() < per);
+        // A light day is all reviews; the final stretch is all for this exam.
+        kept.clear();
+        buildDay(state, Base + 6, {}, &kept);
+        QVERIFY(kept.size() > per);
+        state.start = Base - 100;
+        state.exam = Base + 10;
+        kept.clear();
+        buildDay(state, Base, {}, &kept);
+        QVERIFY(kept.isEmpty());
+        // Once reviewed, it goes away for a while.
+        state.exam = NoDay;
+        state.start = Base;
+        const Forecast ahead = forecast(state, Base, 14);
+        QHash<int, int> times;
+        for (const auto &one : ahead.days)
+            for (int id : one.kept)
+                ++times[id];
+        QVERIFY(times.size() > 25);
+        QVERIFY(times.value(1039) <= 1);
+    }
+
     void aHardSubjectComesBackMoreOften() {
         auto turns = [](int level) {
             State state = makeState({{10, 8, 3}, {10, 8, level}, {10, 8, 3}, {10, 8, 3}});

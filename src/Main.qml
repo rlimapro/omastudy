@@ -27,7 +27,7 @@ ApplicationWindow {
     readonly property bool planned: backend.hasPlan
     readonly property string screen_: failed ? "failure" : !planned ? (over === "import" || over === "settings" ? over : "welcome") : over || page
     readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -69,7 +69,9 @@ ApplicationWindow {
             return welcomePage.back()
         if (onControl || typing)
             return ground.forceActiveFocus()
-        if (stack.length)
+        if (screen_ === "import" && importPage.comparing)
+            importPage.comparing = false
+        else if (stack.length)
             stack = stack.slice(0, -1)
         else if (page === "syllabus" && syllabusPage.inTopics)
             syllabusPage.inTopics = false
@@ -102,6 +104,8 @@ ApplicationWindow {
             backend.startTask(task)
         else if (backend.today.kind === "empty")
             go("syllabus")
+        else if (backend.today.kind === "back")
+            backend.comeBack()
         else if (backend.today.kind === "over")
             push("setup")
         else if (backend.today.kind === "future")
@@ -228,6 +232,14 @@ ApplicationWindow {
     function confirmOtherRole() {
         confirmPanel.ask(qsTr("Read another role?"), qsTr("What you checked here is replaced by the new reading, which uses your Claude plan again."), qsTr("Read another role"), () => importer.otherRole())
     }
+    function comparePlans(other) {
+        comparePage.info = backend.comparePlans(backend.plan.id, other)
+        push("compare")
+    }
+    function openImportPlan() { importPlanPanel.open() }
+    // Asked once a day, and never over something else.
+    readonly property bool asksToComeBack: ready && free && screen_ === "today" && !backend.timer.active && (backend.comeback.ask || false)
+    onAsksToComeBackChanged: if (asksToComeBack) Qt.callLater(() => { if (asksToComeBack) comebackPanel.open() })
     function confirmAmend() {
         if (importer.view.chosen > 0)
             confirmPanel.ask(qsTr("Update the plan?"), importer.view.chosenText + ". " + qsTr("The cycle is built again with the changes. What you have studied stays, and Ctrl+Z undoes it."), qsTr("Update"), () => { if (importer.amend()) go("syllabus") })
@@ -250,7 +262,7 @@ ApplicationWindow {
         else if (screen_ === "import" && importer.step === "draft" && importer.amending)
             confirmAmend()
         else if (screen_ === "import" && importer.step === "draft" && !importer.view.pending)
-            importPlanPanel.open()
+            importPage.create()
     }
     function logHere() {
         if (screen_ === "topic")
@@ -289,7 +301,7 @@ ApplicationWindow {
         what(row)
     }
     function move(by) {
-        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage, essays: essaysPage, essay: essayPage, notebook: notebookPage, notes: notesPage, study: studyPage })[screen_]?.move(by)
+        ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage, essays: essaysPage, essay: essayPage, compare: comparePage, notebook: notebookPage, notes: notesPage, study: studyPage })[screen_]?.move(by)
     }
     function sideways(by) {
         if (screen_ === "trail")
@@ -526,7 +538,13 @@ ApplicationWindow {
             { key: "Enter", text: qsTr("Edit the session"), run: () => enter() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],
-        import: importer.step === "draft" && importer.amending ? [
+        compare: [{ key: "↑/↓", text: qsTr("See the topics"), run: () => comparePage.move(1) }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
+        import: importPage.comparing ? [
+            { key: "Enter", text: qsTr("Accept or leave out"), run: () => enter() },
+            { key: "Ctrl+Enter", text: qsTr("Continue"), run: () => saveForm() },
+            { key: "Ctrl+Z", text: qsTr("Undo"), run: () => importer.undo() },
+            { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ] : importer.step === "draft" && importer.amending ? [
             { key: "Enter", text: qsTr("Accept or leave out"), run: () => enter() },
             { key: "O", text: qsTr("See the page"), run: () => importPage.original() },
             { key: "Ctrl+Enter", text: qsTr("Update the plan"), run: () => saveForm() },
@@ -690,6 +708,7 @@ ApplicationWindow {
             TopicPage { id: topicPage; app: win; anchors.fill: parent; visible: win.screen_ === "topic" }
             PlanSetupPage { id: setupPage; app: win; anchors.fill: parent; visible: win.screen_ === "setup" }
             SettingsPage { id: settingsPage; app: win; anchors.fill: parent; visible: win.screen_ === "settings" }
+            ComparePage { id: comparePage; app: win; anchors.fill: parent; visible: win.screen_ === "compare" }
             ImportPage { id: importPage; app: win; anchors.fill: parent; visible: win.screen_ === "import" }
             MockPage { id: mockPage; app: win; anchors.fill: parent; visible: win.screen_ === "mock" }
             LessonsPage { id: lessonsPage; app: win; anchors.fill: parent; visible: win.screen_ === "lessons" }
@@ -767,6 +786,7 @@ ApplicationWindow {
     SearchPanel { id: searchPanel; objectName: "searchPanel"; app: win }
     ConfirmPanel { id: confirmPanel; objectName: "confirmPanel" }
     ImportPlanPanel { id: importPlanPanel; objectName: "importPlanPanel"; app: win }
+    ComebackPanel { id: comebackPanel; objectName: "comebackPanel" }
     PagePanel { id: pagePanel; objectName: "pagePanel" }
     LessonPanel { id: lessonPanel; objectName: "lessonPanel" }
     PromptPanel { id: promptPanel; objectName: "promptPanel"; app: win }

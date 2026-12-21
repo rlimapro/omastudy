@@ -18,6 +18,13 @@
 
 // The app's state and everything the user can do, for QML. Each change goes
 // through perform(): one transaction, one step of undo, then a fresh view.
+struct ComparedTopic {
+    int id = 0;  // 0: not known yet
+    QString name, subject;
+    bool studied = false;
+};
+QVariantMap comparison(const QString &other, const QString &mine, const QList<ComparedTopic> &theirs, const QList<ComparedTopic> &ours);
+
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString failure READ failure NOTIFY changed)  // "", "damaged", "newer" or "failed"
@@ -42,6 +49,8 @@ class Backend : public QObject {
     Q_PROPERTY(RowsModel *subjectRows READ subjectRows CONSTANT)
     Q_PROPERTY(RowsModel *topicRows READ topicRows CONSTANT)
     Q_PROPERTY(StudyTimer *timer READ timer CONSTANT)
+    // Another exam has the focus: {goal, goalName, plan, name, due, ask}.
+    Q_PROPERTY(QVariantMap comeback READ comeback NOTIFY changed)
 
 public:
     Backend(const QString &folder, Clock *clock, QObject *parent = nullptr);
@@ -74,6 +83,13 @@ public:
     RowsModel *subjectRows() { return &m_subjectRows; }
     RowsModel *topicRows() { return &m_topicRows; }
     StudyTimer *timer() { return &m_timer; }
+    QVariantMap comeback() const { return m_comeback; }
+    Q_INVOKABLE bool setGoal(int plan);
+    Q_INVOKABLE bool comeBack();
+    Q_INVOKABLE void comeBackLater();
+    // What two plans share, and what only one asks: counts and rows to show.
+    QList<ComparedTopic> topicsOf(int plan) const;
+    Q_INVOKABLE QVariantMap comparePlans(int mine, int other) const;
     const Settings &currentSettings() const { return m_settings; }
     Database *database() { return m_db.get(); }
 
@@ -203,6 +219,12 @@ private:
     bool perform(const QString &label, const std::function<void()> &change, const QString &message = {});
     bool performThenRestart(const QString &why, const QString &label, const std::function<void()> &change, const QString &message = {});
     void switchTo(int plan);
+    Row goalRow() const;
+    void settleGoal();
+    void addKept(const QList<int> &topics, int &position);
+    void buildComeback();
+    int optionsFor(int topic) const;
+    QVariantMap m_comeback;
     void openDay();
     void closeDays(const QDate &last);
     void needRestart(const QString &reason);

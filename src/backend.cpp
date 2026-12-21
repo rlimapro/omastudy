@@ -350,6 +350,9 @@ void Backend::shutdown() {
 
 void Backend::loadState() {
     m_loaded = m_store->load(m_plan, m_settings);
+    // A goal whose own exam is over has nothing left to be kept for.
+    if (const Row goal = goalRow(); !goal["exam_on"].isNull() && goal["exam_on"].toString() < Store::iso(todayNumber()))
+        m_loaded.state.kept.clear();
     Foundation &base = m_loaded.state.base;
     base.week = todayNumber() - todayNumber() % 7;
     base.done = int(std::lround(m_db->value("SELECT COALESCE(SUM(focus_secs), 0) FROM sessions WHERE kind = 'lesson' AND study_on >= ?", {Store::iso(base.week)}).toInt()
@@ -382,6 +385,7 @@ void Backend::reload() {
     buildLessons();
     buildProgress();
     buildSession();
+    buildComeback();
     emit changed();
     emit sessionChanged();
 }
@@ -393,8 +397,10 @@ State Backend::afterToday() const {
     for (const Row &row : m_db->rows("SELECT topic_id, turn_id, kind, planned_focus_count FROM tasks WHERE plan_id = ? AND "
                                      "planned_on = ? AND status = 'planned' ORDER BY position", {m_plan, Store::iso(now)})) {
         const int topic = m_loaded.topicIndex.value(row["topic_id"].toInt(), -1);
-        if (topic < 0)
+        if (topic < 0) {
+            ahead.kept.removeIf([&](const Kept &one) { return one.id == row["topic_id"].toInt(); });
             continue;
+        }
         const QString kind = row["kind"].toString();
         const Task task{kind == "theory" ? Activity::Theory : kind == "review" ? Activity::Review : Activity::Questions,
                         topic, row["planned_focus_count"].toInt(), row["turn_id"].toInt(), false, false};
@@ -426,6 +432,8 @@ Used Backend::usedToday(const State &ahead) const {
         used.practice = used.practice || row["kind"] == "practice";
         used.essay = used.essay || row["kind"] == "essay";
         used.lesson = used.lesson || row["kind"] == "lesson";
+        if (topic < 0 && row["kind"] == "review")
+            used.kept << row["topic_id"].toInt();
         if (row["status"] == "skipped") {
             if (topic >= 0 && row["kind"] == "review")
                 used.topics << topic;  // postponed means not today
@@ -474,6 +482,69 @@ int Backend::addTask(const Task &task, Day day, int position, const State &state
                                   {"reason_args", toJson(args)}});
 }
 
+void Backend::addKept(const QList<int> &topics, int &position) {
+    const QString goal = goalRow()["name"].toString();
+    for (int topic : topics)
+        m_db->insert("tasks", {{"plan_id", m_plan}, {"topic_id", topic}, {"kind", "review"}, {"planned_on", Store::iso(todayNumber())}, {"position", ++position},
+                               {"planned_min", ReviewMinutes}, {"planned_focus_count", 0}, {"reason_code", "kept"}, {"reason_args", toJson({{"goal", goal}})}});
+}
+
+Row Backend::goalRow() const { return m_db->row("SELECT * FROM plans WHERE is_goal = 1 AND archived_at IS NULL LIMIT 1"); }
+
+// There is always one, while there is a plan: the focus, when nothing else is.
+void Backend::settleGoal() {
+    if (goalRow().isEmpty()) {
+        m_db->run("UPDATE plans SET is_goal = 0 WHERE is_goal = 1");
+        m_db->run("UPDATE plans SET is_goal = 1 WHERE is_active = 1");
+    }
+}
+
+bool Backend::setGoal(int id) {
+    if (!m_db || m_db->value("SELECT 1 FROM plans WHERE id = ? AND archived_at IS NULL", {id}).isNull())
+        return false;
+    return perform(tr("final goal"), [&] {
+        m_db->run("UPDATE plans SET is_goal = 0 WHERE is_goal = 1");
+        m_db->update("plans", id, {{"is_goal", 1}});
+    }, tr("It is the final goal now."));
+}
+
+void Backend::buildComeback() {
+    m_comeback.clear();
+    if (!m_plan)
+        return;
+    const Row now = m_db->row("SELECT * FROM plans WHERE id = ?", {m_plan}), goal = goalRow();
+    const QString today = Store::iso(todayNumber());
+    if (goal.isEmpty() || goal["id"] == now["id"])
+        return;
+    m_comeback = {{"goal", goal["id"]}, {"goalName", goal["name"]}, {"plan", m_plan}, {"name", now["name"]}, {"due", false}};
+    if (now["exam_on"].isNull() || now["exam_on"].toString() >= today)
+        return;
+    m_comeback["due"] = true;
+    m_comeback["ask"] = state("comebackLater").toString() < today;
+}
+
+bool Backend::comeBack() {
+    if (!m_comeback["due"].toBool())
+        return false;
+    if (m_timer.active()) {
+        emit toast(tr("Finish the current task first."), false);
+        return false;
+    }
+    const int over = m_plan;
+    const QString goal = m_comeback["goalName"].toString();
+    return perform(tr("back to the goal"), [&] {
+        switchTo(m_comeback["goal"].toInt());
+        m_db->update("plans", over, {{"archived_at", m_clock->secs()}});
+    }, tr("The focus is “%1” again.").arg(goal));
+}
+
+// "Not now" is for today: with the exam over, this plan has nothing to offer.
+void Backend::comeBackLater() {
+    setState("comebackLater", Store::iso(todayNumber()));
+    buildComeback();
+    emit changed();
+}
+
 // Builds what is left of today from the state just loaded.
 void Backend::fillToday() {
     const Day now = todayNumber();
@@ -485,7 +556,10 @@ void Backend::fillToday() {
     State ahead = afterToday();
     Used used = usedToday(ahead);
     used.mock = used.lesson = used.essay = used.practice = true;  // decided just above
-    for (const Task &task : buildDay(ahead, now, used)) {
+    QList<int> kept;
+    const QList<Task> tasks = buildDay(ahead, now, used, &kept);
+    addKept(kept, position);
+    for (const Task &task : tasks) {
         addTask(task, now, ++position, ahead);
         if (task.kind == Activity::Theory)  // the next one on it continues, rather than starts
             ahead.topics[task.topic].theoryMin += task.focuses * ahead.config.focusMin;
@@ -494,7 +568,7 @@ void Backend::fillToday() {
 
 // Planned tasks of topics that left the plan have nothing to stand on.
 void Backend::dropOrphans() {
-    m_db->run("DELETE FROM tasks WHERE status = 'planned' AND plan_id = ? AND kind <> 'lesson' AND topic_id NOT IN (SELECT t.topic_id FROM "
+    m_db->run("DELETE FROM tasks WHERE status = 'planned' AND plan_id = ? AND kind <> 'lesson' AND reason_code <> 'kept' AND topic_id NOT IN (SELECT t.topic_id FROM "
               "syllabus_item_topics t JOIN syllabus_items i ON i.id = t.item_id JOIN plan_subjects ps ON ps.id = i.plan_subject_id "
               "WHERE ps.plan_id = ? AND i.removed_at IS NULL)", {m_plan, m_plan});
 }
@@ -740,6 +814,12 @@ QVariantMap Backend::logFormForSession(int id) {
     return form;
 }
 
+// Right or wrong, or how many options: of the goal, when only it has the topic.
+int Backend::optionsFor(int topic) const {
+    const int plan = topic && !m_loaded.topicIndex.contains(topic) && goalRow()["id"].toInt() ? goalRow()["id"].toInt() : m_plan;
+    return m_db->value("SELECT option_count FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {plan}).toInt();
+}
+
 // Recall is asked only when it will be used: in a review, in questions on a
 // topic under review, and in the session that completes its practice (T25).
 QVariantMap Backend::ratingFor(const QVariantMap &form) const {
@@ -751,8 +831,7 @@ QVariantMap Backend::ratingFor(const QVariantMap &form) const {
     const int n = form["correct"].toInt() + form["wrong"].toInt() + form["blank"].toInt();
     int suggested = 0;
     if (n >= 5) {
-        const int options = m_db->value("SELECT option_count FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1",
-                                        {m_plan}).toInt();
+        const int options = optionsFor(topic);
         suggested = ratingFromScore(netScore(form["correct"].toInt(), form["wrong"].toInt(), form["blank"].toInt(), qMax(2, options)));
     }
     if (session) {
@@ -791,8 +870,7 @@ bool Backend::save(const QVariantMap &form) {
     const QVariantMap rating = ratingFor(form);
     if (rating["needed"].toBool() && form["rating"].toInt() < 1)
         return false;
-    const int options = qMax(2, m_db->value("SELECT option_count FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1",
-                                            {m_plan}).toInt());
+    const int options = qMax(2, optionsFor(topic));
     const bool timed = m_timer.active() && taskId && m_timer.taskId() == taskId && !sessionId;
     const StudyTimer::State timer = timed ? m_timer.state() : StudyTimer::State();
     const int secs = form["secs"].toInt() > 0 && std::lround(form["secs"].toInt() / 60.0) == minutes ? form["secs"].toInt() : minutes * 60;
@@ -1063,7 +1141,10 @@ bool Backend::setDayMinutes(const QString &date, int minutes) {
         const State ahead = afterToday();
         Used had = usedToday(ahead);
         had.mock = had.lesson = had.essay = had.practice = true;
-        for (const Task &task : buildDay(ahead, now, had))
+        QList<int> kept;
+        const QList<Task> tasks = buildDay(ahead, now, had, &kept);
+        addKept(kept, position);
+        for (const Task &task : tasks)
             addTask(task, now, ++position, ahead);
     }, tr("Hours changed."));
 }
@@ -1143,7 +1224,7 @@ QVariantList Backend::plans() const {
     for (const Row &row : m_db->rows("SELECT p.*, (SELECT COUNT(*) FROM plan_subjects WHERE plan_id = p.id) AS subjects FROM plans p "
                                      "ORDER BY archived_at IS NOT NULL, is_active DESC, created_at DESC")) {
         const QDate exam = QDate::fromString(row["exam_on"].toString(), Qt::ISODate);
-        list << QVariantMap{{"id", row["id"]}, {"name", row["name"]}, {"active", row["is_active"].toBool()},
+        list << QVariantMap{{"id", row["id"]}, {"name", row["name"]}, {"active", row["is_active"].toBool()}, {"goal", row["is_goal"].toBool()},
                             {"archived", !row["archived_at"].isNull()}, {"exam", exam.isValid() ? tr("exam on %1").arg(QLocale().toString(exam, QLocale::ShortFormat)) : tr("no exam date")},
                             {"subjects", tr("%Ln subjects", "", row["subjects"].toInt())}};
     }
@@ -1166,6 +1247,7 @@ int Backend::createPlan(const QString &name, int options, const QString &start, 
         id = m_db->insert("plans", {{"name", name.trimmed()}, {"start_on", from.toString(Qt::ISODate)},
                                     {"exam_on", exam.isEmpty() ? QVariant() : exam}, {"notice_out", noticeOut}, {"is_active", 1}, {"created_at", m_clock->secs()}});
         m_db->insert("exam_parts", {{"plan_id", id}, {"position", 1}, {"name", "P1"}, {"kind", "objective"}, {"option_count", options}});
+        settleGoal();
     });
     if (id)
         needRestart("first");
@@ -1175,10 +1257,6 @@ int Backend::createPlan(const QString &name, int options, const QString &start, 
 bool Backend::amendPlan(const Amendment &amendment, int plan, int document, int import) {
     if (!m_db || !amendment.chosen())
         return false;
-    if (plan != m_plan) {
-        emit toast(tr("Make “%1” the active plan first.").arg(m_db->value("SELECT name FROM plans WHERE id = ?", {plan}).toString()), false);
-        return false;
-    }
     if (m_timer.active()) {
         emit toast(tr("Finish the current task first."), false);
         return false;
@@ -1197,7 +1275,9 @@ bool Backend::amendPlan(const Amendment &amendment, int plan, int document, int 
     bool fresh = false;
     for (const Amendment::Change &change : amendment.changes)
         fresh = fresh || (change.on && change.op == "add" && change.target == "subject");
-    return performThenRestart("syllabus_changed", tr("update the plan"), [&] {
+    const int focus = m_plan;
+    const auto change = [&] {
+        m_plan = plan;  // what is added goes to it, focus or not
         if (m_db->value("SELECT 1 FROM plan_documents WHERE plan_id = ? AND document_id = ?", {plan, document}).isNull())
             m_db->insert("plan_documents", {{"plan_id", plan}, {"document_id", document}, {"kind", amendment.full ? "syllabus" : "amendment"}, {"added_at", m_clock->secs()}});
         auto link = [&](int item, int subject, const QList<Amendment::Topic> &topics) {
@@ -1329,7 +1409,10 @@ bool Backend::amendPlan(const Amendment &amendment, int plan, int document, int 
                 }
             }
         m_db->update("imports", import, {{"status", "confirmed"}});
-    }, fresh ? tr("Plan updated. Set your level in the new subjects.") : tr("Plan updated. What you had studied is kept."));
+        m_plan = focus;
+    };
+    const QString message = fresh ? tr("Plan updated. Set your level in the new subjects.") : tr("Plan updated. What you had studied is kept.");
+    return plan == focus ? performThenRestart("syllabus_changed", tr("update the plan"), change, message) : perform(tr("update the plan"), change, message);
 }
 
 bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, const QVariantMap &values, int document, int import) {
@@ -1345,9 +1428,14 @@ bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, 
     auto known = [](const std::optional<double> &value) { return value ? QVariant(*value) : QVariant(); };
     auto text = [](const QString &value) { return value.isEmpty() ? QVariant() : QVariant(value); };
     int first = 0;
-    const bool ok = performThenRestart("first", tr("import the syllabus"), [&] {
-        m_db->run("DELETE FROM tasks WHERE status = 'planned' AND planned_on = ?", {Store::iso(todayNumber())});
-        m_db->run("UPDATE plans SET is_active = 0 WHERE is_active = 1");
+    // Only kept for later, it leaves the focus and the day alone.
+    const int before = m_plan;
+    const bool focus = !before || values.value("focus", true).toBool();
+    const auto change = [&] {
+        if (focus) {
+            m_db->run("DELETE FROM tasks WHERE status = 'planned' AND planned_on = ?", {Store::iso(todayNumber())});
+            m_db->run("UPDATE plans SET is_active = 0 WHERE is_active = 1");
+        }
         m_plan = m_db->insert("plans", {{"name", name}, {"role_name", text(proposal.role)}, {"organization_name", text(proposal.organization)},
                                         {"board_name", text(proposal.board)}, {"start_on", start.toString(Qt::ISODate)},
                                         {"exam_on", exam.isValid() ? QVariant(exam.toString(Qt::ISODate)) : QVariant()},
@@ -1355,7 +1443,7 @@ bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, 
                                         {"notice_out", values["notice"].toBool()},
                                         {"exam_minutes", proposal.minutes ? QVariant(proposal.minutes) : QVariant()},
                                         {"min_total_points", known(proposal.least)}, {"min_essay_points", known(proposal.leastEssay)},
-                                        {"overview", toJson(overview.toVariantMap())}, {"is_active", 1}, {"created_at", m_clock->secs()}});
+                                        {"overview", toJson(overview.toVariantMap())}, {"is_active", focus}, {"created_at", m_clock->secs()}});
         m_db->insert("plan_documents", {{"plan_id", m_plan}, {"document_id", document}, {"kind", "syllabus"}, {"number_label", text(proposal.number)},
                                         {"added_at", m_clock->secs()}});
         for (const QJsonValue &value : overview["datas"].toArray()) {
@@ -1407,15 +1495,30 @@ bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, 
                                                                {"check_status", item.status}});
                 QSet<int> linked;
                 for (const Proposal::Topic &topic : item.topics)
-                    if (const int found = topicFor(subject, topic.name, topic.size, false); !linked.contains(found)) {
+                    if (const int same = proposal.linked(from.name, topic.name),
+                        found = same && !m_db->value("SELECT 1 FROM topics WHERE id = ?", {same}).isNull() ? same : topicFor(subject, topic.name, topic.size, false);
+                        !linked.contains(found)) {
                         linked << found;
                         m_db->insert("syllabus_item_topics", {{"item_id", id}, {"topic_id", found}});
                     }
             }
         }
+        // A subject under a new name, but made of topics already known, starts
+        // at the level of the subject they came from.
+        m_db->run("UPDATE subjects SET initial_level = (SELECT o.initial_level FROM plan_subjects ps JOIN syllabus_items i ON i.plan_subject_id = ps.id "
+                  "JOIN syllabus_item_topics x ON x.item_id = i.id JOIN topics t ON t.id = x.topic_id JOIN subjects o ON o.id = t.subject_id "
+                  "WHERE ps.plan_id = ? AND ps.subject_id = subjects.id AND o.id <> subjects.id GROUP BY o.id ORDER BY COUNT(*) DESC, o.id LIMIT 1) "
+                  "WHERE level_set_at IS NULL AND initial_level = 0 AND id IN (SELECT ps.subject_id FROM plan_subjects ps JOIN syllabus_items i ON i.plan_subject_id = ps.id "
+                  "JOIN syllabus_item_topics x ON x.item_id = i.id JOIN topics t ON t.id = x.topic_id WHERE ps.plan_id = ? AND t.subject_id <> ps.subject_id)", {m_plan, m_plan});
         m_db->update("imports", import, {{"status", "confirmed"}, {"plan_id", m_plan}});
-    }, tr("Plan created. Now set your level in each subject."));
-    if (!ok)
+        if (focus)
+            settleGoal();
+        else
+            m_plan = before;
+    };
+    if (!focus)
+        return perform(tr("import the syllabus"), change, tr("Plan kept for later. Your focus is still the same."));
+    if (!performThenRestart("first", tr("import the syllabus"), change, tr("Plan created. Now set your level in each subject.")))
         return false;
     selectSubject(first);
     if (!m_visiting)
@@ -1464,6 +1567,7 @@ void Backend::switchTo(int id) {
     m_db->run("UPDATE plans SET is_active = 0 WHERE is_active = 1");
     m_db->update("plans", id, {{"is_active", 1}, {"archived_at", QVariant()}});
     m_plan = id;
+    settleGoal();
     loadState();
     m_store->restartCycle(m_plan, m_loaded, todayNumber(), "plan_changed", {});
     loadState();
@@ -1475,7 +1579,7 @@ bool Backend::archivePlan(int id, bool archived) {
         emit toast(tr("Activate another plan first."), false);
         return false;
     }
-    return perform(tr("archive"), [&] { m_db->update("plans", id, {{"archived_at", archived ? QVariant(m_clock->secs()) : QVariant()}}); });
+    return perform(tr("archive"), [&] { m_db->update("plans", id, {{"archived_at", archived ? QVariant(m_clock->secs()) : QVariant()}}); settleGoal(); });
 }
 
 bool Backend::removePlan(int id) {
@@ -1493,6 +1597,7 @@ bool Backend::removePlan(int id) {
     QString next;
     const bool ok = perform(tr("remove plan"), [&] {
         m_db->run("DELETE FROM plans WHERE id = ?", {id});
+        settleGoal();
         const Row other = active ? m_db->row("SELECT id, name FROM plans ORDER BY archived_at IS NOT NULL, created_at DESC, id DESC LIMIT 1") : Row();
         if (!other.isEmpty()) {
             switchTo(other["id"].toInt());
@@ -1777,6 +1882,8 @@ bool Backend::set(const QString &key, const QVariant &value) {
     applyRhythm();
     reload();
     emit settingsSaved();
+    if (valid && m_plan && (Settings::planning().contains(key) || key.startsWith("minutes") || key.startsWith("kind")))
+        emit toast(tr("It counts from tomorrow, in this same cycle. For today, Ctrl+R in Today."), false);
     return valid;
 }
 

@@ -92,8 +92,9 @@ void Importer::load() {
     m_before.clear();
     m_amendment = {};
     m_changesBefore.clear();
-    m_amending = m_full = false;
-    m_plan = 0;
+    m_amending = m_full = m_matching = false;
+    m_plan = m_twin = 0;
+    m_asked.clear();
     m_blocks.clear();
     m_useful.clear();
     Database *db = m_backend->database();
@@ -114,6 +115,7 @@ void Importer::load() {
             m_amendment = Amendment::fromJson(object(row["proposal"]));
         else if (!row["proposal"].isNull())
             m_proposal = Proposal::fromJson(object(row["proposal"]));
+        m_twin = m_amending && !m_full ? 0 : findTwin();
         const QString status = row["status"].toString();
         m_step = status == "needs_role" ? "role" : status == "draft" ? "draft" : status == "extracting" ? "consent" : "failed";
         m_error = m_step != "failed" ? QString() : status == "failed" ? row["error_code"].toString() : "interrupted";
@@ -393,6 +395,11 @@ void Importer::cancel() {
         return;
     ++m_generation;
     m_agent->cancel();
+    if (m_matching) {
+        m_matching = false;
+        m_tick.stop();
+        return build();
+    }
     if (!m_id)
         return setStep("idle");
     setStep("failed", "cancelled");
@@ -406,7 +413,55 @@ void Importer::discard() {
     load();
 }
 
+// The plan of the same exam: its organization, by the initials when both have
+// them, since names of courts and councils differ in little else.
+int Importer::findTwin() const {
+    Database *db = m_backend->database();
+    const QString organization = m_overview["orgao"].toObject()["valor"].toString();
+    if (!db || organization.isEmpty())
+        return 0;
+    static const QRegularExpression initials(R"(\(([\p{Lu}\-/]{2,})\))");
+    const QString mine = initials.match(organization).captured(1);
+    for (const Row &row : db->rows("SELECT id, organization_name FROM plans WHERE archived_at IS NULL AND organization_name IS NOT NULL ORDER BY is_active DESC, is_goal DESC, created_at DESC")) {
+        const QString other = row["organization_name"].toString(), theirs = initials.match(other).captured(1);
+        if (!mine.isEmpty() && !theirs.isEmpty() ? mine == theirs : Store::key(organization) == Store::key(other) || Amendment::alike(organization, other) >= .85)
+            return row["id"].toInt();
+    }
+    return 0;
+}
+
+void Importer::update(bool on) {
+    if (m_step != "role" || !m_twin || on == m_amending)
+        return;
+    m_amending = m_full = on;
+    m_plan = on ? m_twin : 0;
+    save({{"kind", on ? "amendment" : "new"}, {"plan_id", on ? QVariant(m_plan) : QVariant()}});
+    build();
+}
+
 void Importer::answered(const QJsonObject &answer) {
+    if (m_matching) {
+        m_matching = false;
+        m_tick.stop();
+        change([&] {
+            m_proposal.matched = true;
+            m_proposal.links.clear();
+            QSet<int> seen;
+            for (const QJsonValue &value : answer["pares"].toArray()) {
+                const QJsonObject pair = value.toObject();
+                const int fresh = pair["novo"].toInt(), known = -pair["conhecido"].toInt();
+                if (seen.contains(fresh) || fresh <= 0 || !m_asked.contains(fresh) || !m_asked.contains(known))
+                    continue;
+                seen << fresh;
+                Proposal::Link link = m_asked[known];
+                link.subject = m_asked[fresh].subject;
+                link.topic = m_asked[fresh].topic;
+                link.on = pair["grau"] == "mesmo";
+                m_proposal.links << link;
+            }
+        });
+        return;
+    }
     const QString situation = answer["situacao"].toString();
     if (m_step == "reading" && m_asking == "changes") {
         const QString kind = answer["tipo"].toString();
@@ -445,7 +500,15 @@ void Importer::answered(const QJsonObject &answer) {
             return setStep("failed", "not_exam");
         }
         keep("overview", m_overview);
-        setStep("role");
+        // A new notice of an exam that has a plan changes that plan, unless
+        // the user says otherwise.
+        m_twin = findTwin();
+        if (!m_amending && m_twin) {
+            setStep("role");
+            update(true);
+        } else {
+            setStep("role");
+        }
         emit notify(tr("Which role is yours?"), m_name, false);
         return;
     }
@@ -539,6 +602,12 @@ void Importer::mergeOverview(const QJsonObject &answer) {
 void Importer::failed(const QString &code, qint64 resumeAt) {
     if (!busy())
         return;
+    if (m_matching) {  // the plan can be made without it
+        m_matching = false;
+        m_tick.stop();
+        emit toast(Agent::trouble(code, resumeAt));
+        return build();
+    }
     m_resumeAt = resumeAt;
     setStep("failed", code);
     if (code == "limit")
@@ -604,6 +673,88 @@ bool Importer::amend() {
     return true;
 }
 
+int Importer::knownTopic(const QString &subject, const QString &topic) const {
+    Database *db = m_backend->database();
+    const QVariantList key{Store::key(subject), Store::key(topic)};
+    const int id = db->value("SELECT t.id FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE s.name_key = ? AND t.name_key = ?", key).toInt();
+    return id ? id : db->value("SELECT a.topic_id FROM topic_aliases a JOIN topics t ON t.id = a.topic_id JOIN subjects s ON s.id = t.subject_id WHERE s.name_key = ? AND a.name_key = ?", key).toInt();
+}
+
+void Importer::match() {
+    if (m_step != "draft" || m_amending || busy())
+        return;
+    QStringList fresh, known;
+    QSet<int> met;
+    m_asked.clear();
+    auto line = [](int number, const QString &subject, const QString &topic) {
+        return QString("%1 | %2 | %3").arg(number).arg(QString(subject).replace('|', '/'), QString(topic).replace('|', '/'));
+    };
+    int number = 0;
+    for (const Proposal::Subject &subject : std::as_const(m_proposal.subjects))
+        for (const Proposal::Topic &topic : subject.topics()) {
+            if (const int id = knownTopic(subject.name, topic.name)) {
+                met << id;
+                continue;
+            }
+            m_asked[++number] = {subject.name, topic.name, 0, {}, {}, false};
+            fresh << line(number, subject.name, topic.name);
+        }
+    number = 0;
+    for (const Row &row : m_backend->database()->rows("SELECT DISTINCT t.id, t.name, s.name AS subject FROM topics t JOIN subjects s ON s.id = t.subject_id JOIN syllabus_item_topics x ON x.topic_id = t.id "
+                                                      "JOIN syllabus_items i ON i.id = x.item_id WHERE i.removed_at IS NULL ORDER BY t.id DESC LIMIT 600")) {
+        if (met.contains(row["id"].toInt()))
+            continue;
+        m_asked[-++number] = {{}, {}, row["id"].toInt(), row["name"].toString(), row["subject"].toString(), false};
+        known << line(number, row["subject"].toString(), row["name"].toString());
+    }
+    if (fresh.isEmpty() || known.isEmpty())
+        return change([&] { m_proposal.matched = true; });
+    m_matching = true;
+    m_busySince.start();
+    m_tick.start();
+    m_agent->ask({"sonnet", "medium", resource("system.txt"), prompt("equivalences", "", "NOVOS:\n" + fresh.join('\n') + "\n\nCONHECIDOS:\n" + known.join('\n') + '\n'),
+                  resource("equivalences.json"), 5});
+    build();
+}
+
+void Importer::toggleLink(int link) {
+    change([&] {
+        if (link >= 0 && link < m_proposal.links.size())
+            m_proposal.links[link].on = !m_proposal.links[link].on;
+    });
+}
+
+void Importer::buildComparison() {
+    m_comparison.clear();
+    Database *db = m_backend->database();
+    const int mine = m_backend->plan()["id"].toInt();
+    if (!db || !mine || m_step != "draft" || m_amending)
+        return;
+    const QList<ComparedTopic> ours = m_backend->topicsOf(mine);
+    if (ours.isEmpty())
+        return;
+    QList<ComparedTopic> theirs;
+    int unknown = 0;
+    for (const Proposal::Subject &subject : std::as_const(m_proposal.subjects))
+        for (const Proposal::Topic &topic : subject.topics()) {
+            const int linked = m_proposal.linked(subject.name, topic.name), id = linked ? linked : knownTopic(subject.name, topic.name);
+            unknown += !id;
+            theirs << ComparedTopic{id, topic.name, subject.name, id && !db->value("SELECT 1 FROM topics t LEFT JOIN topic_memory m ON m.topic_id = t.id WHERE t.id = ? AND "
+                                                                                   "(m.topic_id IS NOT NULL OR t.theory_done_on IS NOT NULL)", {id}).isNull()};
+        }
+    m_comparison = ::comparison(m_view["name"].toString(), m_backend->plan()["name"].toString(), theirs, ours);
+    QVariantList rows;
+    for (int i = 0; i < m_proposal.links.size(); ++i) {
+        const Proposal::Link &link = m_proposal.links[i];
+        if (i == 0)
+            rows << QVariantMap{{"row", "group"}, {"name", tr("The same topic under another name?")}, {"detail", tr("%Ln pairs", "", m_proposal.links.size())}};
+        rows << QVariantMap{{"row", "pair"}, {"link", i}, {"on", link.on}, {"name", link.topic + "  =  " + link.name}, {"detail", link.subject == link.nameSubject ? link.subject : link.subject + " / " + link.nameSubject}};
+    }
+    m_comparison["rows"] = rows + m_comparison["rows"].toList();
+    m_comparison["matched"] = m_proposal.matched;
+    m_comparison["unknown"] = unknown;
+}
+
 void Importer::undo() {
     if (!m_changesBefore.isEmpty()) {
         m_amendment = m_changesBefore.takeLast();
@@ -644,7 +795,7 @@ void Importer::showPage(int page) {
 }
 
 bool Importer::create(const QVariantMap &values) {
-    if (m_step != "draft" || m_amending || m_proposal.pending() > 0)
+    if (m_step != "draft" || m_amending || m_matching || m_proposal.pending() > 0)
         return false;
     // Before the database says so: what it sends in between would load the
     // next import, which there isn't.
@@ -800,6 +951,8 @@ void Importer::build() {
     const int parts = m_blocks.size();
     m_view["part"] = !busy() || parts < 2 || m_asking == "syllabus" || m_asking == "changes" ? QString()
                      : tr("A long document: part %1 of %2").arg(qMin(m_block + 1, parts)).arg(parts);
+    m_view["twin"] = m_twin && m_backend->database() ? m_backend->database()->value("SELECT name FROM plans WHERE id = ?", {m_twin}).toString() : QString();
+    buildComparison();
     if (m_amending && m_step == "draft")
         return buildChanges();
     m_rows.setRows(rows);

@@ -14,7 +14,29 @@ BarWidget {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  // The language picked in the app, which may not be the desktop's. With
+  // "Follow the system" the app's file is a link to Omarchy's own.
+  FileView {
+    id: languageFile
+    path: Quickshell.env("HOME") + "/.local/state/omastudy/language"
+    watchChanges: true
+    printErrors: false
+    blockLoading: true
+    onFileChanged: reload()
+  }
+  readonly property string language: languageFile.text().trim() || Commons.I18n.language
+  FileView {
+    id: catalogFile
+    path: Qt.resolvedUrl("i18n/" + Status.catalog(root.language) + ".json").toString().replace(/^file:\/\//, "")
+    printErrors: false
+    blockLoading: true
+  }
+  QtObject {
+    id: strings
+    readonly property var all: Status.words(catalogFile.text())
+    function t(key) { return Status.word(all, key, 2) }
+    function tn(key, count) { return Status.word(all, key, count) }
+  }
 
   property var status: Status.closed()
   property double now: Date.now()

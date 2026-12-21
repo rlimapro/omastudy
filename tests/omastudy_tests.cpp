@@ -662,6 +662,8 @@ private slots:
         type("Kafka");
         key(Qt::Key_Return);
         QTRY_VERIFY(!panel("itemPanel")->property("visible").toBool());
+        key(Qt::Key_Return, Qt::ControlModifier);  // beside the plan there is
+        QVERIFY(!isOpen("importPlanPanel"));
         key(Qt::Key_Return, Qt::ControlModifier);
         QTRY_VERIFY(isOpen("importPlanPanel"));
         key(Qt::Key_Return);

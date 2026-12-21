@@ -191,6 +191,73 @@ private slots:
         QVERIFY(w.agent.asked.last().prompt.contains("CARGO: Técnico – Tecnologia da Informação"));
         CLEAN(w);
     }
+    void theGoalComesBack() {
+        Win w([](Win &w) {
+            w.plan("BACEN");
+            w.backend.createPlan("TJ-CE", 5, {}, w.clock.today().addDays(1).toString(Qt::ISODate));
+            w.backend.setVisiting(true);
+            w.backend.paste("# Português\nCrase\n# Direito\nAtos\nLicitações\n", {});
+            w.backend.setVisiting(false);
+        });
+        QVERIFY(!w.open("comebackPanel"));
+        w.type("p");
+        QTRY_VERIFY(w.open("plansPanel"));
+        w.shot("plans");
+        w.key(Qt::Key_Down);
+        w.type("c");
+        QTRY_COMPARE(w.screen(), QString("compare"));
+        QTest::qWait(250);
+        w.key(Qt::Key_Down);
+        w.shot("compare");
+        w.key(Qt::Key_Escape);
+        QCOMPARE(w.screen(), QString("today"));
+        w.clock.advance(2 * 24 * 3600);
+        w.backend.dayMayHaveTurned();
+        QTRY_VERIFY(w.open("comebackPanel"));
+        w.shot("comeback");
+        w.key(Qt::Key_Escape);
+        QTRY_VERIFY(!w.open("comebackPanel"));
+        QCOMPARE(w.backend.plan()["name"].toString(), QString("TJ-CE"));
+        w.shot("comeback-today");
+        w.key(Qt::Key_Space);  // what Today offers in its place
+        QTRY_COMPARE(w.backend.plan()["name"].toString(), QString("BACEN"));
+        w.clock.advance(-2 * 24 * 3600);
+        CLEAN(w);
+    }
+    void aDraftIsComparedBeforeThePlan() {
+        Win w([](Win &w) {
+            w.plan("BACEN", "# Língua Portuguesa\nCrase\nVerbo\n# Banco de Dados\nNormalização\nSQL\n");
+            w.draft();
+            QDir().mkpath(w.dir.path() + "/answers");
+            QFile file(w.dir.path() + "/answers/equivalences.json");
+            if (!file.open(QIODevice::WriteOnly) || file.write("{\"pares\":[{\"novo\":1,\"conhecido\":1,\"grau\":\"mesmo\"},{\"novo\":2,\"conhecido\":2,\"grau\":\"parecido\"}]}") < 0)
+                qFatal("no answer");
+            w.agent.answerFrom(w.dir.path() + "/answers");
+        });
+        w.type("i");
+        w.key(Qt::Key_Return, Qt::ControlModifier);
+        QTest::qWait(50);
+        QVERIFY(w.it("importPage")->property("comparing").toBool());
+        w.shot("beside");
+        w.importer->match();
+        QTRY_VERIFY(!w.importer->matching());
+        QTest::qWait(50);
+        w.shot("beside-matched");
+        QVERIFY(w.importer->proposal().links[0].on);
+        w.key(Qt::Key_Return);
+        QVERIFY(!w.importer->proposal().links[0].on);
+        w.key(Qt::Key_Return);
+        QVERIFY(w.importer->proposal().links[0].on);
+        w.key(Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(w.open("importPlanPanel"));
+        w.shot("import-focus");
+        w.key(Qt::Key_Escape);
+        QTRY_VERIFY(!w.open("importPlanPanel"));
+        w.key(Qt::Key_Escape);
+        QVERIFY(!w.it("importPage")->property("comparing").toBool());
+        QCOMPARE(w.screen(), QString("import"));
+        CLEAN(w);
+    }
     void thePlanIsAmendedFromTheKeyboard() {
         Win w([](Win &w) {
             w.plan();
@@ -242,7 +309,7 @@ private slots:
         QCOMPARE(w.backend.database()->value("SELECT exam_on FROM plans WHERE is_active = 1").toString(), QString("2027-06-20"));
         CLEAN(w);
     }
-    void toastUnderPanel() { Win w([](Win &w) { w.plan(); w.draft(); w.backend.startTask(w.backend.todayRows()->at(0)["task"].toInt()); }); w.type("i"); w.key(Qt::Key_Return, Qt::ControlModifier); QTRY_VERIFY(w.open("importPlanPanel")); w.key(Qt::Key_Tab); w.key(Qt::Key_Return); QTest::qWait(60); qInfo() << w.openPanels() << w.said(); w.shot("criar-com-sessao"); CLEAN(w); }
+    void toastUnderPanel() { Win w([](Win &w) { w.plan(); w.draft(); w.backend.startTask(w.backend.todayRows()->at(0)["task"].toInt()); }); w.type("i"); w.key(Qt::Key_Return, Qt::ControlModifier); w.key(Qt::Key_Return, Qt::ControlModifier); QTRY_VERIFY(w.open("importPlanPanel")); w.key(Qt::Key_Tab); w.key(Qt::Key_Return); QTest::qWait(60); qInfo() << w.openPanels() << w.said(); w.shot("criar-com-sessao"); CLEAN(w); }
 };
 QTEST_MAIN(EdgeWin)
 #include "edgewin_tests.moc"

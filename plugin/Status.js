@@ -34,6 +34,19 @@ function parse(raw, now) {
   return out
 }
 
+function catalog(language) { return /^pt\b/i.test(language) ? "pt" : "en" }
+
+function words(raw) {
+  try { return JSON.parse(raw) || {} } catch (e) { return {} }
+}
+
+// Both languages count alike here: one, or more than one.
+function word(all, key, count) {
+  var value = all[key]
+  if (value && typeof value === "object") value = count === 1 ? value.one : value.other
+  return typeof value === "string" ? value : key
+}
+
 // The seconds shown now: a countdown goes down, a stopwatch up, a pause stays.
 function seconds(session, at, now) {
   if (!session) return 0

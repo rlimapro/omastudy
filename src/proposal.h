@@ -51,6 +51,17 @@ struct Proposal {
     QList<Part> parts;
     QList<Subject> subjects;
     QStringList warnings;
+    // Topics that may be, under other names, some already known. Those that
+    // are on become the same topic when the plan is made.
+    struct Link {
+        QString subject, topic;
+        int id = 0;
+        QString name, nameSubject;
+        bool on = false;
+    };
+    QList<Link> links;
+    bool matched = false;  // they were looked for
+    int linked(const QString &subject, const QString &topic) const;
 
     static Proposal read(const QJsonObject &answer, const DocumentText &document);
     static Proposal fromJson(const QJsonObject &json);

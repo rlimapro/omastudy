@@ -150,9 +150,13 @@ Uma retificação, ou o edital novo completo, atualiza o plano ativo: o app most
 - Vão só os erros daquele assunto, dos não resolvidos para os resolvidos, com limite de tamanho, para gastar poucos tokens.
 - O resumo é gerado uma vez e guardado. Com erros novos, o app oferece refazer; nunca refaz sozinho.
 
-## 8. Comparação entre editais (etapa 3)
+## 8. Comparação entre editais e concurso-fim
 
-Assuntos em comum, exclusivos e quanto do novo edital você já cobriu. É cálculo local sobre o catálogo.
+Antes de criar o plano de outro concurso, o app mostra os assuntos em comum, os exclusivos de cada um e quanto você já estudou. O Claude pode apontar assuntos iguais com nomes diferentes; você confirma cada par.
+
+- **Mesmo concurso, edital novo:** o plano é atualizado, e o que você estudou fica.
+- **Outro concurso:** você foca nele ou só o guarda. O **concurso-fim** continua marcado, e as revisões dele seguem quando o dia tem espaço (configurável, ligado por padrão).
+- **Depois da prova do outro concurso,** o app pergunta se quer voltar o foco para o concurso-fim. O que só a outra prova pedia sai dos seus dias.
 
 ## 9. Agentes de IA
 

@@ -355,6 +355,106 @@ private slots:
         QCOMPARE(count("SELECT id FROM topics WHERE name = 'Git'"), git);
     }
 
+    void theSameExamIsRecognized() {
+        plan();
+        Canned canned;
+        QJsonObject overview = object(data("overview.json"));
+        canned.answers["overview"] = {overview};
+        canned.answers["syllabus"] = {object(data("syllabus.json"))};
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        QVERIFY(!importer->amending());
+        QVERIFY(importer->openText(data("edital.txt") + "\nEdição seguinte."));
+        QTRY_COMPARE(importer->step(), QString("role"));
+        // It offers to update, and the user may still want another plan.
+        QCOMPARE(importer->view()["twin"].toString(), QString("IEX"));
+        QVERIFY(importer->amending());
+        importer->update(false);
+        QVERIFY(!importer->amending());
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        QVERIFY(importer->view()["twin"].toString() == "IEX" || importer->step() != "role");
+        importer->update(true);
+        importer->pickRole("Analista de Sistemas");
+        QTRY_COMPARE(importer->step(), QString("draft"));
+        QVERIFY(importer->amending());
+        importer->discard();
+        // Another court of justice is another exam, however alike the names.
+        app->database()->run("UPDATE plans SET organization_name = 'Tribunal de Justiça do Estado do Ceará (TJCE)'");
+        overview["orgao"] = QJsonObject{{"valor", "Tribunal de Justiça do Estado do Amazonas (TJAM)"}, {"trecho", ""}, {"pagina", 1}};
+        canned.answers["overview"] = {overview};
+        QVERIFY(importer->openText(data("edital.txt") + "\nTJAM."));
+        QTRY_COMPARE(importer->step(), QString("role"));
+        QVERIFY(importer->view()["twin"].toString().isEmpty() && !importer->amending());
+    }
+
+    void anotherExamStartsFromWhatIsKnown() {
+        app->createPlan("BACEN", 2, {}, {});
+        app->setVisiting(true);
+        app->paste("# Português\nUso da crase\nPontuação\n# Engenharia de Software\nGit\nScrum\n", {});
+        app->setVisiting(false);
+        app->database()->run("UPDATE subjects SET initial_level = 4 WHERE name = 'Português'");
+        app->database()->run("UPDATE topics SET theory_done_on = '2027-01-10' WHERE name IN ('Uso da crase', 'Git')");
+        const int mine = count("SELECT id FROM plans"), crase = count("SELECT id FROM topics WHERE name = 'Uso da crase'"), git = count("SELECT id FROM topics WHERE name = 'Git'");
+        Canned canned;
+        canned.answers["overview"] = {object(data("overview.json"))};
+        canned.answers["syllabus"] = {object(data("syllabus.json"))};
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        QVERIFY(importer->openText(data("edital.txt")));
+        importer->agree();
+        QTRY_COMPARE(importer->step(), QString("role"));
+        importer->pickRole("Analista de Sistemas");
+        QTRY_COMPARE(importer->step(), QString("draft"));
+        for (int at = importer->nextPending(-1); at >= 0; at = importer->nextPending(-1))
+            importer->settle(importer->rows()->at(at), true);
+        const int sharedBefore = importer->comparison()["shared"].toInt();
+        QVERIFY(sharedBefore >= 1);  // Git, by its name
+        QVERIFY(!importer->comparison()["matched"].toBool());
+
+        // The answer names lines by number: a right one, a doubt, and nonsense.
+        importer->match();
+        QVERIFY(importer->busy() && importer->matching());
+        const QStringList lines = canned.asked.last().prompt.split('\n');
+        auto number = [&](const QString &what) {
+            for (const QString &line : lines)
+                if (line.contains(" | ") && line.contains(what))
+                    return line.section(" | ", 0, 0).toInt();
+            return 0;
+        };
+        QVERIFY(number("| Crase") && number("Uso da crase") && number("Scrum"));
+        QVERIFY(!canned.asked.last().prompt.contains("2027-01-10"));
+        importer->cancel();
+        QVERIFY(!importer->busy());
+        QCOMPARE(importer->step(), QString("draft"));
+        auto pair = [](int fresh, int known, const char *degree) { return QJsonObject{{"novo", fresh}, {"conhecido", known}, {"grau", degree}}; };
+        canned.answers["equivalences"] = {QJsonObject{{"pares", QJsonArray{pair(number("| Crase"), number("Uso da crase"), "mesmo"), pair(number("| Concord"), number("Scrum"), "parecido"),
+                                                                           pair(9999, 1, "mesmo"), pair(1, 9999, "mesmo")}}}};
+        importer->match();
+        QTRY_VERIFY(!importer->matching());
+        QCOMPARE(importer->proposal().links.size(), 2);
+        QVERIFY(importer->proposal().links[0].on && !importer->proposal().links[1].on);
+        QCOMPARE(importer->comparison()["shared"].toInt(), sharedBefore + 1);
+        QCOMPARE(importer->comparison()["studied"].toInt(), 2);
+        importer->toggleLink(0);
+        QCOMPARE(importer->comparison()["shared"].toInt(), sharedBefore);
+        importer->undo();
+        QCOMPARE(importer->comparison()["shared"].toInt(), sharedBefore + 1);
+
+        // Only kept: nothing of today changes.
+        const int tasks = count("SELECT COUNT(*) FROM tasks");
+        QVERIFY(importer->create({{"name", "IEX"}, {"options", 2}, {"start", "2027-02-01"}, {"exam", "2027-06-13"}, {"focus", false}}));
+        QCOMPARE(app->plan()["id"].toInt(), mine);
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks"), tasks);
+        QCOMPARE(count("SELECT id FROM plans WHERE is_goal = 1"), mine);
+        const int other = count("SELECT id FROM plans WHERE name = 'IEX'");
+        const QString in = "SELECT COUNT(*) FROM syllabus_item_topics x JOIN syllabus_items i ON i.id = x.item_id JOIN plan_subjects p ON p.id = i.plan_subject_id WHERE p.plan_id = %1 AND x.topic_id = %2";
+        QCOMPARE(count(in.arg(other).arg(crase)), 1);
+        QCOMPARE(count(in.arg(other).arg(git)), 1);
+        QCOMPARE(count("SELECT COUNT(*) FROM topics WHERE name = 'Crase'"), 0);  // the same one, not a second
+        QCOMPARE(count("SELECT initial_level FROM subjects WHERE name = 'Língua Portuguesa'"), 4);
+        QVERIFY(app->activatePlan(other));
+        QCOMPARE(app->comeback()["goalName"].toString(), QString("BACEN"));
+        QCOMPARE(app->database()->rows("PRAGMA foreign_key_check").size(), 0);
+    }
+
     void anUnrelatedDocumentIsRefused() {
         plan();
         Canned canned;
@@ -472,6 +572,54 @@ private slots:
         if (real.amending() && real.view()["chosen"].toInt())
             QVERIFY(real.amend());
         QCOMPARE(mine.database()->rows("PRAGMA foreign_key_check").size(), 0);
+    }
+
+    // The real Claude, on a copy of the user's plan: OMASTUDY_REAL_MATCH=<folder>.
+    void theRealMatch() {
+        if (!qEnvironmentVariableIsSet("OMASTUDY_REAL_MATCH"))
+            return;
+        FixedClock now(QDateTime::currentDateTime());
+        Backend mine(qEnvironmentVariable("OMASTUDY_REAL_MATCH"), &now);
+        mine.open();
+        struct Half : Canned {
+            Agent real;
+            Half() {
+                connect(&real, &Agent::answered, this, &Agent::answered);
+                connect(&real, &Agent::failed, this, &Agent::failed);
+            }
+            void ask(const Request &request) override { request.prompt.contains("TAREFA: equivalences") ? real.ask(request) : Canned::ask(request); }
+        } half;
+        QJsonObject syllabus = object(data("syllabus.json"));
+        QJsonArray subjects;
+        const QList<std::pair<QString, QStringList>> asked{
+            {"Português", {"Uso do sinal indicativo de crase", "Interpretação textual", "Redação oficial", "Figuras de linguagem"}},
+            {"Raciocínio Lógico", {"Proposições e conectivos", "Probabilidade", "Análise combinatória", "Geometria plana"}},
+            {"Direito Administrativo", {"Atos da administração pública", "Improbidade (Lei nº 8.429/1992)", "Estatuto dos servidores do Ceará (Lei nº 9.826/1974)", "Lei de Licitações (Lei nº 14.133/2021)"}},
+            {"Tecnologia da Informação", {"SQL", "Modelagem de dados relacional", "Conteinerização: Docker e Kubernetes", "Scrum e Kanban", "Testes automatizados", "Processo Judicial Eletrônico (PJe)", "Redes TCP/IP", "Criptografia", "Segurança do trabalho", "COBIT"}}};
+        for (const auto &[name, topics] : asked) {
+            QJsonArray items;
+            for (const QString &topic : topics)
+                items << QJsonObject{{"numero", ""}, {"trecho", topic}, {"pagina", 1}, {"assuntos", QJsonArray{QJsonObject{{"nome", topic}, {"tamanho", "normal"}}}}};
+            subjects << QJsonObject{{"nome", name}, {"prova_id", "p1"}, {"questoes", QJsonObject{{"valor", "10"}}}, {"cobrada_em", "objetiva"}, {"trecho", name}, {"pagina", 1}, {"itens", items}};
+        }
+        syllabus["disciplinas"] = subjects;
+        half.answers["overview"] = {object(data("overview.json"))};
+        half.answers["syllabus"] = {syllabus};
+        Importer real(&mine, &half, &picker, qEnvironmentVariable("OMASTUDY_REAL_MATCH"), &now);
+        if (real.step() != "idle")
+            real.discard();
+        QVERIFY(real.openText(data("edital.txt")));
+        real.agree();
+        QTRY_COMPARE(real.step(), QString("role"));
+        real.pickRole("Analista de Sistemas");
+        QTRY_COMPARE(real.step(), QString("draft"));
+        QElapsedTimer time;
+        time.start();
+        real.match();
+        QTRY_VERIFY_WITH_TIMEOUT(!real.busy(), 300000);
+        qInfo() << time.elapsed() / 1000 << "s" << real.comparison()["shared"].toInt() << real.comparison()["fresh"].toInt() << real.comparison()["left"].toInt() << real.comparison()["matched"].toBool();
+        for (const Proposal::Link &link : real.proposal().links)
+            qInfo().noquote() << (link.on ? "[x]" : "[ ]") << link.subject + " / " + link.topic << " = " << link.nameSubject + " / " + link.name;
     }
 
     void whatIsNotAPdfIsRefused() {

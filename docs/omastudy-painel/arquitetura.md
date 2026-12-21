@@ -822,3 +822,16 @@ O usuário preferiu buscar a teoria em outras fontes. Saíram `Library`, `Fetche
 - Clique esquerdo executa `omastudy` (instância única); direito chama `Toggle` por D-Bus, só com foco em andamento.
 - Testes: `node plugin/tests/status.test.mjs` e `theBarFileFollowsTheTimer`.
 - Configurações é a aba `6`; o nome da tarefa no topo encolhe quando falta espaço.
+
+## Concurso-fim e comparação de editais (20/12/2026, etapa 3)
+Decidido com o usuário: edital novo do mesmo concurso **atualiza** o plano; outro concurso vira **outro plano**, que aproveita o que já foi estudado.
+- **Concurso-fim** (`plans.is_goal`, migração 6): sempre há um; começa no primeiro plano e só muda quando o usuário pede (Planos). Outro concurso pode ter o foco (`is_active`) sem deixar de haver o fim.
+- **Revisões mantidas** (`State::kept`): com o foco em outro concurso, assuntos só do concurso-fim, já em revisão, entram depois das revisões do foco: vagas livres do último foco de revisão e mais 1 foco no dia normal; todo o espaço no dia leve; nada fora da fase normal. Tarefa `review` com `reason_code = 'kept'`. As questões usam a regra da prova do concurso-fim. Configuração `keepGoal`, ligada por padrão.
+- **Volta ao fim:** passada a prova do foco, `Backend::comeback` pede para voltar (painel uma vez por dia e o botão de Hoje). Voltar ativa o fim e arquiva o outro plano; `Ctrl+Z` desfaz. Nada é automático sem confirmação.
+- **Cartões e erros** só de planos fora do foco e do fim deixam de aparecer na prática (`Store::relevant`).
+- **Mesmo concurso:** na escolha do cargo, o app compara o órgão com os planos (siglas, quando os dois têm; senão, nome quase igual) e já propõe atualizar.
+- **Comparação:** antes de criar o plano, e em Planos (`C`) entre dois existentes. Assuntos iguais com outro nome: pedido ao Claude (`equivalences`), só nomes, a pedido do usuário; "mesmo" vem marcado, "parecido" não. Só é possível ligar assuntos **antes** de criar o plano; planos já criados não são fundidos.
+- Disciplina nova feita de assuntos conhecidos herda o nível da disciplina de origem.
+- **Configurações de planejamento** valem do dia seguinte em diante, no ciclo em andamento, sem criar outro (`everyPlanningSettingReachesTheNextDays`); o app avisa ao mudar.
+- **Widget:** segue o idioma do app (`~/.local/state/omastudy/language`), e não o do Omarchy.
+- **Chamada real:** 22 assuntos inventados do TJ-CE contra os 135 do BCB: 7 s, 9 pares, todos plausíveis; não ligou "Segurança do trabalho" nem o estatuto estadual.

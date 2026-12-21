@@ -191,6 +191,19 @@ private slots:
         QVERIFY(w.agent.asked.last().prompt.contains("CARGO: Técnico – Tecnologia da Informação"));
         CLEAN(w);
     }
+    void questionsAreAttachedByTheirMarks() {
+        Win w([](Win &w) { w.plan("A", "# Port\nCrase\nVerbo\n"); });
+        const int topic = w.backend.database()->value("SELECT id FROM topics WHERE name = 'Crase'").toInt();
+        QMetaObject::invokeMethod(w.window, "attach", Q_ARG(QVariant, topic), Q_ARG(QVariant, 0));
+        QTRY_VERIFY(w.open("notePanel"));
+        w.shot("attach-empty");
+        w.it("noteText")->setProperty("text", "# Qual?\nA) um\n* B) dois\n\n# HAVING filtra grupos.\n* Certo\nx Errado\n\n# Sem gabarito\nA) um");
+        w.shot("attach-typed");
+        w.key(Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!w.open("notePanel"));
+        QCOMPARE(w.backend.database()->value("SELECT group_concat(COALESCE(answer, '-')) FROM (SELECT answer FROM mistakes ORDER BY id)").toString(), QString("B,Certo,-"));
+        CLEAN(w);
+    }
     void topicsAreReordered() {
         Win w([](Win &w) {
             w.plan("A", "# Port\nCrase\nVerbo\nClasses\n");

@@ -38,11 +38,13 @@ public:
     struct Question {
         QString text, answer, chosen, reasoning, reference, reason;
     };
-    // "#" starts a question; lines such as "Resposta: C" fill in the rest.
+    // "#" starts a question, "*" comes before the right choice and "x" before
+    // the one the user marked. Lines such as "Motivo: ..." fill in the rest.
     static QList<Question> parse(const QString &text);
 
     Q_INVOKABLE void open(int topic);
     Q_INVOKABLE int preview(const QString &text) const { return parse(text).size(); }
+    Q_INVOKABLE QVariantMap understood(const QString &text) const;  // { count, text, missing }
     // One question may bring answer, chosen, reasoning and reason beside it.
     Q_INVOKABLE int addMistakes(int topic, const QString &text, const QVariantMap &more, int mock);
     Q_INVOKABLE bool editMistake(int id, const QVariantMap &values);

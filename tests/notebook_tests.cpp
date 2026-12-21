@@ -59,6 +59,28 @@ private slots:
         QCOMPARE(Notebook::parse("Link: https://tec/1").size(), 1);
     }
 
+    void theMarksTellTheRightChoice() {
+        const auto found = Notebook::parse("# Qual está certa?\n* item de lista do enunciado\nx = 2\nA) um\n*b) dois\nx (C) três\n\n# HAVING filtra grupos.\n* certo\nX Errado\n\n# Sem marca\nA) um\nB) dois");
+        QCOMPARE(found.size(), 3);
+        QCOMPARE(found[0].answer, QString("B"));
+        QCOMPARE(found[0].chosen, QString("C"));
+        QCOMPARE(found[0].text, QString("Qual está certa?\n* item de lista do enunciado\nx = 2\nA) um\nb) dois\n(C) três"));
+        QCOMPARE(found[1].text, QString("HAVING filtra grupos."));
+        QCOMPARE(found[1].answer, QString("Certo"));
+        QCOMPARE(found[1].chosen, QString("Errado"));
+        QVERIFY(found[2].answer.isEmpty());
+        const QVariantMap read = notes->understood("# a\n* A) x\n# b\nA) y");
+        QCOMPARE(read["count"].toInt(), 2);
+        QCOMPARE(read["missing"].toInt(), 1);
+        QVERIFY(read["text"].toString().contains("A, –"));
+        // In the review the letter comes with what it says.
+        QCOMPARE(notes->addMistakes(topic(), "# Qual?\nA) um\n* B) dois\nx A) um", {}, 0), 1);
+        go(2);
+        QVERIFY(notes->begin(topic()));
+        QCOMPARE(notes->step()["back"].toString(), QString("B) dois"));
+        QVERIFY(!notes->step()["front"].toString().contains('*'));  // which would give it away
+    }
+
     void aMistakeComesBackUntilItIsSettled() {
         QCOMPARE(notes->addMistakes(0, "x", {}, 0), 0);
         QCOMPARE(notes->addMistakes(topic(), "Enunciado", {{"reasoning", "porque sim"}}, 0), 1);

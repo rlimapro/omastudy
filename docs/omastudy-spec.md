@@ -140,7 +140,7 @@ Uma retificação, ou o edital novo completo, atualiza o plano ativo: o app most
 ### 7.1 Caderno de erros
 - **Só as questões erradas entram.** As demais ficam no TEC, e no app vão apenas as quantidades.
 - **Onde anexar:** ao registrar questões ou revisão no dia a dia, ao lançar simulado, ou depois, pela tela do assunto.
-- **Como:** colando o texto, uma ou várias de uma vez, com enunciado e alternativas. `#` começa cada questão.
+- **Como:** colando o texto, uma ou várias de uma vez, com enunciado e alternativas. `#` vem antes de cada enunciado, `*` antes da alternativa certa (ou de Certo/Errado) e, se quiser, `x` antes da que você marcou. O app mostra o que entendeu antes de salvar.
 - **Opcionais:** resposta certa, a que você marcou, motivo, link e **o seu raciocínio** ao errar. Anexar nunca é obrigatório.
 - **Volta** em 2, 7 e 21 dias e sai após 3 acertos seguidos, em dias diferentes. Se o assunto estiver em revisão no dia, a questão aparece dentro da revisão.
 

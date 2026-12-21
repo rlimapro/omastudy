@@ -11,10 +11,11 @@ Panel {
     property var choices: []        // topics of a mock exam, to say whose question it is
     property int id: 0
     property string reason
-    readonly property int count: opened && mode === "attach" ? notebook.preview(main.text) : 1
+    readonly property var read: opened && mode === "attach" ? notebook.understood(main.text) : ({ count: 1 })
+    readonly property int count: read.count
     readonly property bool question: mode === "attach" || mode === "mistake"
     title: mode === "attach" ? qsTr("Attach questions you got wrong") : mode === "mistake" ? qsTr("Edit the question") : mode === "card" ? (id ? qsTr("Edit the card") : qsTr("New card")) : qsTr("Edit the summary")
-    subtitle: mode === "attach" ? qsTr("Paste the statement and the choices. For several at once, start each one with #.") : ""
+    subtitle: mode === "attach" ? qsTr("# before each statement, * before the right choice and, if you want, x before the one you marked.") : ""
     multiline: true
     firstFocus: main.area
 
@@ -75,15 +76,17 @@ Panel {
     TextBox {
         id: main
         objectName: "noteText"
-        lines: panel.mode === "summary" ? 16 : panel.mode === "card" ? 3 : 8
+        lines: panel.mode === "summary" ? 16 : panel.mode === "card" ? 3 : panel.mode === "attach" ? 12 : 8
         label: panel.mode === "card" ? qsTr("Question") : ""
-        hint: panel.mode === "attach" ? qsTr("The statement and the choices. Lines that start with Resposta:, Marquei:, Motivo: or Raciocínio: are understood, and none is needed.") : ""
+        // Two questions, one of each kind, as they are expected.
+        hint: panel.mode !== "attach" ? "" : ["# " + qsTr("Which of these uses the crase correctly?"), "A) " + qsTr("Voltei à casa cedo."), "* B) " + qsTr("Refiro-me à aluna nova."), "x C) " + qsTr("Começou à chover."), "",
+                                             "# " + qsTr("In SQL, HAVING filters groups, not rows."), "* " + qsTr("Right"), "x " + qsTr("Wrong")].join("\n")
     }
-    AppText { visible: panel.mode === "attach" && panel.count > 1; text: qsTr("%Ln questions", "", panel.count) }
+    AppText { Layout.fillWidth: true; visible: panel.mode === "attach" && panel.count > 0 && text !== ""; text: panel.read.text || ""; color: panel.read.missing ? roles.warning : roles.textMuted; small: true; wrapMode: Text.Wrap }
     TextBox { id: back; visible: panel.mode === "card"; label: qsTr("Answer"); lines: 4 }
     TextBox { id: reasoning; visible: panel.question && panel.count < 2; label: qsTr("Your reasoning at the time, if you want"); lines: 3 }
     FormRow {
-        visible: panel.question && panel.count < 2
+        visible: panel.mode === "mistake"  // when attaching, the marks say it
         label: qsTr("Answers")
         AppField { id: answer; implicitWidth: Ui.px(110); placeholderText: qsTr("the right one") }
         AppField { id: chosen; implicitWidth: Ui.px(110); placeholderText: qsTr("yours") }

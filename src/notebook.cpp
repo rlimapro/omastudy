@@ -26,6 +26,17 @@ QString fenced(const QString &name, const QString &content) {
 
 QVariant orNull(const QString &text) { return text.trimmed().isEmpty() ? QVariant() : QVariant(text.trimmed()); }
 
+// "B" with what B says, when the question has its choices.
+QString withText(const QString &answer, const QString &question) {
+    static const QRegularExpression letter("^[A-E]$");
+    if (letter.match(answer).hasMatch()) {
+        const QRegularExpression choice("^\\s*\\(?" + answer + "\\s*[).:\\-–]\\s*(\\S.*)$", QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption);
+        if (const auto match = choice.match(question); match.hasMatch())
+            return answer + ") " + match.captured(1).trimmed();
+    }
+    return answer;
+}
+
 QString reasonCode(const QString &text) {
     const QString key = Store::key(text);
     static const QList<QPair<QString, QString>> words{{"unknown", "unknown"}, {"confused", "confused"}, {"misread", "misread"}, {"careless", "careless"},
@@ -86,6 +97,9 @@ bool Notebook::attempt(const std::function<void()> &change) {
 QList<Notebook::Question> Notebook::parse(const QString &text) {
     static const QRegularExpression field(R"(^\s*(resposta(?: certa)?|gabarito|answer|marquei|marcada|chosen|motivo|reason|racioc[íi]nio|reasoning|link)\s*:\s*(.*)$)",
                                           QRegularExpression::CaseInsensitiveOption);
+    // Only before a choice: a statement may have lists and equations of its own.
+    static const QRegularExpression marked(R"(^\s*(\*|[xX](?=\s))\s*(?:(\(?([A-Ea-e])\s*[).:\-–]\s*\S.*)|(certo|errado|verdadeiro|falso|right|wrong|true|false)\s*[.;]?\s*)$)",
+                                           QRegularExpression::CaseInsensitiveOption);
     QList<Question> found;
     QString *open = nullptr;  // a field may go on for several lines
     bool started = false;
@@ -104,6 +118,17 @@ QList<Notebook::Question> Notebook::parse(const QString &text) {
             open = &found.last().text;
         }
         Question &one = found.last();
+        if (const auto match = marked.match(line); match.hasMatch()) {
+            QString &into = match.captured(1) == "*" ? one.answer : one.chosen;
+            open = &one.text;
+            if (match.captured(4).isEmpty()) {
+                into = match.captured(3).toUpper();
+                line = match.captured(2);
+            } else {  // right or wrong is an answer, and no part of the statement
+                into = match.captured(4).left(1).toUpper() + match.captured(4).mid(1).toLower();
+                continue;
+            }
+        }
         if (const auto match = field.match(line); match.hasMatch()) {
             const QString key = Store::key(match.captured(1)), value = match.captured(2).trimmed();
             if (key == "motivo" || key == "reason") {
@@ -379,6 +404,19 @@ void Notebook::cancel() {
     idle();
 }
 
+// Says back what was read, so that a mark out of place is seen before saving.
+QVariantMap Notebook::understood(const QString &text) const {
+    const QList<Question> found = parse(text);
+    QStringList answers;
+    int missing = 0;
+    for (const Question &one : found) {
+        missing += one.answer.isEmpty();
+        answers << (one.answer.isEmpty() ? QString("–") : one.answer);
+    }
+    return {{"count", found.size()}, {"missing", missing},
+            {"text", found.isEmpty() ? QString() : tr("%Ln questions", "", found.size()) + ". " + tr("Right: %1").arg(answers.join(", "))}};
+}
+
 // --- the order to learn in
 
 void Notebook::suggestOrder(int planSubject) {
@@ -548,8 +586,8 @@ void Notebook::buildStep() {
         if (item.kind == "card")
             m_step.insert({{"title", tr("Card")}, {"front", row["front"]}, {"back", row["back"]}});
         else if (item.kind == "mistake")
-            m_step.insert({{"title", tr("A question you got wrong")}, {"front", row["question"].isNull() ? row["reference"] : row["question"]}, {"back", row["answer"].toString()},
-                           {"chosen", row["chosen"].toString()}, {"reasoning", row["reasoning"].toString()}, {"link", QUrl(row["reference"].toString()).scheme().startsWith("http") ? row["reference"].toString() : QString()}});
+            m_step.insert({{"title", tr("A question you got wrong")}, {"front", row["question"].isNull() ? row["reference"] : row["question"]}, {"back", withText(row["answer"].toString(), row["question"].toString())},
+                           {"chosen", withText(row["chosen"].toString(), row["question"].toString())}, {"reasoning", row["reasoning"].toString()}, {"link", QUrl(row["reference"].toString()).scheme().startsWith("http") ? row["reference"].toString() : QString()}});
         else
             m_step.insert({{"title", tr("Summary")}, {"front", row["body"]}, {"made", row["origin"] == "agent"}});
         break;

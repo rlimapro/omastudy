@@ -15,17 +15,16 @@ Item {
     Row {
         id: row
         visible: squares.total <= 4
-        spacing: Ui.px(5)
+        spacing: Ui.px(4)
         Repeater {
             model: Math.min(4, squares.total)
             delegate: Rectangle {
                 id: square
                 required property int index
                 readonly property real fill: Math.max(0, Math.min(1, squares.done - index))
-                width: Ui.px(12)
-                height: Ui.px(12)
-                color: "transparent"
-                border.color: fill > 0 ? roles.accent : roles.control
+                width: Ui.px(10)
+                height: Ui.px(10)
+                color: fill > 0 ? Qt.alpha(roles.accent, .35) : roles.track
                 Rectangle {
                     width: Math.round(parent.width * square.fill)
                     height: parent.height

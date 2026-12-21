@@ -68,6 +68,8 @@ Item {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
+        anchors.rightMargin: Ui.margin - gutter  // the scroll bar stays out of the column
+        readonly property int gutter: Ui.px(12)
         contentHeight: column.implicitHeight + Ui.margin
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -84,23 +86,15 @@ Item {
 
         ColumnLayout {
             id: column
-            width: Math.min(scroll.width - Ui.px(10), Ui.px(760))
-            spacing: Ui.px(14)
-            AppText { Layout.fillWidth: true; text: page.form.title || ""; font.pixelSize: Ui.title; font.bold: true; wrapMode: Text.Wrap }
-            AppText {
-                Layout.fillWidth: true
-                Layout.topMargin: -Ui.px(11)
-                text: [page.form.detail, qsTr("about %1").arg(page.form.planned || "")].join(", ")
-                muted: true
-                wrapMode: Text.Wrap
-            }
-            Flow {
-                Layout.fillWidth: true
-                spacing: Ui.px(10)
+            width: scroll.width - scroll.gutter
+            spacing: Ui.px(18)
+            PageHead {
+                title: page.form.title || ""
+                subtitle: [page.form.detail, qsTr("about %1").arg(page.form.planned || "")].join(", ")
+                AppText { visible: page.started; height: Ui.px(32); verticalAlignment: Text.AlignVCenter; text: Ui.clock(backend.timer.focusSecs); font.pixelSize: Math.round(Ui.unit * 1.5) }
+                AppButton { visible: page.started; text: backend.timer.paused ? qsTr("Resume") : qsTr("Pause"); onClicked: backend.timer.toggle() }
                 AppButton { text: qsTr("Copy the list"); key: "Ctrl+C"; onClicked: page.copy() }
                 AppButton { visible: page.form.task > 0 && !backend.timer.active; primary: !page.answered; text: qsTr("Start the clock"); onClicked: backend.startTask(page.form.task) }
-                AppText { visible: page.started; height: Ui.px(30); verticalAlignment: Text.AlignVCenter; text: Ui.clock(backend.timer.focusSecs); font.pixelSize: Math.round(Ui.base * 1.35) }
-                AppButton { visible: page.started; text: backend.timer.paused ? qsTr("Resume") : qsTr("Pause"); onClicked: backend.timer.toggle() }
             }
 
             Repeater {
@@ -113,7 +107,7 @@ Item {
                     property bool marking: false
                     Layout.fillWidth: true
                     spacing: Ui.px(7)
-                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: roles.border }
+                    Rectangle { Layout.fillWidth: true; Layout.bottomMargin: Ui.px(8); implicitHeight: 1; color: roles.border }
                     GridLayout {
                         Layout.fillWidth: true
                         columns: Ui.narrow ? 1 : 2
@@ -130,7 +124,7 @@ Item {
                                 delegate: AppField {
                                     required property var modelData
                                     objectName: "mock-" + modelData.name
-                                    implicitWidth: Ui.px(72)
+                                    implicitWidth: Ui.px(88)
                                     placeholderText: modelData.hint
                                     Accessible.name: block.modelData.name + ", " + modelData.hint
                                     validator: IntValidator { bottom: 0; top: 500 }

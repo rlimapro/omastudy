@@ -46,28 +46,31 @@ Item {
     Component.onCompleted: place(0)
 
     ColumnLayout {
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: Ui.margin
-        width: Math.min(parent.width - 2 * Ui.margin, Ui.px(760))
-        spacing: 0
+        anchors.fill: parent
+        anchors.margins: Ui.margin
+        anchors.bottomMargin: 0
+        spacing: Ui.px(26)
 
-        AppText { Layout.fillWidth: true; text: qsTr("Coming days"); font.pixelSize: Ui.title; font.bold: true }
-        AppText {
-            Layout.fillWidth: true
-            Layout.topMargin: Ui.px(3)
-            text: backend.plan.hasExam ? [backend.plan.examTitle, backend.plan.examFit].filter(t => t).join(". ") : qsTr("What comes after today. It adjusts itself to what you study.")
-            muted: true
-            wrapMode: Text.Wrap
+        PageHead {
+            title: qsTr("Coming days")
+            subtitle: backend.plan.hasExam ? [backend.plan.examTitle, backend.plan.examFit].filter(t => t).join(". ") : qsTr("What comes after today. It adjusts itself to what you study.")
+            AppButton { visible: list.count > 0; text: backend.trailFar ? qsTr("Only the next days") : qsTr("See the week"); key: "M"; onClicked: backend.trailFar = !backend.trailFar }
         }
-
+        ColumnLayout {
+            visible: list.count > 0
+            Layout.fillWidth: true
+            spacing: Ui.px(9)
+            SectionHead { title: backend.cycle.title || ""; detail: ruler.hoveredText || backend.cycle.count || "" }
+            CycleRuler { id: ruler; Layout.fillWidth: true; segments: backend.cycle.segments || []; selected: page.turn ? page.turn.turn : 0 }
+        }
+        AppText { visible: list.count === 0; Layout.fillWidth: true; text: qsTr("This plan has no topics yet."); muted: true }
         ListView {
             id: list
             objectName: "trailList"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.topMargin: Ui.px(22)
+            Layout.leftMargin: -Ui.inset
+            Layout.rightMargin: -Ui.inset
             clip: true
             model: backend.trailRows
             boundsBehavior: Flickable.StopAtBounds
@@ -78,8 +81,8 @@ Item {
                 required property var row
                 required property int index
                 readonly property bool day: row.row === "day"
-                width: ListView.view.width - Ui.px(8)  // room for the scroll bar
-                height: Ui.px(day ? 54 : 32)
+                width: ListView.view.width
+                height: day ? subjects.implicitHeight + Ui.px(32) : Ui.px(30)
                 Accessible.role: Accessible.ListItem
                 Accessible.name: [row.title, row.text, row.count].filter(t => t).join(", ")
                 RowGround {
@@ -91,9 +94,9 @@ Item {
                     id: title
                     visible: item.day
                     anchors.left: parent.left
-                    anchors.leftMargin: Ui.px(12)
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Ui.px(Ui.narrow ? 76 : 130)
+                    anchors.leftMargin: Ui.inset
+                    anchors.top: subjects.top
+                    width: Ui.px(Ui.narrow ? 76 : 118)
                     text: item.row.title
                     font.bold: true
                 }
@@ -106,54 +109,27 @@ Item {
                     kind: item.row.kind || ""
                 }
                 AppText {
+                    id: subjects
                     anchors.left: parent.left
                     anchors.leftMargin: Ui.px(Ui.narrow ? 88 : 142)
                     anchors.right: count.left
                     anchors.rightMargin: Ui.px(14)
                     anchors.verticalCenter: parent.verticalCenter
                     text: item.row.text
-                    muted: item.day
+                    wrapMode: item.day ? Text.Wrap : Text.NoWrap
+                    lineHeight: 1.25
                 }
                 AppText {
                     id: count
                     anchors.right: parent.right
-                    anchors.rightMargin: Ui.px(12)
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.rightMargin: Ui.inset
+                    anchors.top: subjects.top
                     width: Math.min(implicitWidth, item.width * .35)
                     text: item.row.count
                     muted: true
                     small: true
                 }
             }
-            footer: Item {
-                width: list.width
-                height: more.height + Ui.px(28)
-                AppButton {
-                    id: more
-                    visible: list.count > 0
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: Ui.px(8)
-                    text: backend.trailFar ? qsTr("Only the next days") : qsTr("See the week")
-                    key: "M"
-                    onClicked: backend.trailFar = !backend.trailFar
-                }
-            }
-        }
-        AppText { visible: list.count === 0; Layout.fillWidth: true; Layout.bottomMargin: Ui.margin; text: qsTr("This plan has no topics yet."); muted: true }
-
-        ColumnLayout {
-            visible: list.count > 0
-            Layout.fillWidth: true
-            Layout.topMargin: Ui.px(14)
-            Layout.bottomMargin: Ui.px(20)
-            spacing: Ui.px(8)
-            RowLayout {
-                Layout.fillWidth: true
-                AppText { text: backend.cycle.title || ""; font.bold: true }
-                AppText { Layout.fillWidth: true; text: ruler.hoveredText || backend.cycle.because || ""; muted: true; small: true }
-                AppText { text: backend.cycle.count || ""; muted: true; small: true }
-            }
-            CycleRuler { id: ruler; Layout.fillWidth: true; segments: backend.cycle.segments || []; selected: page.turn ? page.turn.turn : 0 }
         }
     }
 }

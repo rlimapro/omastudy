@@ -42,7 +42,7 @@ FocusScope {
     Flow {
         id: row
         width: choice.width
-        spacing: Ui.px(6)
+        spacing: Ui.px(4)
         Repeater {
             id: repeater
             model: choice.options
@@ -52,10 +52,10 @@ FocusScope {
                 required property int index
                 readonly property bool on: modelData.value === choice.value
                 implicitWidth: content.implicitWidth + Ui.px(choice.numbered ? 14 : 20)
-                implicitHeight: content.implicitHeight + Ui.px(12)
-                color: on ? roles.accent : area.containsMouse ? roles.card : "transparent"
-                border.width: choice.activeFocus && (on || (index === 0 && choice.value === undefined)) ? 2 : 1
-                border.color: choice.activeFocus ? roles.text : roles.control
+                implicitHeight: content.implicitHeight + Ui.px(13)
+                color: on ? roles.accent : Qt.alpha(roles.text, area.containsMouse ? .16 : .09)
+                border.width: choice.activeFocus && (on || (index === 0 && choice.value === undefined)) ? 2 : 0
+                border.color: roles.text
                 radius: Ui.corner
                 Row {
                     id: content
@@ -65,7 +65,7 @@ FocusScope {
                         visible: choice.numbered
                         key: String(option.index + 1)
                         ink: option.on ? roles.onAccent : roles.textMuted
-                        line: option.on ? roles.onAccent : roles.control
+                        ground: option.on ? Qt.alpha(roles.onAccent, .16) : Qt.alpha(roles.text, .1)
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     AppText {

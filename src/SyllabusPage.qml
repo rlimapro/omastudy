@@ -84,7 +84,7 @@ Item {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: done.visible ? done.height + Ui.px(26) : 0
-        spacing: Ui.px(36)
+        spacing: Ui.px(32)
 
         ColumnLayout {
             visible: Ui.wide || !page.inTopics
@@ -92,21 +92,22 @@ Item {
             Layout.fillHeight: true
             Layout.preferredWidth: 58
             spacing: 0
-            AppText { text: backend.plan.name || ""; font.pixelSize: Ui.title; font.bold: true; Layout.fillWidth: true }
-            AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(3); text: backend.syllabus.text || ""; muted: true; wrapMode: Text.Wrap }
+            PageHead { title: backend.plan.name || ""; subtitle: backend.syllabus.text || "" }
             Item {
                 Layout.fillWidth: true
-                Layout.topMargin: Ui.px(14)
+                Layout.topMargin: Ui.px(24)
                 implicitHeight: Ui.px(22)
-                AppText { anchors.left: parent.left; anchors.leftMargin: Ui.px(9); text: qsTr("Subject"); muted: true; small: true }
-                AppText { anchors.right: parent.right; anchors.rightMargin: Ui.px(Ui.narrow ? 108 : 248); text: qsTr("Weight"); muted: true; small: true }
-                AppText { anchors.left: parent.right; anchors.leftMargin: -Ui.px(Ui.narrow ? 98 : 232); text: qsTr("Level"); muted: true; small: true }
-                AppText { visible: !Ui.narrow; anchors.left: parent.right; anchors.leftMargin: -Ui.px(138); text: qsTr("In review"); muted: true; small: true }
+                AppText { anchors.left: parent.left; text: qsTr("Subject"); muted: true; small: true }
+                AppText { anchors.left: parent.right; anchors.leftMargin: -Ui.px(Ui.narrow ? 116 : 208); text: qsTr("Level"); muted: true; small: true }
+                AppText { anchors.right: parent.right; anchors.rightMargin: Ui.px(Ui.narrow ? 0 : 92); text: qsTr("Weight"); muted: true; small: true }
+                AppText { visible: !Ui.narrow; anchors.right: parent.right; text: qsTr("In review"); muted: true; small: true }
             }
             ListView {
                 id: subjects
                 objectName: "subjectList"
                 Layout.fillWidth: true
+                Layout.leftMargin: -Ui.inset
+                Layout.rightMargin: -Ui.inset
                 Layout.fillHeight: true
                 clip: true
                 model: backend.subjectRows
@@ -117,10 +118,10 @@ Item {
                     id: item
                     required property var row
                     required property int index
-                    width: ListView.view.width - Ui.px(8)  // room for the scroll bar
+                    width: ListView.view.width
                     height: Ui.px(35)
                     Accessible.role: Accessible.ListItem
-                    Accessible.name: [row.name, row.weight, qsTr("Level %1 of 5").arg(row.level)].join(", ")
+                    Accessible.name: [row.name, (row.estimated ? qsTr("estimated") + " " : "") + row.weight, qsTr("Level %1 of 5").arg(row.level), Math.round(100 * row.reviewed) + "%"].join(", ")
                     RowGround {
                         current: item.ListView.isCurrentItem
                         cursor: item.ListView.isCurrentItem && !page.inTopics
@@ -129,51 +130,48 @@ Item {
                     }
                     AppText {
                         anchors.left: parent.left
-                        anchors.leftMargin: Ui.px(9)
+                        anchors.leftMargin: Ui.inset
+                        anchors.right: item.row.essayOnly ? only.left : level.left
+                        anchors.rightMargin: Ui.px(12)
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - weight.width - Ui.px(Ui.narrow ? 119 : 259)
                         text: item.row.name
                         muted: item.row.essayOnly
                     }
                     AppText {
+                        id: only
                         visible: item.row.essayOnly
                         anchors.right: parent.right
-                        anchors.rightMargin: Ui.px(9)
+                        anchors.rightMargin: Ui.inset
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("essay only")
                         muted: true
                         small: true
                     }
+                    Level { id: level; visible: !item.row.essayOnly; anchors.left: parent.right; anchors.leftMargin: -Ui.inset - Ui.px(Ui.narrow ? 116 : 208); anchors.verticalCenter: parent.verticalCenter; value: item.row.level }
                     AppText {
-                        id: weight
                         visible: !item.row.essayOnly
-                        anchors.right: parent.right; anchors.rightMargin: Ui.px(Ui.narrow ? 100 : 240)
+                        anchors.right: parent.right
+                        anchors.rightMargin: Ui.inset + Ui.px(Ui.narrow ? 0 : 92)
                         anchors.verticalCenter: parent.verticalCenter
-                        text: (item.row.estimated && !Ui.narrow ? qsTr("estimated") + " " : "") + item.row.weight
+                        // An estimate says so by a sign, and in words to who listens.
+                        text: (item.row.estimated ? "~" : "") + item.row.weight
                         muted: true
-                    }
-                    Level { visible: !item.row.essayOnly; anchors.left: parent.right; anchors.leftMargin: -Ui.px(Ui.narrow ? 90 : 224); anchors.verticalCenter: parent.verticalCenter; value: item.row.level }
-                    Rectangle {
-                        visible: !item.row.essayOnly && !Ui.narrow
-                        anchors.left: parent.right; anchors.leftMargin: -Ui.px(130)
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Ui.px(80)
-                        height: Ui.px(5)
-                        color: roles.track
-                        Rectangle { width: parent.width * item.row.reviewed; height: parent.height; color: roles.accent }
+                        small: true
                     }
                     AppText {
                         visible: !item.row.essayOnly && !Ui.narrow
                         anchors.right: parent.right
-                        anchors.rightMargin: Ui.px(9)
+                        anchors.rightMargin: Ui.inset
                         anchors.verticalCenter: parent.verticalCenter
                         text: Math.round(100 * item.row.reviewed) + "%"
-                        muted: true
+                        color: item.row.reviewed > 0 ? roles.accent : roles.textMuted
                         small: true
                     }
                 }
             }
         }
+
+        Rectangle { visible: Ui.wide; Layout.fillHeight: true; implicitWidth: 1; color: roles.border }
 
         ColumnLayout {
             visible: Ui.wide || page.inTopics
@@ -181,11 +179,11 @@ Item {
             Layout.fillHeight: true
             Layout.preferredWidth: 42
             spacing: 0
-            AppText { text: backend.syllabus.subjectName || ""; font.pixelSize: Ui.title; font.bold: true; Layout.fillWidth: true }
-            AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(3); text: backend.syllabus.subjectText || ""; muted: true; wrapMode: Text.Wrap }
+            AppText { text: backend.syllabus.subjectName || ""; font.pixelSize: Math.round(Ui.unit * 1.5); font.bold: true; Layout.fillWidth: true; Layout.topMargin: Ui.px(4) }
+            AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(5); text: backend.syllabus.subjectText || ""; muted: true; wrapMode: Text.Wrap }
             LevelStepper {
-                Layout.topMargin: Ui.px(14)
-                Layout.bottomMargin: Ui.px(10)
+                Layout.topMargin: Ui.px(18)
+                Layout.bottomMargin: Ui.px(14)
                 value: backend.syllabus.level || 0
                 onChanged: by => backend.changeSubjectLevel(backend.syllabus.subject, by)
             }
@@ -199,6 +197,8 @@ Item {
                 id: topics
                 objectName: "topicList"
                 Layout.fillWidth: true
+                Layout.leftMargin: -Ui.inset
+                Layout.rightMargin: -Ui.inset
                 Layout.fillHeight: true
                 clip: true
                 model: backend.topicRows
@@ -209,7 +209,7 @@ Item {
                     id: line
                     required property var row
                     required property int index
-                    width: ListView.view.width - Ui.px(8)  // room for the scroll bar
+                    width: ListView.view.width
                     height: Ui.px(31)
                     Accessible.role: Accessible.ListItem
                     Accessible.name: row.name + ", " + row.status
@@ -218,11 +218,11 @@ Item {
                         onClicked: { page.inTopics = true; topics.currentIndex = line.index }
                         onDoubleClicked: page.app.enter()
                     }
-                    AppText { anchors.left: parent.left; anchors.leftMargin: Ui.px(6); anchors.verticalCenter: parent.verticalCenter; width: parent.width - status.width - Ui.px(24); text: line.row.name }
+                    AppText { anchors.left: parent.left; anchors.leftMargin: Ui.inset; anchors.verticalCenter: parent.verticalCenter; width: parent.width - status.width - 2 * Ui.inset - Ui.px(12); text: line.row.name }
                     AppText {
                         id: status
                         anchors.right: parent.right
-                        anchors.rightMargin: Ui.px(6)
+                        anchors.rightMargin: Ui.inset
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, line.width * .55)
                         text: line.row.status + (line.row.ownLevel ? " · " + line.row.level : "")

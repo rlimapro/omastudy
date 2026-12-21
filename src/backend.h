@@ -197,6 +197,7 @@ public:
     // Small conversions the forms need.
     Q_INVOKABLE QString durationText(int minutes) const { return duration(minutes); }
     Q_INVOKABLE QString focusText(int minutes) const;     // "about 8 focuses (3h20)"
+    Q_INVOKABLE int focusesIn(int minutes) const { return planner::focuses(m_settings.study, minutes); }
     Q_INVOKABLE QString dateText(const QString &iso) const;
     Q_INVOKABLE QString parseDate(const QString &text) const;  // ISO, or empty
     Q_INVOKABLE QString dateHint() const;

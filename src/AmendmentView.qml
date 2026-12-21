@@ -11,7 +11,7 @@ GridLayout {
     readonly property var row: list.count && list.currentIndex >= 0 && list.currentIndex < importer.rows.count && importer.rows.revision >= 0 ? importer.rows.at(list.currentIndex) : null
     readonly property bool change: row !== null && row.row === "change"
     columns: Ui.wide ? 2 : 1
-    columnSpacing: Ui.px(36)
+    columnSpacing: Ui.px(48)
     rowSpacing: Ui.px(16)
 
     function load() { list.currentIndex = -1; list.positionViewAtBeginning(); move(1) }
@@ -33,8 +33,7 @@ GridLayout {
         Layout.fillHeight: true
         Layout.preferredWidth: 58
         spacing: 0
-        AppText { Layout.fillWidth: true; text: qsTr("What changes in the plan"); font.pixelSize: Ui.title; font.bold: true }
-        AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(3); text: [view.about.plan, view.about.chosenText].filter(t => t).join(", "); muted: true; wrapMode: Text.Wrap }
+        PageHead { title: qsTr("What changes in the plan"); subtitle: [view.about.plan, view.about.chosenText].filter(t => t).join(", ") }
         AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(8); visible: text !== ""; text: view.about.alarm || ""; color: roles.warning; wrapMode: Text.Wrap }
         AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(16); visible: list.count === 0; text: qsTr("This document changes nothing that is in your plan."); wrapMode: Text.Wrap }
         ListView {
@@ -42,7 +41,9 @@ GridLayout {
             objectName: "changeList"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.topMargin: Ui.px(12)
+            Layout.topMargin: Ui.px(14)
+            Layout.leftMargin: -Ui.inset
+            Layout.rightMargin: -Ui.inset
             clip: true
             model: importer.amending ? importer.rows : null
             boundsBehavior: Flickable.StopAtBounds
@@ -54,7 +55,7 @@ GridLayout {
                 required property int index
                 readonly property bool head: row.row === "group"
                 readonly property bool off: !head && !row.on
-                width: ListView.view.width - Ui.px(8)
+                width: ListView.view.width
                 height: Ui.px(head ? 42 : 30)
                 Accessible.role: head ? Accessible.Heading : Accessible.CheckBox
                 Accessible.name: row.name + ", " + (row.detail || "")
@@ -63,7 +64,7 @@ GridLayout {
                 Rectangle {
                     id: box
                     visible: !item.head
-                    x: Ui.px(9)
+                    x: Ui.inset
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: Ui.px(9)
                     width: Ui.px(13)
@@ -85,7 +86,7 @@ GridLayout {
                 }
                 AppText {
                     anchors.left: item.head ? parent.left : sign.right
-                    anchors.leftMargin: Ui.px(item.head ? 9 : 2)
+                    anchors.leftMargin: item.head ? Ui.inset : Ui.px(2)
                     anchors.right: detail.left
                     anchors.rightMargin: Ui.px(10)
                     anchors.bottom: parent.bottom
@@ -97,7 +98,7 @@ GridLayout {
                 AppText {
                     id: detail
                     anchors.right: parent.right
-                    anchors.rightMargin: Ui.px(9)
+                    anchors.rightMargin: Ui.inset
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: Ui.px(7)
                     width: Math.min(implicitWidth, item.width * .6)

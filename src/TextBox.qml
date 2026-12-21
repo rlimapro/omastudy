@@ -15,11 +15,12 @@ ColumnLayout {
     AppText { visible: text !== ""; text: box.label; muted: true }
     Rectangle {
         Layout.fillWidth: true
-        implicitHeight: Ui.px(17) * box.lines + Ui.px(16)
-        color: "transparent"
-        border.width: edit.activeFocus ? 2 : 1
-        border.color: edit.activeFocus ? roles.text : roles.control
+        implicitHeight: Ui.px(19) * box.lines + Ui.px(16)
+        color: Qt.alpha(roles.text, .07)
+        border.width: edit.activeFocus ? 2 : 0
+        border.color: roles.accent
         radius: Ui.corner
+        Rectangle { visible: !edit.activeFocus; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: roles.control }
         Flickable {
             id: flick
             anchors.fill: parent

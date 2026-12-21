@@ -17,15 +17,13 @@ T.Button {
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: implicitContentHeight + topPadding + bottomPadding
     horizontalPadding: bare ? 0 : Ui.px(13)
-    verticalPadding: bare ? Ui.px(3) : Ui.px(7)
+    verticalPadding: bare ? Ui.px(3) : Ui.px(8)
     Accessible.name: text
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
 
     background: Rectangle {
-        color: button.bare ? "transparent" : button.primary && button.enabled ? roles.accent : button.hovered ? roles.card : "transparent"
-        border.width: button.bare || (button.primary && button.enabled) ? 0 : 1
-        border.color: roles.control
+        color: button.bare ? "transparent" : button.primary && button.enabled ? roles.accent : Qt.alpha(roles.text, button.hovered ? .16 : .09)
         radius: theme.radius
         Rectangle {
             visible: button.visualFocus
@@ -56,7 +54,7 @@ T.Button {
                 visible: button.key !== ""
                 key: button.key
                 ink: button.primary && button.enabled ? roles.onAccent : roles.textMuted
-                line: button.primary && button.enabled ? roles.onAccent : roles.control
+                ground: button.primary && button.enabled ? Qt.alpha(roles.onAccent, .16) : Qt.alpha(roles.text, .1)
                 anchors.verticalCenter: parent.verticalCenter
             }
         }

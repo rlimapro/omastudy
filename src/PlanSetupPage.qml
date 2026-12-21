@@ -37,6 +37,8 @@ Item {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
+        anchors.rightMargin: Ui.margin - gutter  // the scroll bar stays out of the column
+        readonly property int gutter: Ui.px(12)
         contentHeight: column.implicitHeight + Ui.margin
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -44,20 +46,28 @@ Item {
 
         ColumnLayout {
             id: column
-            width: Math.min(scroll.width, Ui.px(620))
-            spacing: Ui.px(16)
-            AppText { text: qsTr("Plan settings"); font.pixelSize: Ui.title; font.bold: true }
+            width: scroll.width - scroll.gutter
+            spacing: Ui.px(18)
+            PageHead {
+                title: qsTr("Plan settings")
+                Layout.bottomMargin: Ui.px(8)
+                AppButton { primary: true; text: qsTr("Save"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
+            }
             PlanForm { id: form; Layout.fillWidth: true }
 
             FormRow { label: qsTr("Length"); AppField { id: length; objectName: "examLength"; implicitWidth: Ui.px(80); placeholderText: "3h30" } AppText { Layout.fillWidth: true; text: qsTr("of the objective tests together; it paces the mock exams"); muted: true; small: true; wrapMode: Text.Wrap } }
             FormRow { label: qsTr("Wrong answer"); AppField { id: penalty; objectName: "examPenalty"; implicitWidth: Ui.px(80); placeholderText: "0" } AppText { Layout.fillWidth: true; text: qsTr("points taken off"); muted: true; small: true } }
 
-            AppText { Layout.topMargin: Ui.px(10); text: qsTr("Questions by subject"); font.bold: true }
+            Rectangle { Layout.fillWidth: true; Layout.topMargin: Ui.px(12); implicitHeight: 1; color: roles.border }
+            SectionHead { title: qsTr("Questions by subject"); Layout.topMargin: Ui.px(8) }
             AppText { Layout.fillWidth: true; text: qsTr("How many questions the exam has of each one sets its weight. Blank means unknown: it gets the average."); muted: true; wrapMode: Text.Wrap }
-            ColumnLayout {
+            GridLayout {
                 id: table
                 Layout.fillWidth: true
-                spacing: Ui.px(6)
+                columns: Ui.wide ? 2 : 1
+                columnSpacing: Ui.px(48)
+                rowSpacing: Ui.px(8)
+                uniformCellWidths: Ui.wide
                 function reset() {
                     for (let i = 0; i < rows.count; ++i)
                         rows.itemAt(i).reset()
@@ -77,7 +87,7 @@ Item {
                     }
                 }
             }
-            AppButton { Layout.topMargin: Ui.px(8); primary: true; text: qsTr("Save"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
+            Item { implicitHeight: Ui.px(10) }
         }
     }
 }

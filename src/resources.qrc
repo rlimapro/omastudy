@@ -26,6 +26,10 @@
         <file>LevelStepper.qml</file>
         <file>LogPanel.qml</file>
         <file>Main.qml</file>
+        <file>Meter.qml</file>
+        <file>PageHead.qml</file>
+        <file>SectionHead.qml</file>
+        <file>SideMenu.qml</file>
         <file>MockPage.qml</file>
         <file>NewPlanPanel.qml</file>
         <file>PagePanel.qml</file>

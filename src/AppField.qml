@@ -28,9 +28,10 @@ T.TextField {
         muted: true
     }
     background: Rectangle {
-        color: "transparent"
-        border.width: field.activeFocus ? 2 : 1
-        border.color: field.wrong ? roles.danger : field.activeFocus ? roles.text : field.enabled ? roles.control : roles.border
+        color: field.enabled ? Qt.alpha(roles.text, .07) : "transparent"
+        border.width: field.activeFocus ? 2 : field.wrong || !field.enabled ? 1 : 0
+        border.color: field.wrong ? roles.danger : field.activeFocus ? roles.accent : roles.border
         radius: Ui.corner
+        Rectangle { visible: field.enabled && !field.activeFocus && !field.wrong; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: roles.control }
     }
 }

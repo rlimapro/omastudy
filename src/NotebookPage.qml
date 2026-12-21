@@ -28,31 +28,26 @@ Item {
     }
 
     ColumnLayout {
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: Ui.margin
-        width: Math.min(parent.width - 2 * Ui.margin, Ui.px(760))
+        anchors.fill: parent
+        anchors.margins: Ui.margin
+        anchors.bottomMargin: 0
         spacing: 0
-        AppText { Layout.fillWidth: true; text: page.single ? page.it.name || "" : qsTr("Notebook"); font.pixelSize: Ui.title; font.bold: true; wrapMode: Text.Wrap }
-        AppText {
-            Layout.fillWidth: true
-            Layout.topMargin: Ui.px(3)
-            text: page.single ? page.it.subject || "" : list.count ? qsTr("The questions you got wrong, and the cards and summaries made from them.") : qsTr("Nothing kept yet. When you log questions with mistakes, you can attach the ones you got wrong. Or find a topic and start there.")
-            muted: true
-            wrapMode: Text.Wrap
+        PageHead {
+            title: page.single ? page.it.name || "" : qsTr("Notebook")
+            subtitle: page.single ? page.it.subject || "" : list.count ? qsTr("The questions you got wrong, and the cards and summaries made from them.") : qsTr("Nothing kept yet. When you log questions with mistakes, you can attach the ones you got wrong. Or find a topic and start there.")
+            AppButton { visible: page.single && list.count > 0; primary: true; text: qsTr("Review this"); key: "V"; onClicked: page.study() }
+            AppButton { visible: !page.single; text: qsTr("Find a topic"); key: "/"; onClicked: page.app.findTopic() }
         }
         Flow {
+            visible: page.single
             Layout.fillWidth: true
-            Layout.topMargin: Ui.px(14)
-            spacing: Ui.px(10)
-            AppButton { visible: page.single; text: qsTr("Attach questions"); key: "N"; onClicked: page.app.attach(page.it.topic, 0) }
-            AppButton { visible: page.single; text: qsTr("New card"); key: "Shift+N"; onClicked: page.app.newCard() }
-            AppButton { visible: page.single && !page.here; text: page.it.fresh > 0 ? qsTr("Make it again with %Ln new mistakes", "", page.it.fresh) : qsTr("Ask Claude"); key: "G"; onClicked: page.app.askNotes() }
-            AppButton { visible: page.single && list.count > 0; text: qsTr("Review this"); key: "V"; onClicked: page.study() }
-            AppButton { visible: !page.single; text: qsTr("Find a topic"); key: "/"; onClicked: page.app.findTopic() }
-            AppText { visible: page.single && page.here; height: Ui.px(30); verticalAlignment: Text.AlignVCenter; text: qsTr("It is being written, %1").arg(Ui.clock(notebook.seconds)); muted: true }
-            AppButton { visible: page.single && page.here; text: qsTr("Cancel"); onClicked: notebook.cancel() }
+            Layout.topMargin: Ui.px(18)
+            spacing: Ui.px(8)
+            AppButton { text: qsTr("Attach questions"); key: "N"; onClicked: page.app.attach(page.it.topic, 0) }
+            AppButton { text: qsTr("New card"); key: "Shift+N"; onClicked: page.app.newCard() }
+            AppButton { visible: !page.here; text: page.it.fresh > 0 ? qsTr("Make it again with %Ln new mistakes", "", page.it.fresh) : qsTr("Ask Claude"); key: "G"; onClicked: page.app.askNotes() }
+            AppText { visible: page.here; height: Ui.px(32); verticalAlignment: Text.AlignVCenter; text: qsTr("It is being written, %1").arg(Ui.clock(notebook.seconds)); muted: true }
+            AppButton { visible: page.here; text: qsTr("Cancel"); onClicked: notebook.cancel() }
         }
         AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(10); visible: page.single && notebook.error !== ""; text: notebook.error; color: roles.warning; wrapMode: Text.Wrap }
         ListView {
@@ -60,7 +55,9 @@ Item {
             objectName: page.single ? "noteList" : "notebookList"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.topMargin: Ui.px(16)
+            Layout.topMargin: Ui.px(20)
+            Layout.leftMargin: -Ui.inset
+            Layout.rightMargin: -Ui.inset
             clip: true
             model: page.model
             boundsBehavior: Flickable.StopAtBounds
@@ -71,8 +68,8 @@ Item {
                 required property var row
                 required property int index
                 readonly property bool on: ListView.isCurrentItem
-                width: ListView.view.width - Ui.px(8)  // room for the scroll bar
-                height: words.implicitHeight + Ui.px(18)
+                width: ListView.view.width
+                height: words.implicitHeight + Ui.px(20)
                 Accessible.role: Accessible.ListItem
                 Accessible.name: [row.name || row.title, row.detail].filter(t => t).join(", ")
                 RowGround { cursor: item.on; onClicked: list.currentIndex = item.index; onDoubleClicked: page.enter() }

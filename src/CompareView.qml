@@ -9,7 +9,7 @@ ColumnLayout {
     property var info: ({})
     default property alias extra: middle.data
     signal toggled(int link)
-    spacing: Ui.px(14)
+    spacing: Ui.px(22)
 
     function move(by) { list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + by)) }
     function toggle() {
@@ -34,7 +34,7 @@ ColumnLayout {
         AppText { text: figure.number; font.pixelSize: Math.round(Ui.base * 2) }
         AppText { Layout.fillWidth: true; text: figure.text; muted: true; wrapMode: Text.Wrap }
     }
-    AppText { Layout.fillWidth: true; text: qsTr("%1 beside %2").arg(view.info.other || "").arg(view.info.mine || ""); font.pixelSize: Ui.title; font.bold: true; wrapMode: Text.Wrap }
+    PageHead { title: qsTr("%1 beside %2").arg(view.info.other || "").arg(view.info.mine || "") }
     Flow {
         Layout.fillWidth: true
         spacing: Ui.px(36)
@@ -48,6 +48,8 @@ ColumnLayout {
         objectName: "compareList"
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.leftMargin: -Ui.inset
+        Layout.rightMargin: -Ui.inset
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         highlightMoveDuration: 0
@@ -58,7 +60,7 @@ ColumnLayout {
             required property int index
             readonly property bool head: modelData.row === "group"
             readonly property bool pair: modelData.row === "pair"
-            width: ListView.view.width - Ui.px(8)
+            width: ListView.view.width
             height: Ui.px(head ? 42 : 30)
             Accessible.role: head ? Accessible.Heading : pair ? Accessible.CheckBox : Accessible.ListItem
             Accessible.name: modelData.name + ", " + modelData.detail
@@ -67,7 +69,7 @@ ColumnLayout {
             Rectangle {
                 id: box
                 visible: item.pair
-                x: Ui.px(9)
+                x: Ui.inset
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Ui.px(9)
                 width: Ui.px(13)
@@ -78,7 +80,7 @@ ColumnLayout {
             }
             AppText {
                 anchors.left: parent.left
-                anchors.leftMargin: Ui.px(item.head ? 9 : item.pair ? 34 : 24)
+                anchors.leftMargin: Ui.inset + Ui.px(item.head ? 0 : item.pair ? 24 : 16)
                 anchors.right: detail.left
                 anchors.rightMargin: Ui.px(10)
                 anchors.bottom: parent.bottom
@@ -90,7 +92,7 @@ ColumnLayout {
             AppText {
                 id: detail
                 anchors.right: parent.right
-                anchors.rightMargin: Ui.px(9)
+                anchors.rightMargin: Ui.inset
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Ui.px(7)
                 width: Math.min(implicitWidth, item.width * .45)

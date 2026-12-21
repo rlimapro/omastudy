@@ -32,24 +32,15 @@ Item {
     }
 
     ColumnLayout {
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: Ui.margin
-        width: Math.min(parent.width - 2 * Ui.margin, Ui.px(760))
+        anchors.fill: parent
+        anchors.margins: Ui.margin
+        anchors.bottomMargin: 0
         spacing: 0
-        AppText { Layout.fillWidth: true; text: qsTr("Foundation"); font.pixelSize: Ui.title; font.bold: true }
-        AppText {
-            Layout.fillWidth: true
-            Layout.topMargin: Ui.px(3)
-            text: qsTr("Lessons on the basics, a few each week beside the cycle. A topic of the syllabus can wait for one: edit it and fill in “Depends on”.")
-            muted: true
-            wrapMode: Text.Wrap
-        }
+        PageHead { title: qsTr("Foundation"); subtitle: qsTr("Lessons on the basics, a few each week beside the cycle. A topic of the syllabus can wait for one: edit it and fill in “Depends on”.") }
         Flow {
             visible: page.sets.length > 0
             Layout.fillWidth: true
-            Layout.topMargin: Ui.px(14)
+            Layout.topMargin: Ui.px(20)
             spacing: Ui.px(10)
             Repeater {
                 model: page.sets
@@ -66,7 +57,9 @@ Item {
             objectName: "lessonList"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.topMargin: Ui.px(14)
+            Layout.topMargin: Ui.px(18)
+            Layout.leftMargin: -Ui.inset
+            Layout.rightMargin: -Ui.inset
             clip: true
             model: backend.lessonRows
             boundsBehavior: Flickable.StopAtBounds
@@ -77,17 +70,17 @@ Item {
                 required property var row
                 required property int index
                 readonly property bool head: row.row === "track"
-                width: ListView.view.width - Ui.px(8)  // room for the scroll bar
+                width: ListView.view.width
                 height: Ui.px(head ? 42 : 30)
                 Accessible.role: Accessible.ListItem
                 Accessible.name: row.name + ", " + row.detail
                 RowGround { cursor: item.ListView.isCurrentItem; onClicked: list.currentIndex = item.index; onDoubleClicked: page.enter() }
                 AppText {
                     anchors.left: parent.left
-                    anchors.leftMargin: Ui.px(item.head ? 9 : 24)
+                    anchors.leftMargin: item.head ? Ui.inset : Ui.inset + Ui.px(16)
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: Ui.px(7)
-                    width: parent.width - detail.width - Ui.px(item.head ? 28 : 43)
+                    width: parent.width - detail.width - Ui.px(item.head ? 36 : 52)
                     text: item.row.name
                     font.bold: item.head
                     muted: item.row.done
@@ -95,7 +88,7 @@ Item {
                 AppText {
                     id: detail
                     anchors.right: parent.right
-                    anchors.rightMargin: Ui.px(9)
+                    anchors.rightMargin: Ui.inset
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: Ui.px(7)
                     text: [item.row.detail, item.row.url ? qsTr("link") : ""].filter(t => t).join(", ")

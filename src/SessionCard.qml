@@ -1,10 +1,12 @@
 import QtQuick
+import QtQuick.Layouts
 
-// The stopwatch: what to do now, and the two keys that matter.
+// What to do now: the task on one side, its clock on the other, and the two
+// keys that matter.
 Rectangle {
     id: card
     property var app
-    property bool compact: !Ui.wide
+    readonly property bool compact: width < Ui.px(560)
     readonly property var timer: backend.timer
     readonly property var session: backend.sessionTask
     readonly property var next: app.nextRow
@@ -12,25 +14,39 @@ Rectangle {
     readonly property string state_: !timer.active ? (timer.resting ? "rest" : next ? "ready" : "none")
                                      : timer.paused ? "paused"
                                      : timer.phase === "waiting" ? (over ? "done" : "waiting") : timer.phase === "focus" ? (timer.pomodoro ? "focus" : "free") : "break"
-    implicitHeight: column.implicitHeight + Ui.px(compact ? 28 : 44)
-    color: roles.surface
-    border.color: roles.border
+    implicitHeight: grid.implicitHeight + 2 * Ui.px(compact ? 18 : 24)
+    color: roles.card
     radius: theme.radius
 
-    Column {
-        id: column
+    GridLayout {
+        id: grid
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.margins: Ui.px(compact ? 16 : 20)
-        spacing: Ui.px(compact ? 8 : 12)
+        anchors.top: parent.top
+        anchors.margins: Ui.px(card.compact ? 18 : 24)
+        columns: card.compact ? 1 : 2
+        columnSpacing: Ui.px(24)
+        rowSpacing: Ui.px(10)
 
-        Item {
-            width: parent.width
-            height: status.implicitHeight
+        AppText {
+            objectName: "time"
+            Layout.row: card.compact ? 0 : 0
+            Layout.column: card.compact ? 0 : 1
+            Layout.alignment: card.compact ? Qt.AlignLeft : Qt.AlignRight | Qt.AlignVCenter
+            text: card.state_ === "ready" ? Ui.clock((backend.settings.pomodoro ? backend.settings.focus : 0) * 60)
+                  : card.state_ === "done" || card.state_ === "waiting" ? Ui.clock(card.timer.focusSecs)
+                  : Ui.clock(card.timer.shownSecs)
+            color: card.state_ === "focus" || card.state_ === "free" ? roles.text : roles.textMuted
+            font.pixelSize: Math.round(Ui.unit * (card.compact ? 3.2 : 5.4))
+            Accessible.name: text
+        }
+        ColumnLayout {
+            Layout.row: card.compact ? 1 : 0
+            Layout.column: 0
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            spacing: 0
             KindMark {
-                id: status
-                anchors.left: parent.left
                 named: true
                 kind: card.timer.active ? card.session.kind || "" : card.next ? card.next.kind : "review"
                 name: {
@@ -48,45 +64,22 @@ Rectangle {
                 }
             }
             AppText {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                text: backend.settings.pomodoro ? qsTr("Pomodoro") : qsTr("Free")
-                muted: true
-                small: true
-            }
-        }
-        AppText {
-            objectName: "time"
-            text: card.state_ === "ready" ? Ui.clock((backend.settings.pomodoro ? backend.settings.focus : 0) * 60)
-                  : card.state_ === "done" || card.state_ === "waiting" ? Ui.clock(card.timer.focusSecs)
-                  : Ui.clock(card.timer.shownSecs)
-            color: card.state_ === "focus" || card.state_ === "free" ? roles.text : roles.textMuted
-            font.pixelSize: Math.round(Ui.base * (card.compact ? 3.5 : 5.5))
-            Accessible.name: text
-        }
-        Rectangle {
-            width: parent.width
-            height: Ui.px(5)
-            color: roles.track
-            Rectangle {
-                width: parent.width * (card.state_ === "done" || card.state_ === "waiting" ? 1 : card.timer.progress)
-                height: parent.height
-                color: card.state_ === "break" || card.state_ === "rest" ? roles.control : roles.accent
-            }
-        }
-        Column {
-            width: parent.width
-            spacing: Ui.px(3)
-            AppText {
-                width: parent.width
+                Layout.fillWidth: true
+                Layout.topMargin: Ui.px(10)
                 text: card.timer.active ? card.session.title || "" : card.next ? card.next.title : card.state_ === "rest" ? qsTr("Rest a little") : qsTr("Nothing to start")
-                font.pixelSize: Math.round(Ui.base * 1.15)
+                font.pixelSize: Math.round(Ui.unit * 1.5)
+                font.bold: true
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
             }
             AppText {
-                width: parent.width
-                small: true
+                Layout.fillWidth: true
+                Layout.topMargin: Ui.px(4)
                 muted: true
-                wrapMode: card.over ? Text.Wrap : Text.NoWrap
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
                 text: {
                     if (card.timer.active) {
                         const done = qsTr("%1 done").arg(backend.durationText(Math.floor(card.timer.focusSecs / 60)))
@@ -99,32 +92,46 @@ Rectangle {
                     return card.next ? card.next.detail : ""
                 }
             }
+            Flow {
+                Layout.fillWidth: true
+                Layout.topMargin: Ui.px(16)
+                spacing: Ui.px(8)
+                AppButton {
+                    objectName: "mainButton"
+                    primary: !card.over
+                    visible: card.state_ !== "none" && card.state_ !== "rest" || (card.state_ === "rest" && card.next)
+                    key: "Space"
+                    text: card.state_ === "ready" || card.state_ === "rest" ? qsTr("Start") : card.state_ === "paused" ? qsTr("Resume")
+                          : card.state_ === "focus" || card.state_ === "free" ? qsTr("Pause")
+                          : card.over ? qsTr("One more focus") : card.state_ === "break" ? qsTr("Skip the break") : qsTr("Start the focus")
+                    onClicked: card.app.space()
+                }
+                AppButton {
+                    visible: card.timer.active
+                    primary: card.over
+                    key: "Enter"
+                    text: qsTr("Log")
+                    onClicked: card.app.logSession()
+                }
+                AppButton {
+                    visible: card.timer.active && card.timer.paused
+                    text: qsTr("Discard")
+                    onClicked: card.app.confirmDiscard()
+                }
+            }
         }
-        Flow {
-            width: parent.width
-            spacing: Ui.px(10)
-            AppButton {
-                objectName: "mainButton"
-                primary: !card.over
-                visible: card.state_ !== "none" && card.state_ !== "rest" || (card.state_ === "rest" && card.next)
-                key: "Space"
-                text: card.state_ === "ready" || card.state_ === "rest" ? qsTr("Start") : card.state_ === "paused" ? qsTr("Resume")
-                      : card.state_ === "focus" || card.state_ === "free" ? qsTr("Pause")
-                      : card.over ? qsTr("One more focus") : card.state_ === "break" ? qsTr("Skip the break") : qsTr("Start the focus")
-                onClicked: card.app.space()
-            }
-            AppButton {
-                visible: card.timer.active
-                primary: card.over
-                key: "Enter"
-                text: qsTr("Log")
-                onClicked: card.app.logSession()
-            }
-            AppButton {
-                visible: card.timer.active && card.timer.paused
-                text: qsTr("Discard")
-                onClicked: card.app.confirmDiscard()
-            }
+    }
+    // How far it is, along the foot of the card.
+    Rectangle {
+        visible: card.timer.active || card.state_ === "rest"
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: Ui.px(3)
+        color: roles.track
+        Rectangle {
+            width: parent.width * (card.state_ === "done" || card.state_ === "waiting" ? 1 : card.timer.progress)
+            height: parent.height
+            color: card.state_ === "break" || card.state_ === "rest" ? roles.control : roles.accent
         }
     }
 }

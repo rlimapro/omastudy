@@ -33,19 +33,17 @@ Item {
     }
 
     ColumnLayout {
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: Ui.margin
-        width: Math.min(parent.width - 2 * Ui.margin, Ui.px(760))
+        anchors.fill: parent
+        anchors.margins: Ui.margin
+        anchors.bottomMargin: 0
         spacing: 0
-        AppText { Layout.fillWidth: true; text: qsTr("Essays"); font.pixelSize: Ui.title; font.bold: true }
-        AppText {
-            Layout.fillWidth: true
-            Layout.topMargin: Ui.px(3)
-            text: !page.chosen ? qsTr("This exam has no essay, but you can practice all the same.") : page.task ? qsTr("Choose a prompt to write now.") : page.chosen.detail
-            muted: true
-            wrapMode: Text.Wrap
+        PageHead {
+            title: qsTr("Essays")
+            subtitle: !page.chosen ? qsTr("This exam has no essay, but you can practice all the same.") : page.task ? qsTr("Choose a prompt to write now.") : page.chosen.detail
+            AppText { visible: essays.busy === "suggesting"; height: Ui.px(32); verticalAlignment: Text.AlignVCenter; text: qsTr("Looking for three prompts, %1").arg(Ui.clock(essays.seconds)); muted: true }
+            AppButton { visible: essays.busy === "suggesting"; text: qsTr("Cancel"); onClicked: essays.cancel() }
+            AppButton { visible: essays.busy !== "suggesting"; primary: list.count === 0; enabled: essays.busy === ""; text: qsTr("Suggest prompts"); key: "M"; onClicked: page.suggest() }
+            AppButton { text: qsTr("My own prompt"); key: "N"; onClicked: page.add() }
         }
         Choice {
             visible: essays.parts.length > 1
@@ -56,22 +54,15 @@ Item {
             value: page.chosen ? page.chosen.value : undefined
             onPicked: v => page.part = v
         }
-        Flow {
-            Layout.fillWidth: true
-            Layout.topMargin: Ui.px(14)
-            spacing: Ui.px(10)
-            AppButton { visible: essays.busy !== "suggesting"; primary: list.count === 0; enabled: essays.busy === ""; text: qsTr("Suggest prompts"); key: "M"; onClicked: page.suggest() }
-            AppButton { text: qsTr("My own prompt"); key: "N"; onClicked: page.add() }
-            AppText { visible: essays.busy === "suggesting"; height: Ui.px(30); verticalAlignment: Text.AlignVCenter; text: qsTr("Looking for three prompts, %1").arg(Ui.clock(essays.seconds)); muted: true }
-            AppButton { visible: essays.busy === "suggesting"; text: qsTr("Cancel"); onClicked: essays.cancel() }
-        }
         AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(10); visible: essays.error !== ""; text: essays.error; color: roles.warning; wrapMode: Text.Wrap }
         ListView {
             id: list
             objectName: "essayList"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.topMargin: Ui.px(16)
+            Layout.topMargin: Ui.px(20)
+            Layout.leftMargin: -Ui.inset
+            Layout.rightMargin: -Ui.inset
             clip: true
             model: essays.rows
             boundsBehavior: Flickable.StopAtBounds
@@ -82,8 +73,8 @@ Item {
                 required property var row
                 required property int index
                 readonly property bool fresh: row.row === "suggestion"
-                width: ListView.view.width - Ui.px(8)  // room for the scroll bar
-                height: words.implicitHeight + Ui.px(20)
+                width: ListView.view.width
+                height: words.implicitHeight + Ui.px(24)
                 Accessible.role: Accessible.ListItem
                 Accessible.name: [row.title, row.detail, row.state].filter(t => t).join(", ")
                 RowGround { current: item.fresh; cursor: item.ListView.isCurrentItem; onClicked: list.currentIndex = item.index; onDoubleClicked: page.enter() }

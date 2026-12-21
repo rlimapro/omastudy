@@ -722,3 +722,13 @@ Catálogos: `en.json` e `pt.json`. `pt-BR`, `pt` e `pt-PT` usam `pt.json`; qualq
 ## Trilha e Edital (20/12/2026, a pedido do usuário)
 - Trilha refeita: só os próximos 3 dias, uma linha por dia; `Enter` abre o dia com suas vezes, `M` mostra a semana. Hoje não aparece nela. A fila completa, a legenda e as duas colunas saíram.
 - Edital: com mudança ainda não aplicada à volta, aparece "Já está salvo" e o botão Concluir (`Ctrl+Enter`), que leva a Hoje.
+
+## Repaginação (20/12/2026, a pedido do usuário)
+Vale sobre as descrições de layout anteriores. As cores continuam vindo do tema (`Roles`).
+- **Menu lateral** (`SideMenu`) no lugar da barra de cima: seis telas numeradas, a sessão em andamento e o plano no pé. Com menos de 1000 px, só os números.
+- **Uma coluna** para todas as telas (`Ui.measure`, até 1000 px), centralizada no espaço que o menu deixa, com o mesmo cabeçalho (`PageHead`): título, uma linha de contexto e as ações ao lado.
+- **Sem molduras:** seleção por fundo e uma linha à esquerda (`RowGround`), botões e campos por fundo; linhas divisórias só entre partes (Configurações, simulado). O texto das linhas alinha com o título; o fundo avança `Ui.inset` para fora.
+- **Hoje:** cartão do que fazer agora, com o cronômetro ao lado e o progresso no pé; abaixo, a lista do dia e uma coluna discreta com volta, semana e sequência. O que já foi feito ocupa uma linha só.
+- **Desempenho:** as últimas 26 semanas ao lado dos quatro números; medidores finos (`Meter`) em duas colunas.
+- **Rodapé:** só os atalhos que nenhum botão da tela já mostra (`offered`, em `Main.qml`); `?` mostra todos.
+- Texto um ponto maior que o tamanho do Omarchy; medidas seguem o tamanho do Omarchy (`Ui.unit`).

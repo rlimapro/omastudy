@@ -43,46 +43,31 @@ Item {
     }
     Component.onCompleted: toNext()
 
-    GridLayout {
+    ColumnLayout {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
-        columns: Ui.wide ? 2 : 1
-        columnSpacing: Ui.px(30)
-        rowSpacing: Ui.px(16)
+        spacing: Ui.px(22)
 
-        SessionCard {
-            visible: !Ui.wide
-            app: page.app
+        PageHead { visible: !Ui.low; title: backend.today.title || ""; subtitle: list.count > 0 ? backend.today.summary || "" : "" }
+        SessionCard { app: page.app; Layout.fillWidth: true }
+
+        RowLayout {
             Layout.fillWidth: true
-        }
+            Layout.fillHeight: true
+            spacing: Ui.px(44)
 
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
 
-            AppText {
-                Layout.fillWidth: true
-                text: backend.today.title || ""
-                font.pixelSize: Ui.title
-                font.bold: true
-            }
-            AppText {
-                Layout.fillWidth: true
-                Layout.topMargin: Ui.px(3)
-                Layout.bottomMargin: Ui.px(14)
-                objectName: "summary"
-                text: backend.today.summary || ""
-                visible: list.count > 0
-                muted: true
-                wrapMode: Text.Wrap
-            }
-
             ListView {
                 id: list
                 objectName: "todayList"
                 Layout.fillWidth: true
+                Layout.leftMargin: -Ui.inset
+                Layout.rightMargin: -Ui.inset
                 Layout.fillHeight: backend.today.kind === "tasks"
                 Layout.preferredHeight: contentHeight
                 Layout.minimumHeight: 0
@@ -100,7 +85,9 @@ Item {
                     readonly property real progress: mine ? backend.timer.focusSecs / 60 / Math.max(1, backend.settings.focus)
                                                      : row.done ? row.focuses : row.doneFocuses || 0
                     width: ListView.view.width - (list.contentHeight > list.height + 1 ? Ui.px(8) : 0)
-                    height: Math.max(Ui.px(row.inBlock ? 34 : 56), words.implicitHeight + Ui.px(18))
+                    // What is done steps back into one line.
+                    readonly property bool brief: row.done || row.inBlock
+                    height: words.implicitHeight + Ui.px(brief ? 13 : 20)
                     Accessible.role: Accessible.ListItem
                     Accessible.name: [row.kindName, row.title, row.detail, row.done ? qsTr("done") : ""].join(", ")
 
@@ -113,8 +100,8 @@ Item {
                     AppText {
                         visible: item.row.done || item.mine
                         anchors.left: parent.left
-                        anchors.leftMargin: Ui.px(12)
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: Ui.inset
+                        anchors.top: words.top
                         text: item.row.done ? "✓" : ""
                         color: roles.success
                     }
@@ -122,8 +109,9 @@ Item {
                     Row {
                         visible: item.mine
                         anchors.left: parent.left
-                        anchors.leftMargin: Ui.px(13)
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: Ui.inset
+                        anchors.top: words.top
+                        anchors.topMargin: Ui.px(4)
                         spacing: Ui.px(2)
                         Rectangle { visible: backend.timer.paused; width: Ui.px(3); height: Ui.px(9); color: roles.accent }
                         Rectangle { visible: backend.timer.paused; width: Ui.px(3); height: Ui.px(9); color: roles.accent }
@@ -143,20 +131,17 @@ Item {
                     }
                     KindMark {
                         id: kind
-                        visible: !item.row.inBlock
+                        visible: !item.row.inBlock && !item.row.done && !item.mine
                         anchors.left: parent.left
-                        anchors.leftMargin: Ui.px(38)
-                        anchors.verticalCenter: Ui.narrow ? undefined : parent.verticalCenter
-                        anchors.top: Ui.narrow ? words.top : undefined
+                        anchors.leftMargin: Ui.inset
+                        anchors.top: words.top
+                        anchors.topMargin: Ui.px(4)
                         kind: item.row.kind
-                        name: item.row.kindName
-                        named: !Ui.narrow
-                        muted: item.row.done
                     }
                     Column {
                         id: words
                         anchors.left: parent.left
-                        anchors.leftMargin: Ui.px(Ui.narrow ? 58 : 132)
+                        anchors.leftMargin: Ui.inset + Ui.px(item.row.inBlock ? 38 : 24)
                         anchors.right: boxes.left
                         anchors.rightMargin: Ui.px(14)
                         anchors.verticalCenter: parent.verticalCenter
@@ -165,12 +150,11 @@ Item {
                             width: parent.width
                             text: item.row.title
                             muted: item.row.done
-                            font.strikeout: item.row.done
                         }
                         AppText {
                             width: parent.width
-                            visible: !item.row.inBlock || !Ui.narrow
-                            text: item.row.detail
+                            visible: !item.brief
+                            text: item.row.kindName + ", " + item.row.detail
                             muted: true
                             small: true
                         }
@@ -211,11 +195,7 @@ Item {
                 Layout.topMargin: Ui.px(10)
                 Layout.bottomMargin: Ui.px(10)
                 spacing: Ui.px(6)
-                RowLayout {
-                    Layout.fillWidth: true
-                    AppText { text: backend.cycle.title || ""; font.bold: true; Layout.fillWidth: true }
-                    AppText { text: backend.cycle.count || ""; muted: true; small: true }
-                }
+                SectionHead { title: backend.cycle.title || ""; detail: backend.cycle.count || "" }
                 CycleRuler {
                     Layout.fillWidth: true
                     segments: backend.cycle.segments || []
@@ -226,7 +206,7 @@ Item {
 
         Flickable {
             visible: Ui.wide
-            Layout.preferredWidth: Ui.side
+            Layout.preferredWidth: Ui.px(236)
             Layout.fillHeight: true
             contentHeight: side.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
@@ -236,39 +216,25 @@ Item {
             Column {
                 id: side
                 width: parent.width
-                spacing: Ui.px(17)
-
-                SessionCard { width: parent.width; app: page.app }
+                topPadding: Ui.px(8)
+                spacing: Ui.px(26)
 
                 Column {
-                    visible: !Ui.low && backend.cycle.number > 0
+                    visible: backend.cycle.number > 0
                     width: parent.width
-                    spacing: Ui.px(8)
-                    Item {
-                        width: parent.width
-                        height: cycleTitle.implicitHeight
-                        AppText { id: cycleTitle; anchors.left: parent.left; text: backend.cycle.title || ""; font.bold: true }
-                        AppText { anchors.right: parent.right; anchors.baseline: cycleTitle.baseline; text: backend.cycle.count || ""; muted: true; small: true }
-                    }
+                    spacing: Ui.px(9)
+                    SectionHead { width: parent.width; title: backend.cycle.title || ""; detail: backend.cycle.count || "" }
                     CycleRuler {
                         width: parent.width
                         segments: backend.cycle.segments || []
                         onClicked: page.app.go("trail")
                     }
-                    AppText { width: parent.width; text: backend.cycle.next || ""; visible: text !== ""; muted: true; small: true; wrapMode: Text.Wrap }
+                    AppText { width: parent.width; text: backend.cycle.next || ""; visible: text !== ""; muted: true; small: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
                 }
-                Rectangle { visible: !Ui.low; width: parent.width; height: 1; color: roles.border }
-
                 Column {
-                    visible: !Ui.low
                     width: parent.width
                     spacing: Ui.px(9)
-                    Item {
-                        width: parent.width
-                        height: weekTitle.implicitHeight
-                        AppText { id: weekTitle; anchors.left: parent.left; text: qsTr("This week"); font.bold: true }
-                        AppText { anchors.right: parent.right; anchors.baseline: weekTitle.baseline; text: backend.week.text || ""; muted: true; small: true }
-                    }
+                    SectionHead { width: parent.width; title: qsTr("This week"); detail: backend.week.text || "" }
                     Row {
                         id: bars
                         width: parent.width
@@ -283,7 +249,7 @@ Item {
                                 spacing: Ui.px(4)
                                 Item {
                                     width: parent.width
-                                    height: Ui.px(50)
+                                    height: Ui.px(44)
                                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.height * day.modelData.planned / bars.most; color: roles.track }
                                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.height * day.modelData.done / bars.most; color: roles.accent }
                                 }
@@ -297,16 +263,10 @@ Item {
                         }
                     }
                 }
-                Rectangle { visible: !Ui.low; width: parent.width; height: 1; color: roles.border }
-
-                Column {
-                    visible: !Ui.low
-                    spacing: Ui.px(2)
-                    AppText { text: backend.progress.streak || ""; font.pixelSize: Math.round(Ui.base * 1.4) }
-                    AppText { text: qsTr("in a row"); muted: true; small: true }
-                }
-                Item { width: 1; height: Ui.px(8) }
+                SectionHead { width: parent.width; title: qsTr("In a row"); detail: backend.progress.streak || "" }
+                Item { width: 1; height: Ui.px(4) }
             }
+        }
         }
     }
 }

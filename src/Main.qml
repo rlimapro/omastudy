@@ -3,8 +3,8 @@ import QtQuick.Controls.Basic
 
 ApplicationWindow {
     id: win
-    width: 1080
-    height: 675
+    width: 1120
+    height: 700
     minimumWidth: 480
     minimumHeight: 480
     visible: true
@@ -221,6 +221,7 @@ ApplicationWindow {
         topicPage.show(id)
         push("topic")
     }
+    function openPlans() { plansPanel.open() }
     function openTurn(turn) { taskPanel.openFor(0, turn) }
     function openHours(date) { hoursPanel.openFor(date) }
     function openPaste() { pastePanel.open() }
@@ -563,6 +564,7 @@ ApplicationWindow {
         setup: [{ key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
         settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
     })
+    readonly property var offered: ({ trail: ["M"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
     readonly property var globalKeys: [
         { key: "1 2 3 4 5 6", text: qsTr("Change screens") },
         { key: "Space", text: qsTr("Start, pause or resume") },
@@ -585,89 +587,22 @@ ApplicationWindow {
         // A click on nothing in particular gives the keyboard back to the page.
         TapHandler { onTapped: if (win.typing && !win.panelOpen) ground.forceActiveFocus() }
 
-        Item {
-            id: header
+        SideMenu {
+            id: menu
             visible: win.ready
-            width: parent.width
-            height: visible ? Ui.px(45) : 0
-            AppText {
-                id: brand
-                visible: Ui.wide
-                anchors.left: parent.left
-                anchors.leftMargin: Ui.margin
-                anchors.verticalCenter: parent.verticalCenter
-                text: "omastudy"
-                font.bold: true
-            }
-            Row {
-                id: tabs
-                anchors.left: brand.visible ? brand.right : parent.left
-                anchors.leftMargin: brand.visible ? Ui.px(24) : Ui.margin - Ui.px(12)
-                height: parent.height
-                visible: win.planned
-                Repeater {
-                    model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }, { page: "notebook", name: qsTr("Notebook") }, { page: "settings", name: qsTr("Settings") }]
-                    delegate: Item {
-                        id: tab
-                        required property var modelData
-                        required property int index
-                        readonly property bool on: modelData.page === "settings" ? win.screen_ === "settings" : win.page === modelData.page && win.screen_ !== "settings"
-                        width: inside.implicitWidth + Ui.px(24)
-                        height: tabs.height
-                        Accessible.role: Accessible.PageTab
-                        Accessible.name: modelData.name
-                        Row {
-                            id: inside
-                            anchors.centerIn: parent
-                            spacing: Ui.px(8)
-                            KeyCap { key: String(tab.index + 1); anchors.verticalCenter: parent.verticalCenter }
-                            AppText { visible: !Ui.narrow || tab.on; text: tab.modelData.name; muted: !tab.on && !tabArea.containsMouse; anchors.verticalCenter: parent.verticalCenter }
-                        }
-                        Rectangle { visible: tab.on; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: roles.accent }
-                        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; onClicked: tab.modelData.page === "settings" ? win.openSettings() : win.go(tab.modelData.page) }
-                    }
-                }
-            }
-            Row {
-                id: corner
-                // What is left beside the tabs; the session's name gives way first.
-                readonly property real room: header.width - tabs.x - tabs.width - Ui.margin - Ui.px(24)
-                anchors.right: parent.right
-                anchors.rightMargin: Ui.margin
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.px(12)
-                // Away from Today, the session stays in sight.
-                AppText {
-                    id: session
-                    visible: backend.timer.active && win.screen_ !== "today"
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: (backend.timer.paused ? "❙❙ " : "▸ ") + Ui.clock(backend.timer.shownSecs)
-                          + (Ui.wide ? " " + (backend.sessionTask.title || "") : "")
-                    color: roles.accent
-                    width: Math.max(0, Math.min(implicitWidth, Ui.px(220), corner.room - (planName.visible ? planName.width + corner.spacing : 0) - (when.visible ? when.implicitWidth + corner.spacing : 0)))
-                    elide: Text.ElideRight
-                    Accessible.name: qsTr("Session: %1").arg(backend.sessionTask.title || "")
-                    TapHandler { onTapped: win.go("today") }
-                }
-                AppText {
-                    id: planName
-                    visible: !Ui.narrow && corner.room > Ui.px(160)
-                    anchors.verticalCenter: parent.verticalCenter
-                    elide: Text.ElideRight
-                    text: backend.plan.name || ""
-                    width: Math.min(implicitWidth, Ui.px(Ui.wide ? 220 : 120))
-                    TapHandler { onTapped: plansPanel.open() }
-                }
-                AppText { id: when; visible: Ui.wide && corner.room > Ui.px(260); anchors.verticalCenter: parent.verticalCenter; text: backend.plan.when || ""; muted: true }
-            }
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: roles.border; z: -1 }
+            app: win
+            width: visible ? Ui.menu : 0
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
         }
 
         // One notice at a time, with its way out.
         Rectangle {
             id: banner
-            anchors.top: header.bottom
-            width: parent.width
+            anchors.top: parent.top
+            anchors.left: menu.right
+            anchors.right: parent.right
             height: visible ? Math.max(words.implicitHeight, dismiss.implicitHeight) + Ui.px(14) : 0
             visible: (backend.notice.text || "") !== "" && win.screen_ !== "failure"
             color: roles.card
@@ -695,11 +630,18 @@ ApplicationWindow {
             }
         }
 
+        // What the menu leaves; the page is a column in the middle of it.
+        Item {
+            id: pane
+            anchors.left: menu.right
+            anchors.right: parent.right
+        }
         Item {
             id: body
             anchors.top: banner.bottom
             anchors.bottom: footer.top
-            width: parent.width
+            anchors.horizontalCenter: pane.horizontalCenter
+            width: menu.visible ? Math.min(pane.width, Ui.measure) : pane.width
             // Kept alive rather than loaded, so each remembers where it was.
             TodayPage { id: todayPage; app: win; anchors.fill: parent; visible: win.screen_ === "today" }
             TrailPage { id: trailPage; app: win; anchors.fill: parent; visible: win.screen_ === "trail" }
@@ -725,8 +667,8 @@ ApplicationWindow {
             visible: win.notice !== ""
             anchors.bottom: footer.top
             anchors.bottomMargin: Ui.px(14)
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width - 2 * Ui.margin, line.implicitWidth + Ui.px(28))
+            anchors.horizontalCenter: body.horizontalCenter
+            width: Math.min(body.width - 2 * Ui.margin, line.implicitWidth + Ui.px(28))
             height: line.implicitHeight + Ui.px(16)
             color: roles.surface
             border.color: roles.control
@@ -738,7 +680,7 @@ ApplicationWindow {
                 AppText {
                     objectName: "toast"
                     text: win.notice
-                    width: Math.min(implicitWidth, ground.width - 2 * Ui.margin - Ui.px(60) - (undoButton.visible ? undoButton.width : 0))
+                    width: Math.min(implicitWidth, body.width - 2 * Ui.margin - Ui.px(60) - (undoButton.visible ? undoButton.width : 0))
                     wrapMode: Text.Wrap
                     anchors.verticalCenter: parent.verticalCenter
                     Accessible.role: Accessible.AlertMessage
@@ -751,16 +693,17 @@ ApplicationWindow {
             id: footer
             visible: win.ready && !Ui.low
             anchors.bottom: parent.bottom
-            width: parent.width
-            height: visible ? Ui.px(33) : 0
-            Rectangle { width: parent.width; height: 1; color: roles.border }
+            anchors.horizontalCenter: pane.horizontalCenter
+            width: body.width
+            height: visible ? Ui.px(44) : 0
             Row {
                 anchors.left: parent.left
                 anchors.leftMargin: Ui.margin
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.px(22)
+                spacing: Ui.px(20)
                 Repeater {
-                    model: (win.screenKeys[win.screen_] || []).slice(0, Ui.wide ? 5 : Ui.narrow ? 1 : 3)
+                    // Not what a button on the page already offers.
+                    model: (win.screenKeys[win.screen_] || []).filter(k => !(win.offered[win.screen_] || []).includes(k.key)).slice(0, Ui.wide ? 5 : Ui.narrow ? 2 : 4)
                     delegate: AppButton {
                         required property var modelData
                         focusPolicy: Qt.NoFocus

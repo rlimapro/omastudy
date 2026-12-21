@@ -37,7 +37,7 @@ Item {
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
         columns: Ui.wide ? 2 : 1
-        columnSpacing: Ui.px(30)
+        columnSpacing: Ui.px(40)
         rowSpacing: Ui.px(14)
 
         Flickable {
@@ -152,14 +152,14 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: roles.surface
-                border.width: area.activeFocus && page.writing ? 2 : 1
-                border.color: area.activeFocus && page.writing ? roles.text : roles.border
+                color: roles.card
+                border.width: area.activeFocus && page.writing ? 1 : 0
+                border.color: roles.accent
                 radius: theme.radius
                 Flickable {
                     id: sheet
                     anchors.fill: parent
-                    anchors.margins: Ui.px(16)
+                    anchors.margins: Ui.px(22)
                     contentHeight: page.writing ? area.height : read.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -215,7 +215,7 @@ Item {
                 }
                 AppField {
                     visible: page.it.finished || false
-                    implicitWidth: Ui.px(64)
+                    implicitWidth: Ui.px(78)
                     placeholderText: qsTr("lines")
                     Accessible.name: qsTr("Lines on paper")
                     validator: IntValidator { bottom: 1; top: 500 }

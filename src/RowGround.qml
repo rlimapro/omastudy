@@ -1,11 +1,12 @@
 import QtQuick
 
-// What's behind a row of a list: the task under way, the cursor, the mouse.
+// What's behind a row of a list: the task under way, the cursor, the mouse. A
+// tint, not a frame, so that a list reads as words and not as boxes.
 Item {
     id: ground
     property bool current: false  // under way
     property bool cursor: false
-    property bool lined: true
+    property bool lined: false
     property alias hovered: area.containsMouse
     signal clicked()
     signal doubleClicked()
@@ -13,20 +14,18 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: ground.current ? roles.current : area.containsMouse ? roles.card : "transparent"
-        border.width: ground.cursor ? 2 : 0
-        border.color: roles.text
-        radius: ground.cursor ? Ui.corner : 0
+        color: ground.current ? roles.current : ground.cursor ? roles.card : area.containsMouse ? Qt.alpha(roles.card, .5) : "transparent"
+        radius: Ui.corner
     }
     Rectangle {
-        visible: ground.current
-        width: 3
+        visible: ground.current || ground.cursor
+        width: Ui.px(2)
         height: parent.height
         anchors.left: parent.left
-        color: roles.accent
+        color: ground.cursor ? roles.text : roles.accent
     }
     Rectangle {
-        visible: ground.lined && !ground.cursor
+        visible: ground.lined && !ground.cursor && !ground.current
         anchors.bottom: parent.bottom
         width: parent.width
         height: 1

@@ -472,7 +472,7 @@ void Backend::buildWeek() {
         days << QVariantMap{{"label", QLocale().dayName(i + 1, QLocale::NarrowFormat).toUpper()}, {"planned", focuses * m_settings.study.focusMin},
                             {"done", minutes.value(date)}, {"today", day == today}};
     }
-    m_weekView = {{"days", days}, {"text", tr("%1 of %2 of focus").arg(duration(done), duration(planned))}};
+    m_weekView = {{"days", days}, {"text", tr("%1 of %2").arg(duration(done), duration(planned))}};
 }
 
 void Backend::buildSyllabus() {
@@ -624,7 +624,7 @@ void Backend::buildProgress() {
     std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return m_loaded.state.topics[x].mastery() < m_loaded.state.topics[y].mastery(); });
     for (int t : order.mid(0, 5))
         weak << QVariantMap{{"topic", m_loaded.state.topics[t].id}, {"name", m_loaded.topics[t].name}, {"subject", subjectName(m_loaded.state.topics[t].subject)},
-                            {"mastery", tr("%1% estimated mastery").arg(qRound(100 * m_loaded.state.topics[t].mastery()))}};
+                            {"mastery", tr("%1% mastery").arg(qRound(100 * m_loaded.state.topics[t].mastery()))}};
     for (const Row &row : m_db->rows("SELECT * FROM mock_exams WHERE plan_id = ? AND taken_on IS NOT NULL ORDER BY taken_on DESC, id DESC LIMIT 10", {m_plan}))
         mocks << QVariantMap{{"mock", row["id"]}, {"date", QLocale().toString(QDate::fromString(row["taken_on"].toString(), Qt::ISODate), tr("MMM d")).remove('.')},
                              {"size", tr("%Ln questions", "", row["question_count"].toInt())},

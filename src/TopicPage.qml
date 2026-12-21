@@ -29,49 +29,35 @@ Item {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
-        spacing: Ui.px(16)
+        spacing: Ui.px(24)
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Ui.px(3)
-            AppText { text: page.view.name || ""; font.pixelSize: Ui.title; font.bold: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            AppText {
-                Layout.fillWidth: true
-                text: [page.view.subject, page.view.status, page.view.questions].filter(t => t).join(", ")
-                muted: true
-                wrapMode: Text.Wrap
-            }
+        PageHead {
+            title: page.view.name || ""
+            subtitle: [page.view.subject, page.view.status, page.view.questions].filter(t => t).join(", ")
+            AppButton { text: qsTr("Notebook of this topic"); key: "B"; onClicked: page.app.openNotes(page.topic) }
         }
-        AppText { Layout.fillWidth: true; text: page.view.ahead || ""; wrapMode: Text.Wrap }
         Flow {
             Layout.fillWidth: true
             spacing: Ui.px(16)
             LevelStepper { value: page.view.level || 0; onChanged: by => backend.changeTopicLevel(page.topic, by) }
             AppButton { visible: page.view.ownLevel || false; text: qsTr("Use the subject's level"); onClicked: backend.inheritLevel(page.topic) }
-            AppText { visible: !(page.view.ownLevel || false); text: qsTr("the subject's"); muted: true; small: true; height: Ui.px(30); verticalAlignment: Text.AlignVCenter }
+            AppText { visible: !(page.view.ownLevel || false); text: qsTr("the subject's"); muted: true; small: true; height: Ui.px(32); verticalAlignment: Text.AlignVCenter }
         }
-        Flow {
-            visible: (page.view.needs || []).length > 0
+        AppText {
             Layout.fillWidth: true
-            spacing: Ui.px(10)
-            AppText { text: qsTr("Depends on"); muted: true }
-            Repeater {
-                model: page.view.needs || []
-                delegate: AppText { required property var modelData; text: modelData.name }
-            }
+            visible: text !== ""
+            text: [page.view.ahead || "", (page.view.needs || []).length ? qsTr("Depends on") + ": " + page.view.needs.map(n => n.name).join(", ") : ""].filter(t => t).join("\n")
+            wrapMode: Text.Wrap
         }
-        AppButton { text: qsTr("Notebook of this topic"); key: "B"; onClicked: page.app.openNotes(page.topic) }
-        RowLayout {
-            Layout.fillWidth: true
-            AppText { text: qsTr("Sessions"); font.bold: true; Layout.fillWidth: true }
-            AppText { text: qsTr("%1% estimated mastery").arg(page.view.mastery || 0); muted: true; small: true }
-        }
-        AppText { visible: list.count === 0; text: qsTr("Not studied yet."); muted: true }
+        SectionHead { title: qsTr("Sessions"); detail: qsTr("%1% estimated mastery").arg(page.view.mastery || 0); Layout.topMargin: Ui.px(4); Layout.bottomMargin: -Ui.px(12) }
+        AppText { visible: list.count === 0; Layout.topMargin: Ui.px(4); text: qsTr("Not studied yet."); muted: true }
         ListView {
             id: list
             objectName: "sessionList"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: -Ui.inset
+            Layout.rightMargin: -Ui.inset
             clip: true
             model: page.view.sessions || []
             boundsBehavior: Flickable.StopAtBounds
@@ -81,16 +67,16 @@ Item {
                 id: line
                 required property var modelData
                 required property int index
-                width: ListView.view.width - Ui.px(8)  // room for the scroll bar
+                width: ListView.view.width
                 height: Ui.px(33)
                 RowGround {
                     cursor: line.ListView.isCurrentItem
                     onClicked: list.currentIndex = line.index
                     onDoubleClicked: page.app.enter()
                 }
-                AppText { anchors.left: parent.left; anchors.leftMargin: Ui.px(9); anchors.verticalCenter: parent.verticalCenter; text: line.modelData.date; muted: true; small: true }
-                KindMark { anchors.left: parent.left; anchors.leftMargin: Ui.px(80); anchors.verticalCenter: parent.verticalCenter; kind: line.modelData.kind; name: line.modelData.kindName; named: true }
-                AppText { anchors.left: parent.left; anchors.leftMargin: Ui.px(190); anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: line.modelData.text }
+                AppText { anchors.left: parent.left; anchors.leftMargin: Ui.inset; anchors.verticalCenter: parent.verticalCenter; text: line.modelData.date; muted: true; small: true }
+                KindMark { anchors.left: parent.left; anchors.leftMargin: Ui.px(84); anchors.verticalCenter: parent.verticalCenter; kind: line.modelData.kind; name: line.modelData.kindName; named: true }
+                AppText { anchors.left: parent.left; anchors.leftMargin: Ui.px(190); anchors.rightMargin: Ui.inset; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: line.modelData.text }
             }
         }
     }

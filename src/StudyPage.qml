@@ -35,25 +35,28 @@ Item {
     ColumnLayout {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.left: parent.left
+        anchors.leftMargin: Ui.margin
         anchors.topMargin: Ui.margin
-        anchors.bottomMargin: Ui.px(16)
+        anchors.bottomMargin: Ui.px(8)
         width: Math.min(parent.width - 2 * Ui.margin, Ui.px(680))
-        spacing: Ui.px(14)
+        spacing: Ui.px(26)
         RowLayout {
             Layout.fillWidth: true
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Ui.px(3)
-                AppText { Layout.fillWidth: true; text: page.it.over ? qsTr("That is all for this one") : page.it.title || ""; font.pixelSize: Ui.title; font.bold: true }
-                AppText { Layout.fillWidth: true; text: page.it.over ? "" : page.it.topic || ""; muted: true }
+                AppText { Layout.fillWidth: true; visible: text !== ""; text: page.it.over ? qsTr("That is all for this one") : page.it.title || ""; font.pixelSize: Ui.title; font.bold: true }
+                AppText { Layout.fillWidth: true; visible: text !== ""; text: page.it.over ? "" : page.it.topic || ""; muted: true }
             }
             AppText { visible: !page.it.over; text: page.it.count || ""; muted: true }
         }
         Flickable {
             id: scroll
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            // As tall as what it says, so that the answer waits right under it.
+            Layout.fillHeight: contentHeight > page.height * .6
+            Layout.preferredHeight: contentHeight
             contentHeight: column.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             clip: true
@@ -67,7 +70,7 @@ Item {
                     visible: (page.it.shown || false) && page.it.kind !== "summary" && !page.it.over
                     Layout.fillWidth: true
                     spacing: Ui.px(8)
-                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: roles.border }
+                    Rectangle { Layout.fillWidth: true; Layout.topMargin: Ui.px(6); Layout.bottomMargin: Ui.px(10); implicitHeight: 1; color: roles.border }
                     AppText { Layout.fillWidth: true; visible: text !== ""; text: page.mistake ? (page.it.back ? qsTr("Right: %1").arg(page.it.back) : qsTr("You didn't note the right answer.")) : page.it.back || ""; wrapMode: Text.Wrap; font.pixelSize: Math.round(Ui.base * 1.25) }
                     AppText { Layout.fillWidth: true; visible: (page.it.chosen || "") !== ""; text: qsTr("You marked: %1").arg(page.it.chosen || ""); muted: true; wrapMode: Text.Wrap }
                     AppText { Layout.fillWidth: true; visible: (page.it.reasoning || "") !== ""; text: qsTr("Your reasoning: %1").arg(page.it.reasoning || ""); muted: true; wrapMode: Text.Wrap }
@@ -87,7 +90,7 @@ Item {
             }
             AppButton { visible: !page.it.over && page.it.kind === "summary"; primary: true; text: qsTr("Read"); key: "Enter"; onClicked: page.enter() }
             AppButton { visible: page.it.over || false; primary: true; text: page.task ? qsTr("Log") : qsTr("Done"); key: "Enter"; onClicked: page.finish() }
-            AppText { visible: backend.timer.active; height: Ui.px(30); verticalAlignment: Text.AlignVCenter; text: Ui.clock(backend.timer.shownSecs); muted: true }
         }
+        Item { Layout.fillHeight: true }
     }
 }

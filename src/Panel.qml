@@ -22,7 +22,7 @@ T.Popup {
     width: Math.min(Ui.px(520), parent.width - 32)
     height: Math.min(implicitHeight, parent.height - 32)
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
-    padding: Ui.px(22)
+    padding: Ui.px(26)
     modal: true
     focus: true
     closePolicy: T.Popup.CloseOnEscape
@@ -31,10 +31,10 @@ T.Popup {
     readonly property Item focused: opened ? content.Window.activeFocusItem : null
     readonly property bool onButton: focused instanceof T.AbstractButton && !(focused instanceof T.CheckBox)
 
-    T.Overlay.modal: Rectangle { color: Qt.alpha(roles.background, .7) }
+    T.Overlay.modal: Rectangle { color: Qt.alpha(roles.background, .78) }
     background: Rectangle {
         color: roles.surface
-        border.color: roles.control
+        border.color: roles.border
         radius: theme.radius
     }
     contentItem: FocusScope {

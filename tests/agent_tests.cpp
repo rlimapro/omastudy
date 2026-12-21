@@ -125,9 +125,9 @@ private slots:
         meter("claude", .8, .1, 1200);
         script("omarchy-agent-usage-update", "cp '" + dir->path() + "/next.json' '" + record + "'");
         QCOMPARE(ask(), QString("codex"));
-        // With no meter at all, Claude it is.
+        // With a meter that says nothing, Claude it is.
         QFile::remove(record);
-        QFile::remove(dir->path() + "/bin/omarchy-agent-usage-update");
+        script("omarchy-agent-usage-update", "exit 1");  // removed, the desktop's own would answer
         QCOMPARE(ask(), QString("claude"));
     }
 

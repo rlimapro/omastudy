@@ -19,7 +19,7 @@ Especificação 1.2 em `../omastudy-spec.md`. **Etapa 1a implementada, testada e
 - Nunca conferido no desktop real: notificações e o foco ao clicar nelas, som, lembrete com o app fechado, suspensão da máquina.
 
 ## Próximas etapas
-Da **3**, estão prontos o widget da barra (`plugin/`), a comparação de editais e o concurso-fim (testes em `tests/goal_tests.cpp`). O Codex responde quando o plano do Claude passa de 90% (testes em `tests/agent_tests.cpp`). **Não resta etapa planejada**: o próximo passo vem do uso. Avisar o usuário antes de começar cada uma.
+Da **3**, estão prontos o widget da barra (`plugin/`), a comparação de editais e o concurso-fim (testes em `tests/goal_tests.cpp`). O Codex responde quando o plano do Claude passa de 90% (testes em `tests/agent_tests.cpp`). Layout refeito em 20/12/2026 (fim de `ux.md`). **Não resta etapa planejada**: o próximo passo vem do uso. Avisar o usuário antes de começar cada uma.
 
 ## Como trabalhar no código
 - `bin/test` roda tudo; ver telas com `omarchy agent look app -- ./build/omastudy` (dados fictícios; `OMASTUDY_DEMO=empty|new|exam`).

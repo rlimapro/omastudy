@@ -17,7 +17,7 @@ ColumnLayout {
             columnSpacing: Ui.px(14)
             RowLayout {
                 spacing: Ui.px(10)
-                AppText { text: { backend.settings; translator.language; return backend.dayName(line.index) } Layout.preferredWidth: Ui.px(100) }
+                AppText { text: { backend.settings; translator.language; return backend.dayName(line.index) } Layout.preferredWidth: Ui.px(112) }
                 AppField {
                     id: hours
                     objectName: "hours" + line.index
@@ -33,7 +33,7 @@ ColumnLayout {
                         text = Qt.binding(() => Ui.hours(line.minutes))
                     }
                 }
-                AppText { text: qsTr("from"); muted: true }
+                AppText { text: qsTr("at"); muted: true }
                 AppField {
                     implicitWidth: Ui.px(62)
                     text: backend.settings["start" + line.index]
@@ -55,7 +55,7 @@ ColumnLayout {
                     value: line.kind
                     onPicked: v => backend.set("kind" + line.index, v)
                 }
-                AppText { visible: !Ui.narrow; Layout.fillWidth: true; text: { backend.settings; translator.language; return line.kind === "off" ? "" : backend.focusText(line.minutes) } muted: true; small: true }
+                AppText { visible: !Ui.narrow; Layout.fillWidth: true; text: { backend.settings; translator.language; return line.kind === "off" ? "" : qsTr("%Ln focuses", "", backend.focusesIn(line.minutes)) } muted: true; small: true }
             }
         }
     }

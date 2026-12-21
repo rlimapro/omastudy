@@ -133,9 +133,11 @@ Item {
         ScrollBar.vertical: ScrollMark {}
         ColumnLayout {
             id: column
-            anchors.centerIn: parent
-            width: Math.min(scroll.width - 2 * Ui.margin, Ui.px(600))
-            spacing: Ui.px(14)
+            anchors.left: parent.left
+            anchors.leftMargin: Ui.margin
+            y: Ui.margin
+            width: Math.min(scroll.width - 2 * Ui.margin, Ui.px(680))
+            spacing: Ui.px(18)
             AppText {
                 Layout.fillWidth: true
                 font.pixelSize: Ui.title
@@ -315,17 +317,17 @@ Item {
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
         columns: Ui.wide ? 2 : 1
-        columnSpacing: Ui.px(36)
+        columnSpacing: Ui.px(48)
         rowSpacing: Ui.px(16)
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredWidth: 58
             spacing: 0
-            AppText { Layout.fillWidth: true; text: page.view.name || ""; font.pixelSize: Ui.title; font.bold: true }
+            PageHead { title: page.view.name || "" }
             AppText {
                 Layout.fillWidth: true
-                Layout.topMargin: Ui.px(3)
+                Layout.topMargin: Ui.px(5)
                 text: [page.view.subjects, page.view.topics, page.view.pending ? page.view.pendingText : qsTr("ready to create")].join(", ")
                 color: page.view.pending ? roles.warning : roles.textMuted
                 wrapMode: Text.Wrap
@@ -335,7 +337,9 @@ Item {
                 objectName: "importList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.topMargin: Ui.px(12)
+                Layout.topMargin: Ui.px(14)
+                Layout.leftMargin: -Ui.inset
+                Layout.rightMargin: -Ui.inset
                 clip: true
                 model: importer.amending ? null : importer.rows
                 boundsBehavior: Flickable.StopAtBounds
@@ -346,17 +350,17 @@ Item {
                     required property var row
                     required property int index
                     readonly property bool head: row.row === "subject"
-                    width: ListView.view.width - Ui.px(8)  // room for the scroll bar
+                    width: ListView.view.width
                     height: Ui.px(head ? 42 : 30)
                     Accessible.role: Accessible.ListItem
                     Accessible.name: row.name + ", " + row.detail
                     RowGround { cursor: item.ListView.isCurrentItem; onClicked: list.currentIndex = item.index; onDoubleClicked: page.enter() }
                     AppText {
                         anchors.left: parent.left
-                        anchors.leftMargin: Ui.px(item.head ? 9 : 24)
+                        anchors.leftMargin: Ui.inset + Ui.px(item.head ? 0 : 16)
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: Ui.px(7)
-                        width: parent.width - detail.width - Ui.px(item.head ? 28 : 43)
+                        width: parent.width - detail.width - Ui.px(item.head ? 36 : 52)
                         text: item.row.name
                         font.bold: item.head
                         color: item.row.row === "item" ? roles.warning : roles.text
@@ -364,7 +368,7 @@ Item {
                     AppText {
                         id: detail
                         anchors.right: parent.right
-                        anchors.rightMargin: Ui.px(9)
+                        anchors.rightMargin: Ui.inset
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: Ui.px(7)
                         width: Math.min(implicitWidth, item.width / 2)

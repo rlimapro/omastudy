@@ -31,6 +31,7 @@ struct Proposal {
         QString name, part, scope = "objective";
         int questions = 0;
         QList<Item> items;
+        double points = 0;  // for each question, when they aren't those of its test
         void take(const Subject &other);  // the same subject, read or named twice
         QList<Topic> topics() const;  // each once, in order, without the removed
     };
@@ -68,6 +69,13 @@ struct Proposal {
     QJsonObject toJson() const;
 
     int pending() const;
+    // What each subject has of the exam: a test that gives only its total
+    // shares it among those that say nothing (I16), as the plan does.
+    struct Share {
+        double questions = 0, points = 1, weight = 0;
+        bool estimated = false;
+    };
+    QList<Share> shares() const;
     int options() const;  // of the first objective part; 0 when unknown
 
     void editSubject(int subject, const QString &name, int questions);

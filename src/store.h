@@ -18,6 +18,7 @@ public:
         int questions = 0;
         double weight = 0;
         bool estimated = false, essayOnly = false;
+        double points = 1;  // for each question
     };
     struct TopicInfo {
         QString name, size;

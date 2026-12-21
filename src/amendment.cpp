@@ -14,13 +14,13 @@ namespace {
 QString plainNumber(double value) { return QString::number(value, 'g', 10); }
 QString number(const QVariant &value) { return value.isNull() ? QString() : plainNumber(value.toDouble()); }
 
-const QSet<QString> Numbers{"questoes", "pontos_por_acerto", "pontos_por_erro", "minimo_pontos", "minimo_discursivas", "duracao_minutos", "linhas_max", "pontos", "alternativas"};
+const QSet<QString> Numbers{"questoes", "pontos_por_acerto", "pontos_por_erro", "minimo_pontos", "minimo_discursivas", "duracao_minutos", "linhas_max", "pontos", "alternativas", "peso"};
 const QSet<QString> Dates{"data_prova", "inicio", "fim"};
 const QMap<QString, QStringList> Fields{
     {"plano", {"cargo", "data_prova", "duracao_minutos", "minimo_pontos", "minimo_discursivas"}},
     {"prova", {"nome", "questoes", "alternativas", "pontos_por_acerto", "pontos_por_erro", "minimo_pontos", "linhas_max", "pontos"}},
     {"data", {"nome", "inicio", "fim"}},
-    {"disciplina", {"nome", "questoes"}},
+    {"disciplina", {"nome", "questoes", "peso"}},
     {"item", {"texto"}},
 };
 const QMap<QString, QString> Targets{{"plano", "plan"}, {"prova", "part"}, {"data", "date"}, {"disciplina", "subject"}, {"item", "item"}};
@@ -43,7 +43,7 @@ std::optional<QString> valueFor(const QString &field, const QString &text) {
         return {};
     if (field == "pontos_por_erro")
         return plainNumber(-qMin(*amount, 10.));
-    if (field == "pontos_por_acerto")
+    if (field == "pontos_por_acerto" || field == "peso")
         return *amount > 0 && *amount <= 100 ? std::optional(plainNumber(*amount)) : std::nullopt;
     if (field == "alternativas")
         return *amount >= 2 && *amount <= 10 ? std::optional(plainNumber(std::floor(*amount))) : std::nullopt;
@@ -137,7 +137,8 @@ QJsonObject Amendment::current(Database &db, int plan) {
     for (const Row &date : db.rows("SELECT * FROM plan_dates WHERE plan_id = ? ORDER BY starts_on, id", {plan}))
         dates << QJsonObject{{"id", QString("d%1").arg(date["id"].toInt())}, {"nome", date["name"].toString()}, {"inicio", date["starts_on"].toString()},
                              {"fim", date["ends_on"].toString()}, {"tipo", date["kind"].toString()}};
-    for (const Row &subject : db.rows("SELECT * FROM plan_subjects WHERE plan_id = ? ORDER BY position, id", {plan})) {
+    for (const Row &subject : db.rows("SELECT ps.*, COALESCE(ps.points_right, e.points_right, 1) AS points FROM plan_subjects ps LEFT JOIN exam_parts e ON e.id = ps.exam_part_id "
+                                     "WHERE ps.plan_id = ? ORDER BY ps.position, ps.id", {plan})) {
         QJsonArray items;
         for (const Row &item : db.rows("SELECT * FROM syllabus_items WHERE plan_subject_id = ? AND removed_at IS NULL ORDER BY position, id", {subject["id"]})) {
             QJsonArray topics;
@@ -146,7 +147,7 @@ QJsonObject Amendment::current(Database &db, int plan) {
             items << QJsonObject{{"id", QString("i%1").arg(item["id"].toInt())}, {"numero", item["number_label"].toString()}, {"texto", item["text"].toString()},
                                  {"assuntos", topics}, {"manual", item["check_status"] == "manual"}};
         }
-        subjects << QJsonObject{{"id", QString("s%1").arg(subject["id"].toInt())}, {"nome", subject["label"].toString()}, {"questoes", number(subject["question_count"])},
+        subjects << QJsonObject{{"id", QString("s%1").arg(subject["id"].toInt())}, {"nome", subject["label"].toString()}, {"questoes", number(subject["question_count"])}, {"peso", number(subject["points"])},
                                 {"prova_id", subject["exam_part_id"].isNull() ? QString() : QString("p%1").arg(subject["exam_part_id"].toInt())},
                                 {"cobrada_em", subject["scope"].toString()}, {"itens", items}};
     }
@@ -478,6 +479,8 @@ Amendment Amendment::compare(const Proposal &proposal, const QJsonObject &overvi
             if (Store::key(name) != Store::key(now.name))
                 set("subject", id, name, "nome", name, now.name);
             set("subject", id, name, "questoes", was["questoes"].toString(), count(now.questions));
+            if (now.points > 0)  // else it goes with its test
+                set("subject", id, name, "peso", was["peso"].toString(), plainNumber(now.points));
             set("subject", id, name, "cobrada_em", was["cobrada_em"].toString(), now.scope);
             if (partId.contains(now.part))
                 set("subject", id, name, "prova_id", was["prova_id"].toString(), partId[now.part]);
@@ -487,7 +490,7 @@ Amendment Amendment::compare(const Proposal &proposal, const QJsonObject &overvi
             change.target = "subject";
             change.id = id = "n" + QString::number(++made);
             change.name = change.after = now.name;
-            change.value = {{"questoes", count(now.questions)}, {"cobrada_em", now.scope}, {"prova_id", partId.value(now.part)}};
+            change.value = {{"questoes", count(now.questions)}, {"peso", now.points > 0 ? plainNumber(now.points) : QString()}, {"cobrada_em", now.scope}, {"prova_id", partId.value(now.part)}};
             out.changes << change;
         }
         for (const Proposal::Item &item : now.items) {

@@ -49,6 +49,55 @@ private slots:
         app.reset();
     }
 
+    void theUserSetsTheEssaysAndTheWeights() {
+        auto values = [&] { QVariantMap plan = app->plan(); plan["exam"] = ""; return plan; };
+        auto saved = [&](const char *sql) { return app->database()->value(sql); };
+        QVERIFY(app->plan()["essays"].toList().isEmpty());
+        QVariantMap plan = values();
+        plan["essays"] = QVariantList{QVariantMap{{"id", 0}, {"name", "Redação"}, {"lines", 20}, {"points", 12.5}}, QVariantMap{{"id", 0}, {"name", " "}}};
+        QVERIFY(app->updatePlan(plan));
+        QVariantList list = app->plan()["essays"].toList();
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(list[0].toMap()["lines"].toInt(), 20);
+        QCOMPARE(list[0].toMap()["points"].toDouble(), 12.5);
+        QCOMPARE(list[1].toMap()["points"].toDouble(), 100.);
+        // Saved as it is, nothing changes; and what the syllabus said stays.
+        const int read = part("80", "tema do edital");
+        const QString before = saved("SELECT group_concat(essay_rule) FROM exam_parts").toString();
+        QVERIFY(app->updatePlan(values()));
+        QCOMPARE(saved("SELECT group_concat(essay_rule) FROM exam_parts").toString(), before);
+        plan = values();
+        list = plan["essays"].toList();
+        for (QVariant &one : list)
+            if (QVariantMap map = one.toMap(); map["id"].toInt() == read) {
+                map["lines"] = 60;
+                one = map;
+            }
+        plan["essays"] = list;
+        QVERIFY(app->updatePlan(plan));
+        const EssayRule rule = EssayRule::read(app->database()->value("SELECT essay_rule FROM exam_parts WHERE id = ?", {read}).toString());
+        QCOMPARE(rule.lines, 60);
+        QCOMPARE(rule.theme, QString("tema do edital"));
+        QCOMPARE(rule.points, 30.);
+        plan["essays"] = QVariantList();
+        QVERIFY(app->updatePlan(plan));
+        QCOMPARE(saved("SELECT COUNT(*) FROM exam_parts WHERE kind = 'essay'").toInt(), 0);
+        app->undo();
+        QCOMPARE(app->plan()["essays"].toList().size(), 3);
+
+        // Ten questions at three points weigh more than twenty at one.
+        plan = values();
+        const auto rows = app->subjectRows()->rows();
+        plan["subjects"] = QVariantList{QVariantMap{{"subject", rows[0]["subject"]}, {"questions", 20}, {"points", 1}}, QVariantMap{{"subject", rows[1]["subject"]}, {"questions", 10}, {"points", 3}},
+                                        QVariantMap{{"subject", rows[2]["subject"]}, {"questions", 10}, {"points", 0}}};
+        QVERIFY(app->updatePlan(plan));
+        QCOMPARE(app->subjectRows()->at(0)["weight"].toString(), QString("33%"));
+        QCOMPARE(app->subjectRows()->at(1)["weight"].toString(), QString("50%"));
+        QCOMPARE(app->subjectRows()->at(1)["points"].toDouble(), 3.);
+        QCOMPARE(saved("SELECT COUNT(points_right) FROM plan_subjects").toInt(), 1);  // the others go with their test
+        QCOMPARE(app->database()->rows("PRAGMA foreign_key_check").size(), 0);
+    }
+
     void rulesComeFromTheSyllabus() {
         EssayRule rule = EssayRule::read(R"({"linhas_max":{"valor":"80"},"pontos":{"valor":"50,00"},"desconto":{"tipo":"por_linha","fator":"5"}})");
         QCOMPARE(rule.lines, 80);

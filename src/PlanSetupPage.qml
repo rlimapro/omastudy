@@ -12,19 +12,28 @@ Item {
         length.text = backend.plan.minutes || ""
         penalty.text = backend.plan.penalty ? String(backend.plan.penalty).replace(".", Qt.locale().decimalPoint) : ""
         table.reset()
+        essayList.clear()
+        for (const one of backend.plan.essays || [])
+            essayList.append({ part: one.id, name: one.name, lines: String(one.lines), points: written(one.points) })
     }
+    function written(value) { return String(value).replace(".", Qt.locale().decimalPoint) }
+    function read(text) { return Number(text.replace(",", ".")) || 0 }
     function save() {
         form.asked = true
         if (!form.valid)
             return false
         const dates = form.values.start !== backend.plan.start || form.values.exam !== backend.plan.exam
-        if (!backend.updatePlan(Object.assign({}, form.values, { minutes: Math.max(0, Ui.minutes(length.text)), penalty: Number(penalty.text.replace(",", ".")) || 0 })))
-            return false
+        const subjects = [], essays = []
         for (let i = 0; i < rows.count; ++i) {
             const line = rows.itemAt(i)
-            if (line.count !== line.row.questions)
-                backend.editSubject(line.row.subject, line.row.name, line.count)
+            subjects.push({ subject: line.row.subject, questions: line.count, points: line.points })
         }
+        for (let i = 0; i < essayList.count; ++i) {
+            const one = essayList.get(i)
+            essays.push({ id: one.part, name: one.name, lines: Number(one.lines) || 0, points: read(one.points) })
+        }
+        if (!backend.updatePlan(Object.assign({}, form.values, { minutes: Math.max(0, Ui.minutes(length.text)), penalty: read(penalty.text), subjects: subjects, essays: essays })))
+            return false
         if (dates)
             app.say(qsTr("Saved. A new cycle starts tomorrow; your progress stays."))
         else
@@ -60,7 +69,7 @@ Item {
 
             Rectangle { Layout.fillWidth: true; Layout.topMargin: Ui.px(12); implicitHeight: 1; color: roles.border }
             SectionHead { title: qsTr("Questions by subject"); Layout.topMargin: Ui.px(8) }
-            AppText { Layout.fillWidth: true; text: qsTr("How many questions the exam has of each one sets its weight. Blank means unknown: it gets the average."); muted: true; wrapMode: Text.Wrap }
+            AppText { Layout.fillWidth: true; text: qsTr("Questions × points for each one. The total sets how much of the plan the subject gets. With no number, the plan uses the one in grey, which is a guess."); muted: true; wrapMode: Text.Wrap }
             GridLayout {
                 id: table
                 Layout.fillWidth: true
@@ -79,14 +88,49 @@ Item {
                         id: line
                         required property var row
                         readonly property int count: Number(field.text) || 0
-                        function reset() { field.text = row.questions || "" }
+                        readonly property real points: page.read(worth.text)
+                        readonly property real total: (count || row.guess || 0) * (points || 1)
+                        function reset() {
+                            field.text = row.questions || ""
+                            worth.text = page.written(row.points)
+                        }
                         Component.onCompleted: reset()
+                        visible: !row.essayOnly
+                        spacing: Ui.px(8)
                         Layout.fillWidth: true
-                        AppText { text: line.row.name; Layout.fillWidth: true }
-                        AppField { id: field; implicitWidth: Ui.px(70); validator: IntValidator { bottom: 0; top: 500 } Accessible.name: line.row.name }
+                        AppText { text: line.row.name; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                        AppField { id: field; objectName: "questions" + line.row.subject; implicitWidth: Ui.px(52); placeholderText: line.row.guess || ""; validator: IntValidator { bottom: 0; top: 500 } Accessible.name: qsTr("Questions, %1").arg(line.row.name) }
+                        AppText { text: "×"; muted: true }
+                        AppField { id: worth; objectName: "points" + line.row.subject; implicitWidth: Ui.px(52); placeholderText: "1"; validator: RegularExpressionValidator { regularExpression: /[0-9]{0,3}([.,][0-9]{0,3})?/ } Accessible.name: qsTr("Points for each question, %1").arg(line.row.name) }
+                        AppText { text: "= " + Number(line.total.toFixed(2)).toLocaleString(Qt.locale(), "g", 4); muted: true; Layout.preferredWidth: Ui.px(44) }
                     }
                 }
             }
+
+            Rectangle { Layout.fillWidth: true; Layout.topMargin: Ui.px(12); implicitHeight: 1; color: roles.border }
+            SectionHead { title: qsTr("Essays"); Layout.topMargin: Ui.px(8) }
+            AppText { Layout.fillWidth: true; text: essayList.count ? qsTr("They join the plan once 20% of the weight is in review. Remove them all if the exam has none.") : qsTr("This exam has no essay. Add one if it does, and it joins the plan."); muted: true; wrapMode: Text.Wrap }
+            ListModel { id: essayList }
+            Repeater {
+                model: essayList
+                delegate: RowLayout {
+                    id: essay
+                    required property int index
+                    required property string name
+                    required property string lines
+                    required property string points
+                    Layout.fillWidth: true
+                    spacing: Ui.px(8)
+                    AppField { objectName: "essayName" + essay.index; Layout.fillWidth: true; Layout.maximumWidth: Ui.px(300); text: essay.name; placeholderText: qsTr("Essay"); onTextEdited: essayList.setProperty(essay.index, "name", text) }
+                    AppField { objectName: "essayLines" + essay.index; implicitWidth: Ui.px(60); text: essay.lines; placeholderText: "30"; validator: IntValidator { bottom: 0; top: 300 } Accessible.name: qsTr("Lines"); onTextEdited: essayList.setProperty(essay.index, "lines", text) }
+                    AppText { text: qsTr("lines at most"); muted: true }
+                    AppField { objectName: "essayPoints" + essay.index; implicitWidth: Ui.px(60); text: essay.points; placeholderText: "100"; validator: RegularExpressionValidator { regularExpression: /[0-9]{0,4}([.,][0-9]{0,2})?/ } Accessible.name: qsTr("Points"); onTextEdited: essayList.setProperty(essay.index, "points", text) }
+                    AppText { text: qsTr("points"); muted: true }
+                    AppButton { bare: true; text: qsTr("Remove"); onClicked: essayList.remove(essay.index) }
+                    Item { Layout.fillWidth: true }
+                }
+            }
+            AppButton { objectName: "addEssay"; visible: essayList.count < 5; text: qsTr("Add an essay"); onClicked: essayList.append({ part: 0, name: qsTr("Essay"), lines: "30", points: "100" }) }
             Item { implicitHeight: Ui.px(10) }
         }
     }

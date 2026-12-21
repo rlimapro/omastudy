@@ -191,6 +191,24 @@ private slots:
         QVERIFY(w.agent.asked.last().prompt.contains("CARGO: Técnico – Tecnologia da Informação"));
         CLEAN(w);
     }
+    void planSettingsHoldPointsAndEssays() {
+        Win w([](Win &w) { w.plan("A", "# Port\nCrase\n# Bancos\nSQL\n# Redes\nDNS\n"); });
+        w.type("3");
+        w.type("c");
+        QTest::qWait(80);
+        const int first = w.backend.subjectRows()->at(0)["subject"].toInt(), second = w.backend.subjectRows()->at(1)["subject"].toInt();
+        w.it(qPrintable("questions" + QString::number(first)))->setProperty("text", "20");
+        w.it(qPrintable("questions" + QString::number(second)))->setProperty("text", "10");
+        w.it(qPrintable("points" + QString::number(second)))->setProperty("text", "2,5");
+        QMetaObject::invokeMethod(w.it("addEssay"), "clicked");
+        QTest::qWait(80);
+        w.shot("plan-points");
+        w.key(Qt::Key_Return, Qt::ControlModifier);
+        QTest::qWait(80);
+        QCOMPARE(w.backend.database()->value("SELECT points_right FROM plan_subjects WHERE id = ?", {second}).toDouble(), 2.5);
+        QCOMPARE(w.backend.database()->value("SELECT COUNT(*) FROM exam_parts WHERE kind = 'essay'").toInt(), 1);
+        CLEAN(w);
+    }
     void questionsAreAttachedByTheirMarks() {
         Win w([](Win &w) { w.plan("A", "# Port\nCrase\nVerbo\n"); });
         const int topic = w.backend.database()->value("SELECT id FROM topics WHERE name = 'Crase'").toInt();

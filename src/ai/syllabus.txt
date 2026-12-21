@@ -7,6 +7,7 @@ REGRAS:
 - Assuntos de cada item: o que você procuraria em um site de questões, com primeiro estudo de 1h a 2h30. O padrão é um item, um assunto. Divida em até 4 quando o item enumera temas independentes. Quando itens vizinhos forem partes pequenas do mesmo tema, dê a todos o mesmo assunto, com o nome idêntico. Exemplos e siglas entre parênteses não viram assunto.
 - Nome do assunto: até 60 caracteres, claro fora do contexto, sem número do edital, com a sigla entre parênteses quando houver. "tamanho": curto (até 1h), normal ou longo (mais de 2h30).
 - Copie os valores como no original, sem calcular. Data em AAAA-MM-DD. Desconto por erro em pontos_por_erro, como no texto.
+- peso, na disciplina: só quando o documento dá a ela um peso ou pontos por questão, mesmo que igual ao das outras. pontos_por_acerto, na prova: o que vale para todas as questões dela.
 - Uma prova é o menor grupo com quantidade de questões ou regra própria. Inclua as regras das discursivas.
 - Contradições dentro do documento vão em avisos, com uma frase simples para o candidato.
 - "pagina" é o número em [[PÁGINA n]], não o impresso no documento.

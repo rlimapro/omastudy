@@ -371,3 +371,10 @@ Muda a T28/T50 na escolha do **assunto novo dentro da disciplina**: vem primeiro
 Muda a T40. Configuração `baseCounts`, **desligada por padrão**: as aulas vêm por cima das horas do dia, que ficam inteiras para o edital, e não entram em focos previstos e feitos, semana, horas totais, mapa de atividade nem tempo por disciplina. Ligada, vale a regra antiga: ocupam as horas do dia e contam em tudo.
 - Continua igual nos dois casos: cota semanal (`baseMinutes`), até 2 focos por dia, nada em dia leve, folga ou reta final, e qualquer estudo mantém a sequência (T47).
 - "Termina por volta de" inclui a aula, porque o relógio anda. O tempo de cada trilha de base aparece na tela Base.
+
+## Pontos e discursivas à mão (21/12/2026, a pedido do usuário)
+- O peso da disciplina é **questões × pontos por questão** (T16). Antes, o "peso" dado pelo edital a uma disciplina era lido e perdido; agora vai para `plan_subjects.points_right`. Igual ao da prova, fica nulo e segue a prova. Se a prova repete o peso de alguma disciplina, valem os das disciplinas; se diz outro valor, os dois se multiplicam.
+- A conferência da importação usa a mesma conta do plano: prova que só dá o total o divide entre as disciplinas sem número ("cerca de 6 questões, 2,5 pontos cada, 13%").
+- Configurações do plano (`C`): questões × pontos por disciplina, com a estimativa em cinza, e a lista de discursivas (nome, linhas, pontos). Sem nenhuma, o treino sai do plano; os textos escritos ficam. Critérios e descontos lidos no edital são mantidos.
+- Reler o edital ou uma retificação também propõe mudança de peso por disciplina.
+- **Edital real:** Dataprev 2026, perfil 3: módulos de 40 × 1 e 30 × 2,5 pontos lidos certo, 65% para as específicas.

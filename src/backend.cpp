@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "essayrule.h"
 #include "amendment.h"
 
 #include <QDir>
@@ -1368,7 +1369,7 @@ bool Backend::amendPlan(const Amendment &amendment, int plan, int document, int 
                     if (change.op == "add") {
                         const int id = made[change.id] = addPlanSubject(change.name);
                         const int part = idOf(change.value["prova_id"].toString(), "exam_parts");
-                        Row row{{"question_count", whole(change.value["questoes"].toString())}, {"scope", change.value["cobrada_em"].toString()}};
+                        Row row{{"question_count", whole(change.value["questoes"].toString())}, {"points_right", amount(change.value["peso"].toString())}, {"scope", change.value["cobrada_em"].toString()}};
                         if (part)
                             row["exam_part_id"] = part;
                         m_db->update("plan_subjects", id, row);
@@ -1383,7 +1384,7 @@ bool Backend::amendPlan(const Amendment &amendment, int plan, int document, int 
                         if (const int part = idOf(now, "exam_parts"))
                             m_db->update("plan_subjects", id, {{"exam_part_id", part}});
                     } else
-                        m_db->update("plan_subjects", id, field == "nome" ? Row{{"label", now}} : field == "questoes" ? Row{{"question_count", whole(now)}} : Row{{"scope", now}});
+                        m_db->update("plan_subjects", id, field == "nome" ? Row{{"label", now}} : field == "questoes" ? Row{{"question_count", whole(now)}} : field == "peso" ? Row{{"points_right", amount(now)}} : Row{{"scope", now}});
                 } else {
                     if (change.op == "add") {
                         const int subject = idOf(change.parent, "plan_subjects");
@@ -1482,7 +1483,8 @@ bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, 
             const int subject = addPlanSubject(from.name);
             if (!first)
                 first = subject;
-            Row row{{"scope", from.scope}, {"question_count", from.questions ? QVariant(from.questions) : QVariant()}};
+            Row row{{"scope", from.scope}, {"question_count", from.questions ? QVariant(from.questions) : QVariant()},
+                    {"points_right", from.points > 0 ? QVariant(from.points) : QVariant()}};
             if (parts.contains(from.part))
                 row["exam_part_id"] = parts[from.part];
             m_db->update("plan_subjects", subject, row);
@@ -1538,7 +1540,11 @@ bool Backend::updatePlan(const QVariantMap &values) {
     const Row before = m_db->row("SELECT * FROM plans WHERE id = ?", {m_plan});
     const QVariant examText = exam.isValid() ? QVariant(exam.toString(Qt::ISODate)) : QVariant();
     const bool dates = before["start_on"].toString() != start.toString(Qt::ISODate) || before["exam_on"].toString() != examText.toString();
+    bool weights = false;
     const bool ok = perform(tr("plan"), [&] {
+        weights = updateWeights(values["subjects"].toList());
+        if (values.contains("essays"))
+            updateEssays(values["essays"].toList());
         m_db->update("plans", m_plan, {{"name", values["name"].toString().trimmed()}, {"start_on", start.toString(Qt::ISODate)}, {"exam_on", examText},
                                        {"notice_out", values.value("notice", before["notice_out"]).toBool()}});
         m_db->run("UPDATE exam_parts SET option_count = ? WHERE plan_id = ? AND kind = 'objective'", {options, m_plan});
@@ -1547,12 +1553,69 @@ bool Backend::updatePlan(const QVariantMap &values) {
         if (values.contains("penalty"))
             m_db->run("UPDATE exam_parts SET points_wrong = ? WHERE plan_id = ? AND kind = 'objective'", {-qBound(0., values["penalty"].toDouble(), 10.), m_plan});
     });
-    if (ok && dates) {
-        needRestart("exam_changed");
+    if (ok && (dates || weights)) {
+        needRestart(dates ? "exam_changed" : "weights_changed");
         if (!m_visiting)
             restartIfNeeded();
     }
     return ok;
+}
+
+// How many questions each subject has and what they are worth. True if any
+// of it is new.
+bool Backend::updateWeights(const QVariantList &subjects) {
+    bool changed = false;
+    for (const QVariant &value : subjects) {
+        const QVariantMap one = value.toMap();
+        const Row was = m_db->row("SELECT ps.id, ps.question_count, ps.points_right, COALESCE(e.points_right, 1) AS part FROM plan_subjects ps "
+                                  "LEFT JOIN exam_parts e ON e.id = ps.exam_part_id WHERE ps.id = ? AND ps.plan_id = ?", {one["subject"], m_plan});
+        if (was.isEmpty())
+            continue;
+        const int questions = qBound(0, one["questions"].toInt(), 500);
+        // The same as its test, or blank, is what the test says.
+        double points = qBound(0., one["points"].toDouble(), 100.);
+        if (points == was["part"].toDouble())
+            points = 0;
+        if (questions == was["question_count"].toInt() && points == was["points_right"].toDouble())
+            continue;
+        changed = true;
+        m_db->update("plan_subjects", was["id"].toInt(), {{"question_count", questions ? QVariant(questions) : QVariant()}, {"points_right", points > 0 ? QVariant(points) : QVariant()}});
+    }
+    return changed;
+}
+
+// The essays of the exam, as the user has them: those that aren't in the list
+// are gone. What was written stays, and so does what the syllabus says of each.
+void Backend::updateEssays(const QVariantList &essays) {
+    QSet<int> kept;
+    for (const QVariant &value : essays) {
+        const QVariantMap one = value.toMap();
+        const Row was = m_db->row("SELECT id, name, essay_rule FROM exam_parts WHERE id = ? AND plan_id = ? AND kind = 'essay'", {one["id"], m_plan});
+        const QString name = one["name"].toString().simplified().isEmpty() ? tr("Essay") : one["name"].toString().simplified();
+        const EssayRule rule = EssayRule::read(was["essay_rule"].toString());
+        const int lines = one["lines"].toInt() > 0 ? qMin(one["lines"].toInt(), 300) : EssayRule().lines;
+        const double points = one["points"].toDouble() > 0 ? qMin(one["points"].toDouble(), 1000.) : EssayRule().points;
+        QJsonObject json = QJsonDocument::fromJson(was["essay_rule"].toString().toUtf8()).object();
+        auto put = [&](const char *key, double number) { json[QLatin1String(key)] = QJsonObject{{"valor", QString::number(number, 'g', 10).replace('.', ',')}, {"trecho", ""}, {"pagina", 0}}; };
+        if (was.isEmpty() || lines != rule.lines)
+            put("linhas_max", lines);
+        if (was.isEmpty() || points != rule.points)
+            put("pontos", points);
+        const QVariant text = json.isEmpty() ? QVariant() : QVariant(toJson(json.toVariantMap()));
+        if (was.isEmpty())
+            kept << m_db->insert("exam_parts", {{"plan_id", m_plan}, {"position", m_db->value("SELECT COALESCE(MAX(position), 0) + 1 FROM exam_parts WHERE plan_id = ?", {m_plan})},
+                                                {"name", name}, {"kind", "essay"}, {"essay_rule", text}});
+        else {
+            kept << was["id"].toInt();
+            if (name != was["name"].toString() || lines != rule.lines || points != rule.points)
+                m_db->update("exam_parts", was["id"].toInt(), {{"name", name}, {"essay_rule", text}});
+        }
+    }
+    for (const Row &row : m_db->rows("SELECT id FROM exam_parts WHERE plan_id = ? AND kind = 'essay'", {m_plan}))
+        if (!kept.contains(row["id"].toInt()))
+            m_db->run("DELETE FROM exam_parts WHERE id = ?", {row["id"]});
+    if (kept.isEmpty())
+        m_db->run("DELETE FROM tasks WHERE plan_id = ? AND kind = 'essay' AND status = 'planned' AND id <> ?", {m_plan, m_timer.active() ? m_timer.taskId() : 0});
 }
 
 bool Backend::activatePlan(int id) {

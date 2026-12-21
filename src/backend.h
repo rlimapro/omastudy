@@ -259,6 +259,8 @@ private:
     void addExtras(int &position);  // the mock exam and the lesson of the day
     QVariantMap nextLesson() const;
     void rebuildMock(int mock);
+    bool updateWeights(const QVariantList &subjects);
+    void updateEssays(const QVariantList &essays);
     bool insertLesson(int track, const QString &name, const QString &url);
     void dropOrphans();
     int nextTurnOf(int subject) const;

@@ -48,6 +48,7 @@ void Proposal::Subject::take(const Subject &other) {
     if (scope != other.scope)
         scope = "both";
     questions = qMin(500, questions + other.questions);
+    points = points > 0 ? points : other.points;
 }
 
 QList<Proposal::Topic> Proposal::Subject::topics() const {
@@ -125,6 +126,22 @@ Proposal Proposal::read(const QJsonObject &answer, const DocumentText &document)
         out.parts << part;
     }
 
+    // Points for each question of a subject. A test may repeat what its
+    // subjects say; where it says something else, a weight multiplies it.
+    auto pointsOf = [&](const QJsonObject &from) {
+        const double weight = amount(valueOf(from, "peso")).value_or(0);
+        double base = 1;
+        for (const Part &part : std::as_const(out.parts))
+            if (part.id == from["prova_id"].toString())
+                base = part.right;
+        if (weight <= 0 || weight > 100 || weight == base)
+            return 0.;
+        bool repeated = false;
+        for (const QJsonValue &other : answer["disciplinas"].toArray())
+            repeated = repeated || (other.toObject()["prova_id"] == from["prova_id"] && amount(valueOf(other.toObject(), "peso")).value_or(0) == base);
+        return repeated ? weight : qMin(100., weight * base);
+    };
+
     // Each quote is looked for after the one before it; then whatever lies
     // between two of them and belongs to neither was left out.
     QList<int> heads;
@@ -143,6 +160,7 @@ Proposal Proposal::read(const QJsonObject &answer, const DocumentText &document)
         subject.part = from["prova_id"].toString();
         subject.scope = from["cobrada_em"] == "discursiva" ? "essay" : from["cobrada_em"] == "ambas" ? "both" : "objective";
         subject.questions = int(qBound(0., amount(valueOf(from, "questoes")).value_or(0), 500.));
+        subject.points = pointsOf(from);
         const auto title = document.find(from["trecho"].toString(), from["pagina"].toInt());
         int cursor = title.found() && !title.layout ? title.end : -1;
         auto between = [&](int start, int end) {
@@ -227,6 +245,44 @@ int Proposal::pending() const {
     return count;
 }
 
+QList<Proposal::Share> Proposal::shares() const {
+    QHash<QString, int> given, silent, total;
+    QHash<QString, double> right;
+    for (const Part &part : parts) {
+        total[part.id] = part.questions;
+        right[part.id] = part.right;
+    }
+    for (const Subject &subject : subjects)
+        if (subject.scope != "essay") {
+            given[subject.part] += subject.questions;
+            silent[subject.part] += subject.questions <= 0;
+        }
+    QList<Share> out;
+    double known = 0, sum = 0;
+    int counted = 0;
+    for (const Subject &subject : subjects) {
+        Share share;
+        share.points = subject.points > 0 ? subject.points : right.value(subject.part, 1);
+        if (subject.scope != "essay") {
+            const int left = total[subject.part] - given[subject.part];
+            share.estimated = subject.questions <= 0;
+            share.questions = !share.estimated ? subject.questions : left > 0 ? left / double(silent[subject.part]) : 0;
+            share.weight = share.questions * share.points;
+            known += share.weight;
+            counted += share.weight > 0;
+        }
+        out << share;
+    }
+    for (int i = 0; i < out.size(); ++i) {
+        if (subjects[i].scope != "essay" && out[i].weight <= 0)
+            out[i].weight = counted ? known / counted : 1;
+        sum += out[i].weight;
+    }
+    for (Share &share : out)
+        share.weight = sum > 0 ? share.weight / sum : 0;
+    return out;
+}
+
 void Proposal::editSubject(int at, const QString &name, int questions) {
     if (at < 0 || at >= subjects.size() || Store::key(name).isEmpty())
         return;
@@ -308,7 +364,7 @@ QJsonObject Proposal::toJson() const {
             items << QJsonObject{{"number", item.number}, {"quote", item.quote}, {"page", item.page}, {"pageEnd", item.pageEnd},
                                  {"status", item.status}, {"topics", topics}};
         }
-        subjectList << QJsonObject{{"name", subject.name}, {"part", subject.part}, {"scope", subject.scope}, {"questions", subject.questions}, {"items", items}};
+        subjectList << QJsonObject{{"name", subject.name}, {"part", subject.part}, {"scope", subject.scope}, {"questions", subject.questions}, {"points", subject.points}, {"items", items}};
     }
     QJsonArray linkList;
     for (const Link &link : links)
@@ -345,7 +401,7 @@ Proposal Proposal::fromJson(const QJsonObject &json) {
     }
     for (const QJsonValue &value : json["subjects"].toArray()) {
         const QJsonObject from = value.toObject();
-        Subject subject{from["name"].toString(), from["part"].toString(), from["scope"].toString(), from["questions"].toInt(), {}};
+        Subject subject{from["name"].toString(), from["part"].toString(), from["scope"].toString(), from["questions"].toInt(), {}, from["points"].toDouble()};
         for (const QJsonValue &entry : from["items"].toArray()) {
             const QJsonObject one = entry.toObject();
             Item item{one["number"].toString(), one["quote"].toString(), one["page"].toInt(), one["pageEnd"].toInt(), one["status"].toString(), {}};

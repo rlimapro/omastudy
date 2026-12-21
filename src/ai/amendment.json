@@ -67,6 +67,7 @@
               "minimo_discursivas",
               "nome",
               "questoes",
+              "peso",
               "alternativas",
               "pontos_por_acerto",
               "pontos_por_erro",

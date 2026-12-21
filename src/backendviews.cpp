@@ -1,5 +1,6 @@
 // What the screens show: the state turned into text and rows.
 #include "backend.h"
+#include "essayrule.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -360,6 +361,12 @@ void Backend::buildCycle() {
     m_planView = {{"id", m_plan}, {"name", plan["name"]}, {"start", plan["start_on"]}, {"exam", plan["exam_on"].toString()}, {"hasExam", state.exam != NoDay}, {"notice", plan["notice_out"].toBool()}, {"minutes", plan["exam_minutes"].toInt()},
                   {"penalty", -m_db->value("SELECT points_wrong FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toDouble()},
                   {"options", m_db->value("SELECT option_count FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toInt()}};
+    QVariantList essays;
+    for (const Row &row : m_db->rows("SELECT id, name, essay_rule FROM exam_parts WHERE plan_id = ? AND kind = 'essay' ORDER BY position", {m_plan})) {
+        const EssayRule rule = EssayRule::read(row["essay_rule"].toString());
+        essays << QVariantMap{{"id", row["id"]}, {"name", row["name"]}, {"lines", rule.lines}, {"points", rule.points}};
+    }
+    m_planView["essays"] = essays;
     const bool out = plan["notice_out"].toBool();
     QString when = out ? tr("no exam date") : tr("pre-notice"), fase;
     if (state.exam != NoDay) {
@@ -490,6 +497,18 @@ void Backend::buildSyllabus() {
         return;
     }
     const State &state = m_loaded.state;
+    // A subject with no number of its own still has a share of the exam.
+    double weight = 0, points = 0;
+    for (const Store::SubjectInfo &info : m_loaded.subjects)
+        if (info.questions > 0 && !info.essayOnly) {
+            weight += info.weight;
+            points += info.questions * info.points;
+        }
+    const int told = m_db->value("SELECT SUM(question_count) FROM exam_parts WHERE plan_id = ? AND kind = 'objective'", {m_plan}).toInt();
+    if (weight <= 0 && told > 0)
+        for (const Store::SubjectInfo &info : m_loaded.subjects)
+            weight += info.points > 0 ? info.weight / info.points : 0, points = told;
+    auto guess = [&](const Store::SubjectInfo &info) { return weight > 0 && info.points > 0 ? qMax(1, qRound(info.weight * points / weight / info.points)) : 0; };
     QList<QVariantMap> rows;
     for (int i = 0; i < m_loaded.subjects.size(); ++i) {
         const Store::SubjectInfo &info = m_loaded.subjects[i];
@@ -502,7 +521,8 @@ void Backend::buildSyllabus() {
         }
         rows << QVariantMap{{"key", "subject" + QString::number(info.planSubject)}, {"subject", info.planSubject}, {"name", info.name},
                             {"weight", QString("%1%").arg(qRound(info.weight * 100))}, {"estimated", info.estimated}, {"essayOnly", info.essayOnly},
-                            {"level", state.subjects[i].level}, {"reviewed", weight > 0 ? reviewed / weight : 0.}, {"topics", topics}, {"questions", info.questions}};
+                            {"level", state.subjects[i].level}, {"reviewed", weight > 0 ? reviewed / weight : 0.}, {"topics", topics}, {"questions", info.questions}, {"points", info.points},
+                            {"guess", info.estimated && !info.essayOnly ? guess(info) : 0}};
     }
     m_subjectRows.setRows(rows);
     if (m_subjectRows.indexOf("subject" + QString::number(m_selectedSubject)) < 0)

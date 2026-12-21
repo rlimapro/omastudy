@@ -881,17 +881,20 @@ void Importer::build() {
     const QString who = !area.isEmpty() ? area : m_role;
 
     QList<QVariantMap> rows;
-    double total = 0;
     int topics = 0;
-    auto weight = [&](const Proposal::Subject &subject) {
-        double right = 1;
-        for (const Proposal::Part &part : m_proposal.parts)
-            if (part.id == subject.part)
-                right = part.right;
-        return subject.scope == "essay" ? 0 : subject.questions * right;
+    const QList<Proposal::Share> shares = m_proposal.shares();
+    auto asked = [&](const Proposal::Subject &subject, const Proposal::Share &share) {
+        QStringList words;
+        if (!share.estimated)
+            words << tr("%Ln questions", "", subject.questions);
+        else if (share.questions > 0)
+            words << tr("about %Ln questions", "", qMax(1, qRound(share.questions)));
+        else
+            words << tr("questions unknown");
+        if (share.points != 1)
+            words << tr("%1 points each").arg(QLocale().toString(share.points, 'g', 4));
+        return words.join(", ") + ", " + QString::number(qRound(100 * share.weight)) + '%';
     };
-    for (const Proposal::Subject &subject : std::as_const(m_proposal.subjects))
-        total += weight(subject);
     for (int s = 0; s < m_proposal.subjects.size(); ++s) {
         const Proposal::Subject &subject = m_proposal.subjects[s];
         const QList<Proposal::Topic> found = subject.topics();
@@ -899,8 +902,7 @@ void Importer::build() {
         rows << QVariantMap{{"row", "subject"}, {"key", QString("s%1").arg(s)}, {"subject", s}, {"name", subject.name}, {"questions", subject.questions},
                             {"essayOnly", subject.scope == "essay"},
                             {"detail", subject.scope == "essay" ? tr("essay only")
-                                       : subject.questions ? tr("%Ln questions", "", subject.questions) + ", " + QString::number(qRound(100 * weight(subject) / qMax(1., total))) + '%'
-                                                           : tr("questions unknown")},
+                                       : asked(subject, shares[s])},
                             {"count", tr("%Ln topics", "", found.size())}, {"quotes", QVariantList()}};
         for (int i = 0; i < subject.items.size(); ++i) {
             const Proposal::Item &item = subject.items[i];
@@ -966,7 +968,7 @@ void Importer::buildChanges() {
         {"minimo_pontos", tr("Minimum score")}, {"minimo_discursivas", tr("Minimum in the essays")}, {"nome", tr("Name")},
         {"questoes", tr("Questions")}, {"alternativas", tr("Options")}, {"pontos_por_acerto", tr("Points for a right answer")},
         {"pontos_por_erro", tr("Points for a wrong answer")}, {"linhas_max", tr("Lines")}, {"pontos", tr("Points")},
-        {"inicio", tr("Start")}, {"fim", tr("End")}, {"texto", tr("Text")}, {"cobrada_em", tr("Asked in")}, {"prova_id", tr("Test")}};
+        {"inicio", tr("Start")}, {"fim", tr("End")}, {"texto", tr("Text")}, {"peso", tr("Points for each question")}, {"cobrada_em", tr("Asked in")}, {"prova_id", tr("Test")}};
     Database &db = *m_backend->database();
     QHash<QString, QString> subjects, made;
     for (const Row &row : db.rows("SELECT id, label FROM plan_subjects WHERE plan_id = ?", {m_plan}))

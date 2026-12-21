@@ -183,6 +183,63 @@ private slots:
         QCOMPARE(importer->view()["pending"].toInt(), 0);
     }
 
+    // The Dataprev 2026 case and the ones it doesn't cover: points of a test,
+    // subjects with no number, and a weight that is only a subject's.
+    void pointsWeighMoreThanQuestions() {
+        auto said = [](const QString &value) { return QJsonObject{{"valor", value}, {"pagina", 1}, {"trecho", ""}}; };
+        auto part = [&](const QString &id, const QString &questions, const QString &right) {
+            return QJsonObject{{"id", id}, {"nome", id}, {"tipo", "objetiva"}, {"questoes", said(questions)}, {"pontos_por_acerto", said(right)}};
+        };
+        auto subject = [&](const QString &name, const QString &part, const QString &questions, const QString &weight) {
+            return QJsonObject{{"nome", name}, {"prova_id", part}, {"cobrada_em", "objetiva"}, {"questoes", said(questions)}, {"peso", said(weight)}};
+        };
+        const DocumentText none{QString(), QString()};
+        Proposal it = Proposal::read({{"provas", QJsonArray{part("M1", "40", "1 (um) ponto"), part("M2", "30", "2,5")}},
+                                      {"disciplinas", QJsonArray{subject("Português", "M1", "12", "1"), subject("Outras", "M1", "28", "1"), subject("Sistemas", "M2", "", "2,5"), subject("Bancos", "M2", "", "2,5")}}}, none);
+        QList<Proposal::Share> shares = it.shares();
+        QCOMPARE(it.subjects[2].points, 0.);  // as its test
+        QCOMPARE(shares[2].questions, 15.);
+        QVERIFY(shares[2].estimated);
+        QCOMPARE(qRound(100 * shares[0].weight), 10);
+        QCOMPARE(qRound(100 * (shares[2].weight + shares[3].weight)), 65);
+        // Weights inside one test, which says nothing or repeats one of them.
+        for (const QString &right : {QString(), QString("2")}) {
+            it = Proposal::read({{"provas", QJsonArray{part("P1", "30", right)}},
+                                 {"disciplinas", QJsonArray{subject("Português", "P1", "20", "1"), subject("Bancos", "P1", "10", "2")}}}, none);
+            shares = Proposal::fromJson(it.toJson()).shares();
+            QCOMPARE(shares[0].weight, .5);  // twenty at one point, ten at two
+            QCOMPARE(shares[1].points, 2.);
+        }
+        QCOMPARE(it.subjects[0].points, 1.);
+        // Half a point each, and a weight on top.
+        it = Proposal::read({{"provas", QJsonArray{part("P1", "30", "0,5")}}, {"disciplinas", QJsonArray{subject("Bancos", "P1", "10", "3")}}}, none);
+        QCOMPARE(it.shares()[0].points, 1.5);
+    }
+
+    void aWeightReachesThePlan() {
+        QJsonObject answer = object(data("syllabus.json"));
+        QJsonArray subjects = answer["disciplinas"].toArray();
+        QJsonObject last = subjects.last().toObject();
+        last["peso"] = QJsonObject{{"valor", "Peso 3"}, {"pagina", 1}, {"trecho", ""}};
+        subjects[subjects.size() - 1] = last;
+        answer["disciplinas"] = subjects;
+        Canned canned;
+        canned.answers["overview"] = {object(data("overview.json"))};
+        canned.answers["syllabus"] = {answer};
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        toDraft();
+        const int at = importer->rows()->indexOf(QString("s%1").arg(subjects.size() - 1));
+        QVERIFY2(importer->rows()->at(at)["detail"].toString().contains("3 points each"), qPrintable(importer->rows()->at(at)["detail"].toString()));
+        for (int i = importer->nextPending(-1); i >= 0; i = importer->nextPending(-1))
+            importer->settle(importer->rows()->at(i), true);
+        QVERIFY(importer->create({{"name", "IEX"}, {"options", 2}, {"start", "2027-02-01"}, {"exam", "2027-06-13"}}));
+        QCOMPARE(app->database()->value("SELECT points_right FROM plan_subjects ORDER BY position DESC LIMIT 1").toDouble(), 3.);
+        const QVariantMap row = app->subjectRows()->at(app->subjectRows()->count() - 1);
+        QCOMPARE(row["points"].toDouble(), 3.);
+        importer.reset();  // before the agent it asks
+        QCOMPARE(app->database()->rows("PRAGMA foreign_key_check").size(), 0);
+    }
+
     void anOldNoticeIsTold() {
         toDraft();
         QVERIFY(importer->view()["notice"].toBool());
@@ -522,6 +579,31 @@ private slots:
             qInfo() << qPrintable(row["row"].toString() + ": " + row["name"].toString() + " (" + row["detail"].toString() + ')');
         QCOMPARE(real.view()["options"].toInt(), 2);
         QCOMPARE(real.view()["pending"].toInt(), 0);
+    }
+
+    // The real Claude on a table with a weight for each subject: OMASTUDY_REAL_WEIGHTS=1.
+    void theRealWeights() {
+        if (!qEnvironmentVariableIsSet("OMASTUDY_REAL_WEIGHTS"))
+            return;
+        Agent claude;
+        Importer real(app.get(), &claude, &picker, dir->path(), &clock);
+        QVERIFY(real.openText(QString::fromUtf8("EDITAL Nº 1/2027 - TRIBUNAL FICTÍCIO\nConcurso público para o cargo de Analista de Sistemas. A prova objetiva terá 60 questões de múltipla escolha, com 5 alternativas cada, e será aplicada em 13/6/2027, com duração de 4 horas.\n"
+            "QUADRO DE PROVAS - ANALISTA DE SISTEMAS\nDisciplina | Nº de questões | Peso\nLíngua Portuguesa | 20 | 1\nDireito Administrativo | 15 | 1,5\nBanco de Dados | 10 | 3\nEngenharia de Software | 15 | 2\n"
+            "A nota será a soma dos acertos multiplicados pelo peso da disciplina.\nCONTEÚDO PROGRAMÁTICO\nLÍNGUA PORTUGUESA: 1 Crase. 2 Pontuação.\nDIREITO ADMINISTRATIVO: 1 Atos administrativos. 2 Poderes administrativos.\n"
+            "BANCO DE DADOS: 1 Modelagem relacional. 2 SQL.\nENGENHARIA DE SOFTWARE: 1 Testes de software. 2 Scrum.\n")));
+        real.agree();
+        QTRY_VERIFY_WITH_TIMEOUT(!real.busy(), 300000);
+        if (real.step() == "role") {
+            real.pickRole("Analista de Sistemas");
+            QTRY_VERIFY_WITH_TIMEOUT(!real.busy(), 600000);
+        }
+        QVERIFY2(real.step() == "draft", qPrintable(real.step() + real.view()["error"].toString()));
+        QStringList got;
+        for (const QVariantMap &row : real.rows()->rows())
+            if (row["row"] == "subject")
+                got << row["name"].toString() + ": " + row["detail"].toString();
+        qInfo().noquote() << got.join("\n");
+        QVERIFY(got.join('\n').contains("Banco de Dados: 10 questions, 3 points each, 29%"));
     }
 
     // The user's own plan and the real amendment to it: by hand, with

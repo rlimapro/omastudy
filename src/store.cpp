@@ -67,7 +67,7 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
         }
     for (const Row &row : subjects) {
         SubjectInfo info{row["id"].toInt(), row["subject_id"].toInt(), row["label"].toString(),
-                         row["question_count"].toInt(), 0, false, row["scope"] == "essay"};
+                         row["question_count"].toInt(), 0, false, row["scope"] == "essay", row["points"].toDouble()};
         if (!info.essayOnly && info.questions > 0) {
             info.weight = info.questions * row["points"].toDouble();
             known += info.weight;

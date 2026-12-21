@@ -358,3 +358,11 @@ Nota (T45), com +1, −0,5 e 0: C = 80, E = 30, B = 10 dá **65**; C = 10, E = 4
 - FSRS-6, fórmulas e parâmetros: [scheduler.py do py-fsrs](https://github.com/open-spaced-repetition/py-fsrs/blob/main/fsrs/scheduler.py), 6.3.4; [testes](https://github.com/open-spaced-repetition/py-fsrs/blob/main/tests/test_basic.py).
 - FSRS-7: [wiki do projeto](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm). Em junho de 2026, o [fórum do Anki](https://forums.ankiweb.net/t/when-will-anki-integrate-fsrs-7/69997) ainda o tratava como em andamento; não achei confirmação de adoção no Anki.
 - Itens, pontuação (+1, −0,5, 0), mínimos e duração (3h30): [Edital nº 1 do BACEN 2024](https://www.bcb.gov.br/content/acessoinformacao/analista_2024/Edital-n-1-de-Abertura-do-concurso.pdf), itens 7.1, 7.2, 8.11 e 18.2. Há [retificação](https://cdn.cebraspe.org.br/concursos/BCB_24/arquivos/ED_2_BCB_23_RET.PDF), que não conferi.
+
+## Ordem de aprendizado (21/12/2026, a pedido do usuário)
+Muda a T28/T50 na escolha do **assunto novo dentro da disciplina**: vem primeiro o de menor `topics.learn_order` (migração 7); sem ordem, vale o peso, como antes; quem não tem lugar fica no fim. Assunto já começado e reforço continuam na frente, e pré-requisito não cumprido faz o assunto esperar.
+- O peso continua decidindo o tempo de cada disciplina e o que cortar perto da prova.
+- A ordem é do assunto, e não do plano. O usuário a muda em Edital (`Shift+↑/↓` ou as setas da linha); `Ctrl+Z` desfaz.
+- `O` pede ao Claude uma sugestão para todas as disciplinas (só nomes; tarefa `order`), que espera a confirmação. Ao criar um plano por importação, o pedido sai sozinho.
+- Motivo: no edital do BACEN, "Reescrita de frases" pesa quatro itens e vinha antes de classes de palavras.
+- **Chamada real:** 135 assuntos, 21 s; em Português, a mesma sequência combinada antes com o usuário.

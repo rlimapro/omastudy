@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace planner {
 namespace {
@@ -293,14 +294,18 @@ Task activity(const State &state, Day day, int subject, const QSet<int> &used, P
             break;
         }
     if (open < 0 && phase == Phase::Normal) {
+        // What is learned first comes first; with no order, what weighs more.
         double best = -1;
+        int place = 0;
         for (int t : topics) {
             const Topic &topic = state.topics[t];
             if (status(topic) != Status::New || topic.weight <= 0 || depthOf(state, t) == Depth::Out
                 || !isFree(state, topic))
                 continue;
-            if (const double p = priority(topic, day); p > best) {
+            const int here = topic.learn > 0 ? topic.learn : std::numeric_limits<int>::max();
+            if (const double p = priority(topic, day); open < 0 || here < place || (here == place && p > best)) {
                 best = p;
+                place = here;
                 open = t;
             }
         }

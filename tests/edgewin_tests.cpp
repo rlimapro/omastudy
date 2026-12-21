@@ -191,6 +191,36 @@ private slots:
         QVERIFY(w.agent.asked.last().prompt.contains("CARGO: Técnico – Tecnologia da Informação"));
         CLEAN(w);
     }
+    void topicsAreReordered() {
+        Win w([](Win &w) {
+            w.plan("A", "# Port\nCrase\nVerbo\nClasses\n");
+            w.backend.setState("essayConsent", true);
+            QDir().mkpath(w.dir.path() + "/answers");
+            QFile file(w.dir.path() + "/answers/order.json");
+            const QString subject = w.backend.database()->value("SELECT id FROM plan_subjects LIMIT 1").toString();
+            if (!file.open(QIODevice::WriteOnly) || file.write(QString("{\"disciplinas\":[{\"numero\":%1,\"ordem\":[3,2,1],\"motivo\":\"Classes de palavras são a base; a crase vem no fim.\"}]}").arg(subject).toUtf8()) < 0)
+                qFatal("no answer");
+            w.helper.answerFrom(w.dir.path() + "/answers");
+        });
+        w.type("3");
+        w.key(Qt::Key_Right);
+        w.key(Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(w.backend.topicRows()->at(1)["name"].toString(), QString("Crase"));
+        QCOMPARE(w.it("topicList")->property("currentIndex").toInt(), 1);  // the cursor goes along
+        w.shot("order-hand");
+        w.type("o");
+        QTRY_VERIFY(!w.notebook->orders().isEmpty());
+        QTest::qWait(50);
+        w.shot("order-ready");
+        w.type("o");
+        QTRY_VERIFY(w.open("orderPanel"));
+        w.shot("order-panel");
+        w.key(Qt::Key_Return);
+        QTRY_VERIFY(!w.open("orderPanel"));
+        QCOMPARE(w.backend.topicRows()->at(0)["name"].toString(), QString("Classes"));
+        w.shot("order-done");
+        CLEAN(w);
+    }
     void theGoalComesBack() {
         Win w([](Win &w) {
             w.plan("BACEN");

@@ -27,7 +27,7 @@ ApplicationWindow {
     readonly property bool planned: backend.hasPlan
     readonly property string screen_: failed ? "failure" : !planned ? (over === "import" || over === "settings" ? over : "welcome") : over || page
     readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, orderPanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -144,6 +144,14 @@ ApplicationWindow {
     function attach(topic, mock) { notePanel.attach(topic, mock) }
     function newCard() { notePanel.edit({ row: "card" }) }
     function editNote(row) { notePanel.edit(row) }
+    // The suggestion waiting, or a new one for the whole plan.
+    function checkOrder() {
+        if (notebook.orders.length)
+            return orderPanel.open()
+        if (notebook.busy !== "" || importer.busy || essays.busy)
+            return say(qsTr("Claude is already busy with something else."))
+        askFirst(() => notebook.suggestOrder(0))
+    }
     function askNotes() {
         if (importer.busy || essays.busy || notebook.busy)
             return say(qsTr("Claude is already busy with something else."))
@@ -416,6 +424,9 @@ ApplicationWindow {
     Key { sequence: "E"; enabled: win.levels; onActivated: win.edit() }
     SyllabusKey { sequence: "Delete"; onActivated: win.removeHere() }
     SyllabusKey { sequence: "Ctrl+V"; onActivated: win.openPaste() }
+    SyllabusKey { sequence: "O"; onActivated: win.checkOrder() }
+    SyllabusKey { sequence: "Shift+Up"; onActivated: syllabusPage.shift(-1) }
+    SyllabusKey { sequence: "Shift+Down"; onActivated: syllabusPage.shift(1) }
     SyllabusKey { sequence: "C"; onActivated: win.push("setup") }
     SyllabusKey { sequence: "B"; onActivated: win.push("lessons") }
     Key { sequence: "S"; enabled: win.ready && win.free && win.screen_ === "progress"; onActivated: win.openMock(0) }
@@ -470,10 +481,12 @@ ApplicationWindow {
         syllabus: [
             { key: "Enter", text: qsTr("Open"), run: () => enter() },
             { key: "+ -", text: qsTr("Level"), run: () => level(1) },
+            { key: "Shift+↑/↓", text: qsTr("Change the order"), run: () => syllabusPage.shift(1) },
             { key: "N", text: qsTr("New topic"), run: () => syllabusPage.subject ? itemPanel.openFor("topic", syllabusPage.subject.subject, {}) : newSubject() },
             { key: "I", text: qsTr("Import a PDF"), run: () => push("import") },
             { key: "Ctrl+V", text: qsTr("Paste the syllabus"), run: () => openPaste() },
             { key: "B", text: qsTr("Foundation"), run: () => push("lessons") },
+            { key: "O", text: qsTr("Suggest an order"), run: () => checkOrder() },
             { key: "C", text: qsTr("Plan settings"), run: () => push("setup") },
             { key: "Shift+N", text: qsTr("New subject"), run: () => newSubject() },
             { key: "E", text: qsTr("Edit"), run: () => edit() },
@@ -564,7 +577,7 @@ ApplicationWindow {
         setup: [{ key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
         settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
     })
-    readonly property var offered: ({ trail: ["M"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
+    readonly property var offered: ({ trail: ["M"], syllabus: ["O"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
     readonly property var globalKeys: [
         { key: "1 2 3 4 5 6", text: qsTr("Change screens") },
         { key: "Space", text: qsTr("Start, pause or resume") },
@@ -734,6 +747,7 @@ ApplicationWindow {
     LessonPanel { id: lessonPanel; objectName: "lessonPanel" }
     PromptPanel { id: promptPanel; objectName: "promptPanel"; app: win }
     NotePanel { id: notePanel; objectName: "notePanel"; app: win }
+    OrderPanel { id: orderPanel; objectName: "orderPanel" }
     AskPanel { id: askPanel; objectName: "askPanel" }
     ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.screen_] || []; everywhere: win.globalKeys }
 }

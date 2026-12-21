@@ -1,6 +1,7 @@
 #include "demo.h"
 #include "notebook.h"
 
+#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -180,6 +181,96 @@ private slots:
         go(6);  // a Sunday: light days practise too
         QCOMPARE(count("SELECT COUNT(*) FROM tasks WHERE kind = 'practice' AND status = 'planned'"), 1);
         QCOMPARE(app->database()->rows("PRAGMA foreign_key_check").size(), 0);
+    }
+
+    void theOrderToLearnIsTheUsers() {
+        auto names = [&](const QString &subject) {
+            QStringList out;
+            for (const int id : app->topicOrder(count("SELECT id FROM plan_subjects WHERE label = '" + subject + "'")))
+                out << value("SELECT name FROM topics WHERE id = " + QString::number(id)).toString();
+            return out.join(',');
+        };
+        QVERIFY(app->paste("# Port\nPontuação\nReescrita\n", {}));
+        app->selectSubject(count("SELECT id FROM plan_subjects WHERE label = 'Port'"));
+        QCOMPARE(names("Port"), QString("Crase,Verbo,Pontuação,Reescrita"));
+        QVERIFY(!app->syllabus()["ordered"].toBool());
+
+        // By hand, and it can be undone.
+        QVERIFY(app->moveTopic(topic("Reescrita"), -3));
+        QCOMPARE(names("Port"), QString("Reescrita,Crase,Verbo,Pontuação"));
+        QVERIFY(app->syllabus()["ordered"].toBool());
+        QCOMPARE(app->topicRows()->at(0)["place"].toInt(), 1);
+        QVERIFY(!app->moveTopic(topic("Reescrita"), -1));
+        app->undo();
+        QCOMPARE(names("Port"), QString("Crase,Verbo,Pontuação,Reescrita"));
+
+        // Suggested: numbers left out go last, and invented ones nowhere.
+        QTemporaryDir answers;
+        QFile file(answers.filePath("order.json"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const int port = count("SELECT id FROM plan_subjects WHERE label = 'Port'"), net = count("SELECT id FROM plan_subjects WHERE label = 'Redes'");
+        file.write(QString(R"({"disciplinas":[{"numero":%1,"ordem":[2,2,99,3],"motivo":"Base antes."},{"numero":%2,"ordem":[2,1],"motivo":""},{"numero":777,"ordem":[1],"motivo":""}]})").arg(port).arg(net).toUtf8());
+        file.close();
+        agent->answerFrom(answers.path());
+        notes->suggestOrder(0);
+        QCOMPARE(notes->busy(), QString("order"));
+        QTRY_VERIFY(notes->busy().isEmpty());
+        QCOMPARE(notes->orders().size(), 2);
+        QCOMPARE(names("Port"), QString("Crase,Verbo,Pontuação,Reescrita"));  // only offered
+        // It waits, even if the app closes.
+        notes = std::make_unique<Notebook>(app.get(), agent.get(), clock.get());
+        QCOMPARE(notes->orders().size(), 2);
+        notes->toggleOrder(1);
+        app->removeTopic(topic("Pontuação"));  // the syllabus changed meanwhile
+        notes->acceptOrders();
+        QCOMPARE(names("Port"), QString("Verbo,Crase,Reescrita"));
+        QCOMPARE(names("Redes"), QString("DNS,TCP"));  // left out by the user
+        QVERIFY(notes->orders().isEmpty());
+        // Whoever comes later is learned last.
+        QVERIFY(app->paste("# Port\nRegência\n", {}));
+        QCOMPARE(names("Port"), QString("Verbo,Crase,Reescrita,Regência"));
+        QCOMPARE(app->database()->rows("PRAGMA foreign_key_check").size(), 0);
+    }
+
+    // By hand, on a folder of data: OMASTUDY_ORDER_DB. With OMASTUDY_REAL the
+    // real Claude suggests; otherwise Portuguese gets the order agreed with
+    // the user.
+    void anOrderForRealData() {
+        if (!qEnvironmentVariableIsSet("OMASTUDY_ORDER_DB"))
+            return;
+        SystemClock now;
+        Backend mine(qEnvironmentVariable("OMASTUDY_ORDER_DB"), &now);
+        mine.open();
+        Database &db = *mine.database();
+        if (qEnvironmentVariableIsSet("OMASTUDY_REAL")) {
+            Agent claude;
+            Notebook real(&mine, &claude, &now);
+            QElapsedTimer time;
+            time.start();
+            real.suggestOrder(0);
+            QTRY_VERIFY_WITH_TIMEOUT(real.busy().isEmpty(), 300000);
+            qInfo() << time.elapsed() / 1000 << "s" << real.error();
+            for (const QVariant &value : real.orders()) {
+                qInfo().noquote() << "##" << value.toMap()["name"].toString() << "|" << value.toMap()["why"].toString();
+                qInfo().noquote() << "  " << value.toMap()["topics"].toStringList().join(" > ");
+            }
+            return;
+        }
+        const QStringList agreed{"Emprego das classes de palavras", "Compreensão e interpretação de textos", "Emprego de tempos e modos verbais", "Ortografia oficial", "Orações e termos coordenados",
+                                 "Orações e termos subordinados", "Tipos e gêneros textuais", "Pontuação", "Concordância verbal e nominal", "Regência verbal e nominal", "Crase", "Colocação pronominal",
+                                 "Coesão textual: referenciação e conectores", "Significação das palavras", "Reescrita de frases e parágrafos"};
+        const int subject = db.value("SELECT ps.id FROM plan_subjects ps JOIN plans p ON p.id = ps.plan_id WHERE p.is_active = 1 AND ps.label = 'Língua Portuguesa'").toInt();
+        const QList<int> had = mine.topicOrder(subject);
+        QList<int> order;
+        for (const QString &name : agreed)
+            for (const int id : had)
+                if (db.value("SELECT name FROM topics WHERE id = ?", {id}).toString() == name)
+                    order << id;
+        QCOMPARE(order.size(), had.size());  // every one of them, or nothing
+        QVERIFY(mine.orderTopics({order}));
+        for (const int id : mine.topicOrder(subject))
+            qInfo().noquote() << db.value("SELECT learn_order || '. ' || name FROM topics WHERE id = ?", {id}).toString();
+        mine.shutdown();
     }
 
     void theRealOne() {

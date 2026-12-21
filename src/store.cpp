@@ -131,7 +131,7 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
 
     QHash<int, Row> details;
     for (const Row &row : m_db.rows(
-             "SELECT t.id, t.name, t.size, t.initial_level, t.theory_done_on, s.initial_level AS subject_level, m.*, "
+             "SELECT t.id, t.name, t.size, t.learn_order, t.initial_level, t.theory_done_on, s.initial_level AS subject_level, m.*, "
              "EXISTS(SELECT 1 FROM syllabus_item_topics o JOIN syllabus_items i ON i.id = o.item_id "
              "JOIN plan_subjects ps ON ps.id = i.plan_subject_id JOIN plans p ON p.id = ps.plan_id "
              "WHERE o.topic_id = t.id AND i.removed_at IS NULL AND p.id <> ? AND p.archived_at IS NULL) AS reused "
@@ -145,6 +145,7 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
         t.subject = shares[id].subject;
         t.order = state.topics.size();
         t.weight = shares[id].total;
+        t.learn = row["learn_order"].toInt();
         const bool own = !row["initial_level"].isNull();
         const int level = (own ? row["initial_level"] : row["subject_level"]).toInt();
         setGoals(t, level, row["size"].toString(), state.config);

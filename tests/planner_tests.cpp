@@ -130,6 +130,22 @@ private slots:
         QVERIFY(compared > 240);
     }
 
+    void whatIsLearnedFirstComesFirst() {
+        State state = makeState({{10, 4, 1}});
+        state.topics[3].weight *= 4;  // like a topic that four items of the notice ask for
+        QCOMPARE(activity(state, Base, 0, {}, Phase::Normal).topic, 3);
+        state.topics[2].learn = 1;
+        state.topics[0].learn = 2;
+        state.topics[3].learn = 3;
+        QCOMPARE(activity(state, Base, 0, {}, Phase::Normal).topic, 2);
+        state.topics[2].memory = Memory{5, 5};  // learned: on to the next
+        QCOMPARE(activity(state, Base, 0, {}, Phase::Normal).topic, 0);
+        state.topics[0].requires_ = {1};        // which has to wait for another
+        QCOMPARE(activity(state, Base, 0, {}, Phase::Normal).topic, 3);
+        state.topics[3].memory = Memory{5, 5};
+        QCOMPARE(activity(state, Base, 0, {}, Phase::Normal).topic, 1);  // with no place, at the end
+    }
+
     void theGoalIsKeptWithWhatIsLeft() {
         State state = makeState(bacen);
         state.config.weekKind[5] = DayKind::Normal;

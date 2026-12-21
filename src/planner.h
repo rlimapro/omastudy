@@ -55,6 +55,7 @@ struct Topic {
     int id = 0;
     int subject = 0;  // index into State::subjects
     int order = 0;
+    int learn = 0;  // its place among those of the subject; 0: none was given
     double weight = 0;
     double a = 0, n = 15;
     int realQuestions = 0;

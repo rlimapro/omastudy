@@ -145,6 +145,11 @@ public:
     Q_INVOKABLE bool editLesson(int topic, const QString &name, const QString &url, bool done);
     Q_INVOKABLE bool removeLesson(const QVariantMap &row);
     Q_INVOKABLE bool moveLesson(int topic, int by);
+    // The order of learning within the subject on show: one topic up or down,
+    // or whole lists at once.
+    Q_INVOKABLE bool moveTopic(int topic, int by);
+    bool orderTopics(const QList<QList<int>> &lists);
+    QList<int> topicOrder(int planSubject) const;  // as shown and learned
 
     // --- plans
     Q_INVOKABLE QVariantList plans() const;

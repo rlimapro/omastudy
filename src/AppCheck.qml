@@ -39,6 +39,7 @@ T.CheckBox {
     }
     contentItem: AppText {
         text: box.text
+        font.bold: box.font.bold
         verticalAlignment: Text.AlignVCenter
         wrapMode: Text.Wrap
     }

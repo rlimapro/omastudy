@@ -10,13 +10,16 @@
 // time, and the cards and summaries of each topic, which start from them.
 class Notebook : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QString busy READ busy NOTIFY changed)  // "", "flashcards" or "summary"
+    Q_PROPERTY(QString busy READ busy NOTIFY changed)  // "", "flashcards", "summary" or "order"
     Q_PROPERTY(int busyTopic READ busyTopic NOTIFY changed)
     Q_PROPERTY(int seconds READ seconds NOTIFY ticked)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(RowsModel *topics READ topics CONSTANT)
     Q_PROPERTY(RowsModel *rows READ rows CONSTANT)
     Q_PROPERTY(QVariantMap current READ current NOTIFY changed)  // the topic open
+    // An order to learn each subject in, waiting for the user's yes:
+    // [{ subject, name, why, on, topics: [names] }]
+    Q_PROPERTY(QVariantList orders READ orders NOTIFY changed)
     Q_PROPERTY(QVariantMap step READ step NOTIFY changed)        // of the guided review
 
 public:
@@ -30,6 +33,7 @@ public:
     RowsModel *rows() { return &m_rows; }
     QVariantMap current() const { return m_current; }
     QVariantMap step() const { return m_step; }
+    QVariantList orders() const { return m_orders; }
 
     struct Question {
         QString text, answer, chosen, reasoning, reference, reason;
@@ -50,6 +54,11 @@ public:
 
     Q_INVOKABLE void generate(int topic, const QString &what, bool withMistakes);
     Q_INVOKABLE void cancel();
+
+    Q_INVOKABLE void suggestOrder(int planSubject);  // 0: every subject of the plan
+    Q_INVOKABLE void toggleOrder(int index);
+    Q_INVOKABLE void acceptOrders();
+    Q_INVOKABLE void dropOrders();
 
     // The guided review: cards, questions got wrong, summary. Topic 0 is the
     // day's practice, with what is due from everywhere.
@@ -94,4 +103,7 @@ private:
     QTimer m_tick;
     RowsModel m_topics, m_rows;
     QVariantMap m_current, m_step;
+    QVariantList m_orders;
+    QHash<int, QList<int>> m_sentTopics;  // by plan subject, in the order sent
+    void keepOrders(const QVariantList &orders);
 };

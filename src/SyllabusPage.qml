@@ -32,6 +32,13 @@ Item {
             topics.currentIndex = Math.max(0, topics.currentIndex)
         }
     }
+    function shift(by) {
+        if (!topic)
+            return
+        const key = topic.key
+        backend.moveTopic(topic.topic, by)
+        topics.currentIndex = backend.topicRows.indexOf(key)
+    }
     function level(by) {
         if (topic)
             backend.changeTopicLevel(topic.topic, by)
@@ -187,6 +194,17 @@ Item {
                 value: backend.syllabus.level || 0
                 onChanged: by => backend.changeSubjectLevel(backend.syllabus.subject, by)
             }
+            // How new topics are chosen here, and the way to have it otherwise.
+            RowLayout {
+                visible: topics.count > 1
+                Layout.fillWidth: true
+                Layout.bottomMargin: Ui.px(8)
+                spacing: Ui.px(12)
+                AppText { Layout.fillWidth: true; text: backend.syllabus.ordered ? qsTr("In the order to learn") : qsTr("The heavier in the exam first"); muted: true; small: true }
+                AppText { visible: notebook.busy === "order"; text: qsTr("Looking for an order, %1").arg(Ui.clock(notebook.seconds)); muted: true; small: true }
+                AppButton { visible: notebook.orders.length > 0; primary: true; text: qsTr("Check the order"); key: "O"; onClicked: page.app.checkOrder() }
+                AppButton { visible: !notebook.orders.length && notebook.busy !== "order"; bare: true; text: qsTr("Suggest an order"); key: "O"; onClicked: page.app.checkOrder() }
+            }
             AppText {
                 visible: topics.count === 0
                 Layout.fillWidth: true
@@ -218,7 +236,19 @@ Item {
                         onClicked: { page.inTopics = true; topics.currentIndex = line.index }
                         onDoubleClicked: page.app.enter()
                     }
-                    AppText { anchors.left: parent.left; anchors.leftMargin: Ui.inset; anchors.verticalCenter: parent.verticalCenter; width: parent.width - status.width - 2 * Ui.inset - Ui.px(12); text: line.row.name }
+                    readonly property bool on: ListView.isCurrentItem && page.inTopics
+                    AppText { id: place; visible: line.row.place > 0; anchors.left: parent.left; anchors.leftMargin: Ui.inset; anchors.verticalCenter: parent.verticalCenter; width: Ui.px(22); text: line.row.place; muted: true; small: true }
+                    AppText { anchors.left: parent.left; anchors.leftMargin: Ui.inset + (place.visible ? Ui.px(24) : 0); anchors.right: arrows.visible ? arrows.left : status.left; anchors.rightMargin: Ui.px(12); anchors.verticalCenter: parent.verticalCenter; text: line.row.name }
+                    Row {
+                        id: arrows
+                        visible: line.on && topics.count > 1
+                        anchors.right: status.left
+                        anchors.rightMargin: Ui.px(10)
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Ui.px(8)
+                        AppButton { bare: true; enabled: line.index > 0; text: "↑"; Accessible.name: qsTr("Earlier"); onClicked: page.shift(-1) }
+                        AppButton { bare: true; enabled: line.index < topics.count - 1; text: "↓"; Accessible.name: qsTr("Later"); onClicked: page.shift(1) }
+                    }
                     AppText {
                         id: status
                         anchors.right: parent.right

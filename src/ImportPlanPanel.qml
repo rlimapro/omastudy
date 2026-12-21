@@ -15,6 +15,9 @@ Panel {
         form.asked = true
         if (form.valid && importer.create(Object.assign({ focus: focusIt }, form.values))) {
             close()
+            // Its topics come in the order of the document, which isn't one to learn in.
+            if (focusIt && notebook.busy === "")
+                notebook.suggestOrder(0)
             app.go(focusIt ? "syllabus" : "today")
         }
     }

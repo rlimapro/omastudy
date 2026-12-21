@@ -507,6 +507,32 @@ void Backend::buildSyllabus() {
     buildTopicRows();
 }
 
+QList<int> Backend::topicOrder(int planSubject) const {
+    QList<int> out;
+    for (const Row &row : m_db->rows("SELECT t.topic_id, MIN(i.position * 100000 + i.id) AS place, p.learn_order FROM syllabus_items i JOIN syllabus_item_topics t ON t.item_id = i.id "
+                                     "JOIN topics p ON p.id = t.topic_id WHERE i.plan_subject_id = ? AND i.removed_at IS NULL GROUP BY t.topic_id "
+                                     "ORDER BY p.learn_order IS NULL, p.learn_order, place", {planSubject}))
+        out << row["topic_id"].toInt();
+    return out;
+}
+
+bool Backend::orderTopics(const QList<QList<int>> &lists) {
+    return m_db && perform(tr("order of the topics"), [&] {
+        for (const QList<int> &list : lists)
+            for (int i = 0; i < list.size(); ++i)
+                m_db->update("topics", list[i], {{"learn_order", i + 1}});
+    });
+}
+
+bool Backend::moveTopic(int topic, int by) {
+    QList<int> order = topicOrder(m_selectedSubject);
+    const int from = order.indexOf(topic), to = from + by;
+    if (from < 0 || to < 0 || to >= order.size() || !by)
+        return false;
+    order.move(from, to);
+    return orderTopics({order});
+}
+
 void Backend::buildTopicRows() {
     QList<QVariantMap> rows;
     const State &state = m_loaded.state;
@@ -517,11 +543,14 @@ void Backend::buildTopicRows() {
     m_syllabusView["subject"] = m_selectedSubject;
     if (subject >= 0) {
         const Store::SubjectInfo &info = m_loaded.subjects[subject];
-        for (const Row &row : m_db->rows("SELECT DISTINCT t.topic_id FROM syllabus_items i JOIN syllabus_item_topics t ON t.item_id = i.id "
-                                         "WHERE i.plan_subject_id = ? AND i.removed_at IS NULL ORDER BY i.position, i.id", {m_selectedSubject})) {
-            const int t = m_loaded.topicIndex.value(row["topic_id"].toInt(), -1);
+        int place = 0;
+        bool ordered = false;
+        for (const int id : topicOrder(m_selectedSubject)) {
+            const int t = m_loaded.topicIndex.value(id, -1);
             if (t < 0)
                 continue;
+            ++place;
+            ordered = ordered || state.topics[t].learn > 0;
             const Topic &topic = state.topics[t];
             QStringList marks{statusName(topic)};
             if (topic.subject != subject)
@@ -535,9 +564,10 @@ void Backend::buildTopicRows() {
                 marks << tr("essential");
             else if (state.depth.value(t, Depth::Complete) == Depth::Out && !topic.memory)
                 marks = {tr("out until the exam")};
-            rows << QVariantMap{{"key", "topic" + QString::number(topic.id)}, {"topic", topic.id}, {"name", m_loaded.topics[t].name}, {"status", marks.join(", ")},
+            rows << QVariantMap{{"key", "topic" + QString::number(topic.id)}, {"topic", topic.id}, {"name", m_loaded.topics[t].name}, {"status", marks.join(", ")}, {"place", topic.learn > 0 ? place : 0},
                                 {"level", m_loaded.topics[t].level}, {"ownLevel", m_loaded.topics[t].ownLevel}};
         }
+        m_syllabusView["ordered"] = ordered;
         QString back;
         for (const auto &day : m_forecast.days) {
             for (const Task &task : day.tasks)

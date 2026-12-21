@@ -374,11 +374,13 @@ void Library::linkNext() {
         return askFolders(missing.mid(0, MostFolders));
     QHash<int, QStringList> foldersOf;
     bool any = false;
-    for (const Row &row : db()->rows("SELECT folder, subjects FROM material_folders WHERE plan_id = ?", {plan}))
+    for (const Row &row : db()->rows("SELECT folder, subjects, essay FROM material_folders WHERE plan_id = ?", {plan})) {
+        any = any || row["essay"].toInt();
         for (const int subject : subjectsIn(row["subjects"].toString())) {
             foldersOf[subject] << row["folder"].toString();
             any = true;
         }
+    }
     if (!any)
         return stop("unrelated");
 
@@ -457,10 +459,10 @@ void Library::askFolders(const QStringList &folders) {
     for (const Row &row : db()->rows("SELECT ps.id, ps.label FROM plan_subjects ps WHERE ps.plan_id = ? ORDER BY ps.position, ps.id", {plan})) {
         QStringList names;
         for (const Row &t : db()->rows("SELECT DISTINCT t.name FROM syllabus_items si JOIN syllabus_item_topics st ON st.item_id = si.id JOIN topics t ON t.id = st.topic_id "
-                                       "WHERE si.plan_subject_id = ? AND si.removed_at IS NULL ORDER BY si.position LIMIT 30", {row["id"]}))
+                                       "WHERE si.plan_subject_id = ? AND si.removed_at IS NULL ORDER BY si.position LIMIT 80", {row["id"]}))
             names << t["name"].toString();
         m_sentIds << row["id"].toInt();
-        subjects << QString("D%1: %2 — %3").arg(m_sentIds.size()).arg(row["label"].toString(), names.join("; ").left(500));
+        subjects << QString("D%1: %2 — %3").arg(m_sentIds.size()).arg(row["label"].toString(), names.join("; ").left(2500));
     }
     m_sentFolders = folders;
     for (int i = 0; i < folders.size(); ++i) {
@@ -475,7 +477,7 @@ void Library::askFolders(const QStringList &folders) {
     m_asked = "folders";
     m_current = tr("Which folders have to do with which subjects");
     emit progressed();
-    m_agent->ask({"sonnet", "low", resource("system.txt"),
+    m_agent->ask({"sonnet", "medium", resource("system.txt"),
                   "TAREFA: material_folders, versão 1\n" + resource("material_folders.txt") + fenced("DISCIPLINAS", subjects.join('\n')) + fenced("PASTAS", lines.join('\n')),
                   resource("material_folders.json"), 10});
 }
@@ -531,6 +533,7 @@ void Library::answered(const QJsonObject &answer) {
     const int plan = m_backend->planId();
     if (m_asked == "folders") {
         QHash<int, QList<int>> said;
+        QSet<int> essay;
         for (const QJsonValue &value : answer["pastas"].toArray()) {
             const QJsonObject one = value.toObject();
             QList<int> subjects;
@@ -538,15 +541,17 @@ void Library::answered(const QJsonObject &answer) {
                 if (const int id = m_sentIds.value(d.toInt() - 1))
                     subjects << id;
             said[one["numero"].toInt()] = subjects;
+            if (one["discursiva"].toBool())
+                essay << one["numero"].toInt();
         }
         try {
             for (int i = 0; i < m_sentFolders.size(); ++i) {
                 QJsonArray subjects;
                 for (const int id : said.value(i + 1))
                     subjects << id;
-                db()->run("INSERT INTO material_folders(plan_id, folder, subjects, asked_at) VALUES(?, ?, ?, ?) "
-                          "ON CONFLICT(plan_id, folder) DO UPDATE SET subjects = excluded.subjects, asked_at = excluded.asked_at",
-                          {plan, m_sentFolders[i], QString::fromUtf8(QJsonDocument(subjects).toJson(QJsonDocument::Compact)), m_clock->secs()});
+                db()->run("INSERT INTO material_folders(plan_id, folder, subjects, essay, asked_at) VALUES(?, ?, ?, ?, ?) "
+                          "ON CONFLICT(plan_id, folder) DO UPDATE SET subjects = excluded.subjects, essay = excluded.essay, asked_at = excluded.asked_at",
+                          {plan, m_sentFolders[i], QString::fromUtf8(QJsonDocument(subjects).toJson(QJsonDocument::Compact)), essay.contains(i + 1) ? 1 : 0, m_clock->secs()});
             }
         } catch (const DatabaseError &) {
         }
@@ -644,9 +649,11 @@ void Library::refresh() {
     view["troubled"] = troubled;
     QStringList unrelated;
     if (plan)
-        for (const Row &row : db()->rows("SELECT folder FROM material_folders WHERE plan_id = ? AND subjects = '[]' ORDER BY folder", {plan}))
+        for (const Row &row : db()->rows("SELECT folder FROM material_folders WHERE plan_id = ? AND subjects = '[]' AND essay = 0 ORDER BY folder", {plan}))
             unrelated << row["folder"].toString();
     view["unrelated"] = unrelated;
+    view["essays"] = plan ? db()->value("SELECT COUNT(*) FROM material_files f JOIN material_folders m ON m.folder = f.folder AND m.plan_id = ? "
+                                        "WHERE m.essay = 1 AND f.copy_of IS NULL AND f.trouble IS NULL", {plan}).toInt() : 0;
 
     // Topic by topic: with material, only from another course, or none.
     QVariantList subjects, gaps, doubts;
@@ -725,6 +732,46 @@ QVariantList Library::linksOf(int topic) const {
     for (const One &one : all)
         out << one.map;
     return out;
+}
+
+// The material for the essays: the plan's, not a topic's. The main course
+// first, then the lessons in their order.
+QVariantList Library::essayFiles() const {
+    QVariantList out;
+    const int plan = m_backend->planId();
+    if (!db() || !plan)
+        return out;
+    const QString main = mainPackage();
+    QList<QPair<int, QVariantMap>> all;
+    for (const Row &row : db()->rows("SELECT f.id, f.path, f.package, f.title, f.pages, (SELECT group_concat(title, ' · ') FROM (SELECT title FROM material_sections s "
+                                     "WHERE s.file_id = f.id AND s.kind = 'theory' ORDER BY position LIMIT 4)) AS parts FROM material_files f "
+                                     "JOIN material_folders m ON m.folder = f.folder AND m.plan_id = ? WHERE m.essay = 1 AND f.copy_of IS NULL AND f.trouble IS NULL ORDER BY f.path",
+                                     {plan})) {
+        const QString package = row["package"].toString();
+        all << qMakePair(package == main || main.isEmpty() ? 0 : 1,
+                         QVariantMap{{"file", row["id"]}, {"path", row["path"]}, {"file_title", row["title"]}, {"parts", row["parts"]}, {"package", package},
+                                     {"pages", tr("%Ln pages", "", row["pages"].toInt())}, {"complement", !main.isEmpty() && package != main},
+                                     {"missing", !QFileInfo::exists(absolute(row["path"].toString()))}});
+    }
+    std::stable_sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    for (const auto &one : all)
+        out << one.second;
+    return out;
+}
+
+bool Library::openFile(int file) {
+    if (!db())
+        return false;
+    const QString path = db()->value("SELECT path FROM material_files WHERE id = ?", {file}).toString();
+    if (path.isEmpty() || !QFileInfo::exists(absolute(path))) {
+        emit toast(tr("%1 isn't in the folder any more. Read the folder again in Materials.").arg(path.section('/', -1)));
+        return false;
+    }
+    if (!m_opener(absolute(path), 0)) {
+        emit toast(tr("The PDF didn't open. Is there a PDF viewer?"));
+        return false;
+    }
+    return true;
 }
 
 QVariantList Library::find(const QString &text) const {

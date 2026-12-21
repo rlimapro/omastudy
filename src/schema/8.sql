@@ -1,4 +1,4 @@
--- The user's own course materials, in a folder of their choosing (M1 to M14
+-- The user's own course materials, in a folder of their choosing (M1 to M16
 -- in docs/omastudy-painel/materiais.md). Files and sections are what the
 -- folder held when it was last read, out of undo; the links are the user's.
 CREATE TABLE material_files (          -- fora do desfazer: refeito ao ler a pasta

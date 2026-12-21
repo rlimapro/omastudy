@@ -20,7 +20,7 @@ Código: `src/library.{h,cpp}` (leitura, ligação, telas), `src/outline.{h,cpp}
 
 **M7. Pastas e disciplinas.** Primeiro o Claude diz, pasta por pasta, de quais disciplinas do plano ela ensina algo (com os títulos dos arquivos e das partes), ou nenhuma. Pasta sem nada do edital não entra nas ligações e aparece em "Deixados de fora". Até 40 pastas por pedido.
 
-**M8. Assuntos e partes.** Depois, disciplina por disciplina, o Claude recebe os assuntos (com o texto do edital) e as partes das pastas daquela disciplina (até 90 mil caracteres por pedido; o resto vai num pedido seguinte) e devolve as partes de cada assunto, de todos os cursos. "Parcial": a parte trata só de um pedaço do assunto. "Dúvida": o usuário deve conferir; vai para "Para ver" na página de Materiais. Modelo Sonnet, esforço médio; nas pastas, esforço baixo.
+**M8. Assuntos e partes.** Depois, disciplina por disciplina, o Claude recebe os assuntos (com o texto do edital) e as partes das pastas daquela disciplina (até 90 mil caracteres por pedido; o resto vai num pedido seguinte) e devolve as partes de cada assunto, de todos os cursos. "Parcial": a parte trata só de um pedaço do assunto. "Dúvida": o usuário deve conferir; vai para "Para ver" na página de Materiais. Modelo Sonnet, esforço médio, também nas pastas (com esforço baixo, pastas de Lógica e de Desenvolvimento ficavam de fora numa rodada e entravam na outra).
 
 **M9. Estudar ou revisar.** O Passo Estratégico (pelo caminho ou pela capa), resumos e mapas mentais são "para revisar"; o resto, "para estudar". A tarefa de teoria abre o primeiro "para estudar"; a revisão e as questões abrem o primeiro "para revisar", ou o livro se não houver.
 
@@ -34,6 +34,10 @@ Código: `src/library.{h,cpp}` (leitura, ligação, telas), `src/outline.{h,cpp}
 
 **M14. Ler de novo.** Só arquivos novos ou alterados (tamanho e data) são lidos; os que saíram da pasta saem do índice. Os assuntos já ligados só são enviados de novo com as partes de arquivos novos. Pausa a qualquer momento; o que já foi lido fica. Ao fim, notificação "Materiais ligados" se o app não estiver em foco.
 
+**M15. Discursivas.** No passo das pastas, o Claude também marca as que ensinam a escrever a discursiva ou trazem temas para treinar. O material dessas pastas é do plano, não de um assunto: aparece na tarefa de discursiva do dia (`M` em Hoje, ou "Material de discursiva" nos detalhes), em Discursivas (`L`) e em Materiais ("Ver"), e abre na primeira página. Se a pasta também tratar de disciplinas do edital (rodadas de temas de TI), as partes dela entram também nesses assuntos.
+
+**M16. O que o Claude vê das disciplinas.** No passo das pastas vai a lista inteira de assuntos de cada disciplina (até 80). Com só o começo da lista, pastas como Desenvolvimento de Software (Java, Git, DLT) ficavam de fora numa rodada e entravam na outra. Na dúvida, o Claude inclui a disciplina, porque o passo seguinte confere parte por parte.
+
 ## Custo medido
 
 Rodada real de 21/12/2026, numa cópia do banco com o plano do BACEN (11 disciplinas, 131 assuntos) e a pasta Multimateriais (973 PDFs, 4,4 GB):
@@ -41,4 +45,4 @@ Rodada real de 21/12/2026, numa cópia do banco com o plano do BACEN (11 discipl
 - Ligação: 13 pedidos ao Claude (1 de pastas e 1 a 2 por disciplina), cerca de 2,5 minutos.
 - Plano: a janela de 5 horas foi de 17% a 26% com as duas rodadas e o trabalho de programação no mesmo plano; a semana foi de 59% a 60%. Uma leitura completa custa no máximo uns 5% da janela de 5 horas e menos de 1% da semana.
 - Resultado: 122 de 131 assuntos com material, 58 complementados por outro curso, 1.177 ligações, 92 marcadas para conferir. Sem material: comunicação dos atos administrativos, oferta e demanda, SAML/OAuth2/OIDC, privacidade por padrão, tratamento de incidentes, IaC, monitoramento, Puppet/Ansible e, numa das rodadas, redes LAN/WAN/SDN (o Claude varia entre rodadas nos casos de fronteira).
-- Pastas deixadas de fora, com razão: Ética e LAI, Discursivas, Sistema Financeiro Nacional, LGPD e Inglês da Dataprev.
+- Rodada final, depois de M15 e M16: 123 de 131 assuntos com material, 1.251 ligações, 88 para conferir; Discursivas virou material de discursiva; só o Inglês da Dataprev ficou de fora.

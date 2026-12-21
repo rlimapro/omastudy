@@ -145,8 +145,12 @@ ApplicationWindow {
     function materialsHere() {
         if (screen_ === "topic")
             return openMaterials(topicPage.topic, topicPage.view.name || "")
+        if (screen_ === "essays")
+            return openMaterials(0, "")
         const row = todayPage.row
-        if (row && row.topic > 0)
+        if (row && row.kind === "essay")
+            openMaterials(0, row.title || "")
+        else if (row && row.topic > 0)
             openMaterials(row.topic, row.title || "")
         else
             say(qsTr("This task has no topic."))
@@ -473,6 +477,7 @@ ApplicationWindow {
     TodayKey { sequence: "M"; onActivated: win.materialsHere() }
     SyllabusKey { sequence: "M"; onActivated: win.push("materials") }
     Key { sequence: "M"; enabled: win.ready && win.free && win.screen_ === "topic"; onActivated: win.materialsHere() }
+    Key { sequence: "L"; enabled: win.ready && win.free && win.screen_ === "essays"; onActivated: win.materialsHere() }
     SyllabusKey { sequence: "/"; onActivated: { searchPanel.notes = false; searchPanel.open() } }
     Key { sequence: "/"; enabled: win.ready && win.free && win.screen_ === "notebook"; onActivated: win.findTopic() }
 
@@ -543,6 +548,7 @@ ApplicationWindow {
             { key: "Enter", text: qsTr("Open"), run: () => enter() },
             { key: "M", text: qsTr("Suggest prompts"), run: () => essaysPage.suggest() },
             { key: "N", text: qsTr("My own prompt"), run: () => essaysPage.add() },
+            { key: "L", text: qsTr("Material"), run: () => materialsHere() },
             { key: "Del", text: qsTr("Remove"), run: () => essaysPage.remove() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],

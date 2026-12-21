@@ -20,7 +20,7 @@ struct DatabaseError : std::runtime_error {
 // temporary triggers that write the inverse of every change (A15).
 class Database {
 public:
-    static constexpr int Version = 8;
+    static constexpr int Version = 9;
     static constexpr int ApplicationId = 1330467668;  // "OMST"
     static constexpr int UndoLevels = 50;
 

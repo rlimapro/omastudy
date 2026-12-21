@@ -113,6 +113,8 @@ class MaterialsTests : public QObject {
                  {{"Aula 01 - Protocolos", "Sumário", "1. DNS ........................ 2", "2. TCP e UDP .................. 3"}, body("DNS"), body("TCP e UDP")});
         writePdf(r + "/DATAPREV/Passo-Estrategico/Redes/Passo Estratégico - DNS.pdf", {body("Passo Estratégico - DNS em revisão"), body("DNS resumo")});
         writePdf(r + "/DATAPREV/Direito Civil/Aula 00.pdf", {body("Contratos"), body("Obrigações")});
+        writePdf(r + "/BACEN/Discursivas/1. Estrutura do texto dissertativo.pdf", {body("Estrutura do texto dissertativo"), body("Coesão")});
+        writePdf(r + "/BACEN/Discursivas/2. Rodada de Temas de TI.pdf", {body("Rodada de temas"), body("Tema de nuvem")});
         QFile video(r + "/BACEN/Redes/aula.mp4");
         QVERIFY(video.open(QIODevice::WriteOnly));
     }
@@ -124,7 +126,8 @@ class MaterialsTests : public QObject {
             for (const QString &line : p.split('\n'))
                 if (line.startsWith("P")) {
                     const int n = line.mid(1).section(':', 0, 0).toInt();
-                    folders << QJsonObject{{"numero", n}, {"disciplinas", line.contains("Direito Civil") ? QJsonArray{} : QJsonArray{1}}};
+                    const bool out = line.contains("Direito Civil") || line.contains("Discursivas");
+                    folders << QJsonObject{{"numero", n}, {"disciplinas", out ? QJsonArray{} : QJsonArray{1}}, {"discursiva", line.contains("Discursivas")}};
                 }
             return {{"pastas", folders}};
         }
@@ -195,7 +198,7 @@ private slots:
         QVERIFY(finish());
         QCOMPARE(library->problem(), QString());
         // Files: the mp4 is left out, the marked copy goes with its book.
-        QCOMPARE(count("SELECT COUNT(*) FROM material_files"), 4);
+        QCOMPARE(count("SELECT COUNT(*) FROM material_files"), 6);
         QCOMPARE(db()->value("SELECT copy_of FROM material_files WHERE path LIKE '%Grifada%'").toString(), QString("BACEN/Redes/Aula 01_Apostila.pdf"));
         QCOMPARE(count("SELECT review FROM material_files WHERE path LIKE '%Passo%'"), 1);
         const Rows sections = db()->rows("SELECT s.title, s.page_start, s.kind FROM material_sections s JOIN material_files f ON f.id = s.file_id WHERE f.path = 'BACEN/Redes/Aula 01_Apostila.pdf' ORDER BY position");
@@ -231,6 +234,15 @@ private slots:
         QCOMPARE(view["doubts"].toList().size(), 1);
         QCOMPARE(view["main"].toString(), QString("BACEN"));
         QCOMPARE(view["unrelated"].toStringList(), QStringList{"DATAPREV/Direito Civil"});
+        // The essays' material is the plan's, in its order, and opens whole.
+        QCOMPARE(view["essays"].toInt(), 2);
+        const QVariantList essay = library->essayFiles();
+        QCOMPARE(essay.size(), 2);
+        QCOMPARE(essay[0].toMap()["file_title"].toString(), QString("1. Estrutura do texto dissertativo"));
+        QVERIFY(library->openFile(essay[1].toMap()["file"].toInt()));
+        QVERIFY(opened.last().first.endsWith("Rodada de Temas de TI.pdf"));
+        QCOMPARE(opened.last().second, 0);
+        QVERIFY(!asked.contains("Estrutura do texto"));
 
         // Opened at the page; the main course is the user's to choose.
         QVERIFY(library->open(dns[0].toMap()["link"].toInt()));

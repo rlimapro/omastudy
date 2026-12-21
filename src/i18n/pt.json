@@ -176,6 +176,11 @@
     "many": "%Ln pares",
     "other": "%Ln pares"
   },
+  "%Ln PDFs for the essays: in the essay task of the day, and in Essays (L).": {
+    "one": "%Ln PDF para as discursivas: na tarefa de discursiva do dia e em Discursivas (L).",
+    "many": "%Ln PDFs para as discursivas: na tarefa de discursiva do dia e em Discursivas (L).",
+    "other": "%Ln PDFs para as discursivas: na tarefa de discursiva do dia e em Discursivas (L)."
+  },
   "%Ln PDFs read,": {
     "one": "%Ln PDF lido,",
     "many": "%Ln PDFs lidos,",
@@ -441,6 +446,7 @@
   "Ends around %1.": "Término previsto às %1.",
   "Essay": "Discursiva",
   "essay": "discursiva",
+  "Essay material": "Material de discursiva",
   "essay only": "só discursiva",
   "Essay only, out of the cycle.": "Só discursiva, fora da trilha.",
   "Essay prompts ready": "Temas de discursiva prontos",
@@ -646,6 +652,7 @@
   "Mark what went badly": "Marcar o que foi mal",
   "mastered": "dominado",
   "mastered it": "domino",
+  "Material": "Material",
   "material": "material",
   "Material removed from the topic.": "Material tirado do assunto.",
   "Materials": "Materiais",
@@ -702,6 +709,7 @@
   "No copies yet: the first is made on your next day.": "Ainda não há cópias: a primeira é feita no próximo dia.",
   "no exam date": "sem data de prova",
   "no material": "sem material",
+  "No material for the essays. A folder of it, read in Materials, shows here.": "Não há material para as discursivas. Uma pasta dele, lida em Materiais, aparece aqui.",
   "No material for this topic yet. N links one by hand.": "Ainda não há material para este assunto. N liga um à mão.",
   "No material read yet. Materials, in the Syllabus (M), reads your folder.": "Nenhum material lido ainda. Materiais, no Edital (M), lê a sua pasta.",
   "No mistakes found in the language.": "Nenhum erro de português encontrado.",
@@ -890,6 +898,7 @@
   "See the page": "Ver a página",
   "See the topics": "Ver os assuntos",
   "See the week": "Ver a semana",
+  "See them": "Ver",
   "Send": "Enviar",
   "Send it to Claude?": "Enviar ao Claude?",
   "Send to be marked": "Enviar para correção",

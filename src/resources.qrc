@@ -104,5 +104,6 @@
         <file>schema/6.sql</file>
         <file>schema/7.sql</file>
         <file>schema/8.sql</file>
+        <file>schema/9.sql</file>
     </qresource>
 </RCC>

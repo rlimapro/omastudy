@@ -1,17 +1,33 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["pastas"],
+  "required": [
+    "pastas"
+  ],
   "properties": {
     "pastas": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["numero", "disciplinas"],
+        "required": [
+          "numero",
+          "disciplinas",
+          "discursiva"
+        ],
         "properties": {
-          "numero": {"type": "integer"},
-          "disciplinas": {"type": "array", "items": {"type": "integer"}}
+          "numero": {
+            "type": "integer"
+          },
+          "disciplinas": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "discursiva": {
+            "type": "boolean"
+          }
         }
       }
     }

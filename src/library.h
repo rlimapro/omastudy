@@ -47,6 +47,8 @@ public:
 
     // Where to study a topic, best first.
     Q_INVOKABLE QVariantList linksOf(int topic) const;
+    Q_INVOKABLE QVariantList essayFiles() const;               // for the essays, the plan's own
+    Q_INVOKABLE bool openFile(int file);
     Q_INVOKABLE QVariantList find(const QString &text) const;  // sections and files, to link by hand
     Q_INVOKABLE bool link(int topic, int section, int file, const QString &role);
     Q_INVOKABLE bool unlink(int link);

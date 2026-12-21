@@ -388,6 +388,10 @@ private slots:
             const int dns = db->value("SELECT id FROM topics WHERE name = 'DNS'").toInt(), tcp = db->value("SELECT id FROM topics WHERE name = 'TCP'").toInt();
             db->run("INSERT INTO material_links(topic_id, path, section, page_start, page_end, role, doubt, origin) VALUES(?, 'BACEN/Redes/a.pdf', 'DNS e seus registros', 2, 5, 'study', 1, 'agent')", {dns});
             for (const int t : {dns, tcp}) db->run("INSERT INTO material_checks(topic_id, asked_at) VALUES(?, 1)", {t});
+            QDir(w.dir.path()).mkpath("pdfs/BACEN/Discursivas");
+            QFile essay(w.dir.path() + "/pdfs/BACEN/Discursivas/b.pdf"); QVERIFY(essay.open(QIODevice::WriteOnly)); essay.close();
+            db->insert("material_files", {{"path", "BACEN/Discursivas/b.pdf"}, {"package", "BACEN"}, {"folder", "BACEN/Discursivas"}, {"title", "Rodada de temas"}, {"kind", "book"}, {"pages", 30}, {"size", 0}, {"modified", 0}, {"read_at", 1}});
+            db->run("INSERT INTO material_folders(plan_id, folder, subjects, essay, asked_at) VALUES(?, 'BACEN/Discursivas', '[]', 1, 1)", {w.backend.planId()});
             w.library->refresh();
         });
         w.type("3m"); QCOMPARE(w.screen(), QString("materials"));
@@ -414,6 +418,14 @@ private slots:
         // From the topic and from Today.
         w.type("1m"); QTest::qWait(30);
         QVERIFY(w.open("materialsPanel") || !w.said().isEmpty());
+        w.closeAll();
+        // The essays' material, from Essays.
+        w.type("4d"); QCOMPARE(w.screen(), QString("essays"));
+        w.type("l"); QTRY_VERIFY(w.open("materialsPanel"));
+        QCOMPARE(w.panel("materialsPanel")->property("links").toList().size(), 1);
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais-discursiva");
+        w.type("n"); QVERIFY(!w.panel("materialsPanel")->property("adding").toBool());
+        w.key(Qt::Key_Return); QCOMPARE(pages.last(), 0);
         w.closeAll(); CLEAN(w);
     }
     void toastUnderPanel() { Win w([](Win &w) { w.plan(); w.draft(); w.backend.startTask(w.backend.todayRows()->at(0)["task"].toInt()); }); w.type("i"); w.key(Qt::Key_Return, Qt::ControlModifier); w.key(Qt::Key_Return, Qt::ControlModifier); QTRY_VERIFY(w.open("importPlanPanel")); w.key(Qt::Key_Tab); w.key(Qt::Key_Return); QTest::qWait(60); qInfo() << w.openPanels() << w.said(); w.shot("criar-com-sessao"); CLEAN(w); }

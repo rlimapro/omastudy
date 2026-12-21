@@ -30,6 +30,7 @@ Panel {
         AppButton { id: startButton; visible: panel.startable; enabled: !backend.timer.active; primary: true; text: qsTr("Start"); key: "Enter"; onClicked: panel.accepted() },
         AppButton { id: topicButton; visible: panel.view.topic > 0; text: qsTr("Open the topic"); onClicked: { panel.close(); panel.app.openTopic(panel.view.topic) } },
         AppButton { visible: panel.view.topic > 0 && panel.material > 0; text: qsTr("Open the material"); onClicked: { panel.close(); library.open(panel.material) } },
+        AppButton { visible: panel.view.kind === "essay" && library.view.essays > 0; text: qsTr("Essay material"); onClicked: { panel.close(); panel.app.openMaterials(0, panel.view.title || "") } },
         AppButton { visible: (panel.view.url || "") !== ""; text: qsTr("Open the link"); onClicked: Qt.openUrlExternally(panel.view.url) }
     ]
 }

@@ -149,6 +149,10 @@
     "one": "%Ln pair",
     "other": "%Ln pairs"
   },
+  "%Ln PDFs for the essays: in the essay task of the day, and in Essays (L).": {
+    "one": "%Ln PDF for the essays: in the essay task of the day, and in Essays (L).",
+    "other": "%Ln PDFs for the essays: in the essay task of the day, and in Essays (L)."
+  },
   "%Ln PDFs read,": {
     "one": "%Ln PDF read,",
     "other": "%Ln PDFs read,"
@@ -396,6 +400,7 @@
   "Ends around %1.": "Ends around %1.",
   "Essay": "Essay",
   "essay": "essay",
+  "Essay material": "Essay material",
   "essay only": "essay only",
   "Essay only, out of the cycle.": "Essay only, out of the cycle.",
   "Essay prompts ready": "Essay prompts ready",
@@ -594,6 +599,7 @@
   "Mark what went badly": "Mark what went badly",
   "mastered": "mastered",
   "mastered it": "mastered it",
+  "Material": "Material",
   "material": "material",
   "Material removed from the topic.": "Material removed from the topic.",
   "Materials": "Materials",
@@ -650,6 +656,7 @@
   "No copies yet: the first is made on your next day.": "No copies yet: the first is made on your next day.",
   "no exam date": "no exam date",
   "no material": "no material",
+  "No material for the essays. A folder of it, read in Materials, shows here.": "No material for the essays. A folder of it, read in Materials, shows here.",
   "No material for this topic yet. N links one by hand.": "No material for this topic yet. N links one by hand.",
   "No material read yet. Materials, in the Syllabus (M), reads your folder.": "No material read yet. Materials, in the Syllabus (M), reads your folder.",
   "No mistakes found in the language.": "No mistakes found in the language.",
@@ -838,6 +845,7 @@
   "See the page": "See the page",
   "See the topics": "See the topics",
   "See the week": "See the week",
+  "See them": "See them",
   "Send": "Send",
   "Send it to Claude?": "Send it to Claude?",
   "Send to be marked": "Send to be marked",

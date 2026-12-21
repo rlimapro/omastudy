@@ -95,6 +95,14 @@ Item {
                 AppText { visible: (page.view.packages || []).length > 1; Layout.fillWidth: true; text: qsTr("Its PDFs come first. The others complement it, and say so."); muted: true; small: true; wrapMode: Text.Wrap }
             }
 
+            RowLayout {
+                visible: page.view.essays > 0
+                Layout.fillWidth: true
+                spacing: Ui.px(12)
+                AppText { Layout.fillWidth: true; text: qsTr("%Ln PDFs for the essays: in the essay task of the day, and in Essays (L).", "", page.view.essays || 0); wrapMode: Text.Wrap }
+                AppButton { text: qsTr("See them"); onClicked: page.app.openMaterials(0, "") }
+            }
+
             ColumnLayout {
                 visible: (page.view.subjects || []).length > 0 && page.view.asked > 0
                 Layout.fillWidth: true

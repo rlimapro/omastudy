@@ -162,7 +162,8 @@ Antes de criar o plano de outro concurso, o app mostra os assuntos em comum, os 
 
 - O app executa os programas oficiais `claude` e `codex`, já logados por você. Não faz login nem toca em credenciais, e não usa chave de API.
 - Os agentes rodam isolados e sem ferramentas. A exceção são os temas de atualidades, que só pesquisam na web.
-- Toda execução nasce de um clique seu. Ao atingir o limite da assinatura, a fila pausa e informa quando volta.
+- O Claude responde. Com o plano dele acima de 90%, ou no limite, o Codex responde no lugar, e o app avisa (configurável).
+- Toda execução nasce de um clique seu. Se nenhum dos dois puder responder, o app informa quando o limite volta.
 
 **Termos de uso:** nenhuma página oficial aprova este app em particular. Que o uso pessoal seja permitido é inferência, e o risco maior está no Codex. Se ele deixar de servir, o Claude assume; se nenhum servir, você copia o pedido e cola a resposta.
 

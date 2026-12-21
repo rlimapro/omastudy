@@ -73,7 +73,7 @@ Item {
                     AppText { Layout.fillWidth: true; visible: (page.it.reasoning || "") !== ""; text: qsTr("Your reasoning: %1").arg(page.it.reasoning || ""); muted: true; wrapMode: Text.Wrap }
                     AppButton { visible: (page.it.link || "") !== ""; bare: true; text: qsTr("Open the link"); onClicked: Qt.openUrlExternally(page.it.link) }
                 }
-                AppText { visible: (page.it.made || false) && !page.it.over; text: qsTr("made by Claude, not verified"); color: roles.warning; small: true }
+                AppText { visible: (page.it.made || false) && !page.it.over; text: qsTr("made by AI, not verified"); color: roles.warning; small: true }
                 AppText { visible: page.it.over || false; Layout.fillWidth: true; text: page.task ? qsTr("Now some new questions in your question bank, if there is time. Then log the review.") : qsTr("Cards and questions come back on their own days."); muted: true; wrapMode: Text.Wrap }
             }
         }

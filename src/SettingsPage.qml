@@ -118,6 +118,10 @@ Item {
             Switch_ { key: "autoBreak"; text: qsTr("Breaks start by themselves"); Layout.fillWidth: true }
             Switch_ { key: "autoFocus"; text: qsTr("Focuses start by themselves"); Layout.fillWidth: true }
 
+            Heading { text: qsTr("AI") }
+            Switch_ { key: "codex"; text: qsTr("Use Codex when Claude's plan is over 90%, or runs out"); Layout.fillWidth: true }
+            AppText { Layout.fillWidth: true; Layout.leftMargin: Ui.px(24); text: qsTr("What would go to Claude then goes to OpenAI, through the Codex installed here and your ChatGPT plan. The app says when it happens. If Codex can't answer, Claude does."); muted: true; small: true; wrapMode: Text.Wrap }
+
             Heading { text: qsTr("Notifications") }
             Switch_ { key: "notifyTimer"; text: qsTr("End of each focus and break"); Layout.fillWidth: true }
             Switch_ { key: "notifyStudy"; text: qsTr("Time to study, at each day's start, even with the app closed"); Layout.fillWidth: true }

@@ -151,6 +151,9 @@ int main(int argc, char *argv[]) {
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::refresh);
 
     const QString scripted = look ? qEnvironmentVariable("OMASTUDY_IMPORT") : QString();
+    auto allowCodex = [&backend] { Agent::codexAllowed = backend.currentSettings().codex; };
+    allowCodex();
+    QObject::connect(&backend, &Backend::settingsSaved, &backend, allowCodex);
     Agent claude;
     ScriptedAgent script(scripted);
     PortalFilePicker picker;

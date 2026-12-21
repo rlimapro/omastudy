@@ -79,7 +79,7 @@ Item {
                     Body { visible: page.it.standard || false; text: qsTr("The syllabus doesn't say how mistakes count, so this is the app's own rule."); muted: true; small: true }
                 }
                 Body { visible: (page.it.finished || false) && !page.it.marked && essays.busy === "" && essays.error === ""; text: qsTr("Saved, and not marked yet."); muted: true }
-                Body { visible: essays.busy === "grading"; text: qsTr("Claude is marking it, %1. You can leave this screen.").arg(Ui.clock(essays.seconds)); muted: true }
+                Body { visible: essays.busy === "grading"; text: qsTr("It is being marked, %1. You can leave this screen.").arg(Ui.clock(essays.seconds)); muted: true }
                 Body { visible: essays.error !== "" && (page.it.finished || false); text: essays.error; color: roles.warning }
                 Flow {
                     visible: page.it.finished || false

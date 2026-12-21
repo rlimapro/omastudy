@@ -58,6 +58,7 @@ QString prompt(const QString &task, const QString &field, const QString &documen
 Importer::Importer(Backend *backend, Agent *agent, FilePicker *picker, const QString &folder, Clock *clock, QObject *parent)
     : QObject(parent), m_backend(backend), m_agent(agent), m_picker(picker), m_folder(folder), m_clock(clock) {
     connect(m_agent, &Agent::answered, this, &Importer::answered);
+    connect(m_agent, &Agent::note, this, &Importer::toast);
     connect(m_agent, &Agent::failed, this, [this](const QString &code, qint64 resumeAt, const QString &) { failed(code, resumeAt); });
     connect(m_picker, &FilePicker::selected, this, &Importer::openFile);
     connect(m_picker, &FilePicker::failed, this, &Importer::toast);

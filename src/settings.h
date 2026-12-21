@@ -16,6 +16,7 @@ struct Settings {
     bool pomodoro = true;
     bool autoBreak = true, autoFocus = false;
     bool sound = true;
+    bool codex = true;  // when Claude's plan is nearly used up
     bool keepGoal = true;  // its reviews go on while another exam has the focus
     bool notifyTimer = true, notifyStudy = true, notifyEvening = true;
     QTime evening{21, 0};

@@ -66,6 +66,7 @@ const QMap<QString, Field> &fields() {
         f["pomodoro"] = flag(&Settings::pomodoro);
         f["autoBreak"] = flag(&Settings::autoBreak);
         f["autoFocus"] = flag(&Settings::autoFocus);
+        f["codex"] = flag(&Settings::codex);
         f["keepGoal"] = flag(&Settings::keepGoal);
         f["sound"] = flag(&Settings::sound);
         f["notifyTimer"] = flag(&Settings::notifyTimer);

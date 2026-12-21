@@ -54,6 +54,7 @@ QJsonArray scaled(const QJsonArray &from, double points) {
 
 Essays::Essays(Backend *backend, Agent *agent, Clock *clock, QObject *parent) : QObject(parent), m_backend(backend), m_agent(agent), m_clock(clock) {
     connect(m_agent, &Agent::answered, this, &Essays::answered);
+    connect(m_agent, &Agent::note, this, &Essays::toast);
     connect(m_agent, &Agent::failed, this, [this](const QString &code, qint64 resumeAt, const QString &) {
         if (m_busy.isEmpty())
             return;

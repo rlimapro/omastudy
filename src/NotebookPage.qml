@@ -51,7 +51,7 @@ Item {
             AppButton { visible: page.single && !page.here; text: page.it.fresh > 0 ? qsTr("Make it again with %Ln new mistakes", "", page.it.fresh) : qsTr("Ask Claude"); key: "G"; onClicked: page.app.askNotes() }
             AppButton { visible: page.single && list.count > 0; text: qsTr("Review this"); key: "V"; onClicked: page.study() }
             AppButton { visible: !page.single; text: qsTr("Find a topic"); key: "/"; onClicked: page.app.findTopic() }
-            AppText { visible: page.single && page.here; height: Ui.px(30); verticalAlignment: Text.AlignVCenter; text: qsTr("Claude is writing, %1").arg(Ui.clock(notebook.seconds)); muted: true }
+            AppText { visible: page.single && page.here; height: Ui.px(30); verticalAlignment: Text.AlignVCenter; text: qsTr("It is being written, %1").arg(Ui.clock(notebook.seconds)); muted: true }
             AppButton { visible: page.single && page.here; text: qsTr("Cancel"); onClicked: notebook.cancel() }
         }
         AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(10); visible: page.single && notebook.error !== ""; text: notebook.error; color: roles.warning; wrapMode: Text.Wrap }
@@ -93,7 +93,7 @@ Item {
                     // The one under the cursor opens in place.
                     AppText { width: parent.width; visible: page.single && item.on; text: page.single ? item.row.text || "" : ""; wrapMode: Text.Wrap }
                     AppText { width: parent.width; visible: page.single && item.on && text !== ""; text: [item.row.answer ? qsTr("Right: %1").arg(item.row.answer) : "", item.row.chosen ? qsTr("You marked: %1").arg(item.row.chosen) : "", item.row.reasoning ? qsTr("Your reasoning: %1").arg(item.row.reasoning) : ""].filter(t => t).join("\n"); muted: true; wrapMode: Text.Wrap }
-                    AppText { visible: page.single && item.on && (item.row.made || false); text: qsTr("made by Claude, not verified"); color: roles.warning; small: true }
+                    AppText { visible: page.single && item.on && (item.row.made || false); text: qsTr("made by AI, not verified"); color: roles.warning; small: true }
                 }
             }
         }

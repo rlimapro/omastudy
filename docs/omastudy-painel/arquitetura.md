@@ -835,3 +835,12 @@ Decidido com o usuário: edital novo do mesmo concurso **atualiza** o plano; out
 - **Configurações de planejamento** valem do dia seguinte em diante, no ciclo em andamento, sem criar outro (`everyPlanningSettingReachesTheNextDays`); o app avisa ao mudar.
 - **Widget:** segue o idioma do app (`~/.local/state/omastudy/language`), e não o do Omarchy.
 - **Chamada real:** 22 assuntos inventados do TJ-CE contra os 135 do BCB: 7 s, 9 pares, todos plausíveis; não ligou "Segurança do trabalho" nem o estatuto estadual.
+
+## Codex como reserva do Claude (20/12/2026, etapa 3)
+Regra pedida pelo usuário: com o plano do Claude **acima de 90%** naquele momento, o pedido vai para o Codex. Substitui a divisão por tarefa de I11.
+- **Medidor:** o do Omarchy, `~/.local/state/omarchy/agents/usage/claude.json`. Vale a janela mais cheia entre a de 5 horas e a semanal; janela já virada conta como zero; limites de um só modelo não contam. O app não lê credenciais nem consulta a Anthropic.
+- **Leitura velha:** com mais de 10 min, o app pede `omarchy-agent-usage-update --limits-only claude` (até 20 s), exceto se tiver menos de 30 min e estava abaixo de 70%. Sem medidor, vai para o Claude.
+- **Trocas:** se o Claude atinge o limite no meio, o mesmo pedido segue para o Codex. Se o Codex falha, volta ao Claude. Cada um tem uma tentativa; se os dois falham, a mensagem é a do limite do Claude. Outros erros do Claude não trocam.
+- **Codex:** só com login do ChatGPT (chave de API é recusada) e com o plano dele em até 90%. Sem ferramentas (I5); item diferente de mensagem, raciocínio ou, quando pedida, busca encerra o processo. `gpt-6-luna` no lugar de `sonnet`; no lugar de `opus`, o modelo padrão do CLI.
+- Configuração `codex`, ligada por padrão. O app avisa cada vez que o Codex responde.
+- Testes em `tests/agent_tests.cpp`, com programas falsos; o Codex real só com `OMASTUDY_REAL=1`.

@@ -109,6 +109,7 @@ private:
     int m_subject = 0;
     QSet<int> m_skipped;         // subjects with nothing to ask, this round
     QVariantMap m_view;
+    QString m_autoTried;  // the plan and its topics not looked for, last started for
     Opener m_opener;
 
     friend class MaterialsTests;

@@ -127,12 +127,13 @@ class MaterialsTests : public QObject {
                 if (line.startsWith("P")) {
                     const int n = line.mid(1).section(':', 0, 0).toInt();
                     const bool out = line.contains("Direito Civil") || line.contains("Discursivas");
-                    folders << QJsonObject{{"numero", n}, {"disciplinas", out ? QJsonArray{} : QJsonArray{1}}, {"discursiva", line.contains("Discursivas")}};
+                    const QJsonArray both = p.contains("\nD2:") && line.contains("Redes") ? QJsonArray{1, 2} : QJsonArray{1};
+                    folders << QJsonObject{{"numero", n}, {"disciplinas", out ? QJsonArray{} : both}, {"discursiva", line.contains("Discursivas")}};
                 }
             return {{"pastas", folders}};
         }
         QJsonArray topics;
-        for (const char *name : {"DNS", "TCP"}) {
+        for (const char *name : {"DNS", "TCP", "Kubernetes"}) {
             QJsonArray picks;
             for (const int m : numbered(p, "M", name))
                 picks << QJsonObject{{"numero", m}, {"parcial", false}};
@@ -303,6 +304,28 @@ private slots:
                 }
             }
         }
+    }
+
+    void anUpdatedSyllabusIsLookedForAtOnce() {
+        lay();
+        QVERIFY(finish());
+        const int asks = agent->asked.size();
+        writePdf(root->path() + "/BACEN/Redes/Aula 02_Apostila.pdf", {{"Aula 02", "Sumário", "1. Kubernetes ................ 2"}, body("Kubernetes")});
+        // The update brings a subject: the folders are asked again, and only
+        // its topic goes to be linked, without a word from the user.
+        app->setVisiting(true);
+        QVERIFY(app->paste("# Nuvem\nKubernetes\n", {}));
+        app->setVisiting(false);
+        QTRY_VERIFY_WITH_TIMEOUT(library->busy().isEmpty() && agent->asked.size() > asks, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(library->busy().isEmpty(), 20000);
+        QVERIFY(agent->asked[asks].prompt.contains("TAREFA: material_folders"));
+        const QVariantList kube = library->linksOf(topic("Kubernetes"));
+        QCOMPARE(kube.size(), 1);
+        QCOMPARE(kube[0].toMap()["section"].toString(), QString("Kubernetes"));
+        // The old topics keep their links and weren't asked again.
+        QCOMPARE(library->linksOf(topic("DNS")).size(), 2);
+        for (int i = asks + 1; i < agent->asked.size(); ++i)
+            QVERIFY(!agent->asked[i].prompt.contains("A1: DNS"));
     }
 
     void theUserSetsTheLinksRight() {

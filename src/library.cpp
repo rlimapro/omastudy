@@ -12,6 +12,7 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrl>
 #include <algorithm>
 
@@ -365,6 +366,19 @@ void Library::linkNext() {
         return;
     if (!plan || db()->value("SELECT COUNT(*) FROM plan_subjects WHERE plan_id = ?", {plan}).toInt() == 0)
         return stop("noplan");
+    // A syllabus with other subjects, after an update, asks again which
+    // folders go with which: a new subject would have none.
+    QStringList ids;
+    for (const Row &row : db()->rows("SELECT id FROM plan_subjects WHERE plan_id = ? ORDER BY id", {plan}))
+        ids << row["id"].toString();
+    const QString key = QString("materials_subjects:%1").arg(plan);
+    const QString known = QJsonDocument::fromJson(db()->value("SELECT value FROM app_state WHERE key = ?", {key}).toString().toUtf8()).object()["ids"].toString();
+    if (known != ids.join(',')) {
+        if (!known.isEmpty())
+            db()->run("DELETE FROM material_folders WHERE plan_id = ?", {plan});
+        db()->run("INSERT INTO app_state(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                  {key, QString::fromUtf8(QJsonDocument(QJsonObject{{"ids", ids.join(',')}}).toJson(QJsonDocument::Compact))});
+    }
     // First, which folders have to do with which subjects.
     QStringList missing;
     for (const Row &row : db()->rows("SELECT DISTINCT folder FROM material_files WHERE copy_of IS NULL AND trouble IS NULL AND folder NOT IN "
@@ -446,6 +460,7 @@ void Library::linkNext() {
         }
         return askSubject(subject, asking, sections, after);
     }
+    db()->run("INSERT INTO app_state(key, value) VALUES(?, 'true') ON CONFLICT(key) DO NOTHING", {QString("materials_linked:%1").arg(plan)});
     m_busy.clear();
     m_current.clear();
     refresh();
@@ -693,6 +708,20 @@ void Library::refresh() {
     view["read"] = db()->value("SELECT MAX(read_at) FROM material_files").toLongLong();
     m_view = view;
     emit changed();
+
+    // Topics that came with an update of the syllabus are looked for at once,
+    // once linking was done for the plan; only they go to Claude.
+    if (plan && m_busy.isEmpty() && db()->value("SELECT 1 FROM app_state WHERE key = ?", {QString("materials_linked:%1").arg(plan)}).toInt()) {
+        const int unchecked = db()->value("SELECT COUNT(DISTINCT t.id) FROM syllabus_items si JOIN plan_subjects ps ON ps.id = si.plan_subject_id "
+                                          "JOIN syllabus_item_topics st ON st.item_id = si.id JOIN topics t ON t.id = st.topic_id "
+                                          "WHERE ps.plan_id = ? AND si.removed_at IS NULL AND t.archived_at IS NULL "
+                                          "AND NOT EXISTS (SELECT 1 FROM material_checks c WHERE c.topic_id = t.id)", {plan}).toInt();
+        const QString tried = QString("%1:%2").arg(plan).arg(unchecked);
+        if (unchecked > 0 && tried != m_autoTried) {
+            m_autoTried = tried;
+            QTimer::singleShot(0, this, [this] { if (m_busy.isEmpty()) start(); });
+        }
+    }
 }
 
 QVariantList Library::linksOf(int topic) const {

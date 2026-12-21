@@ -38,6 +38,8 @@ Código: `src/library.{h,cpp}` (leitura, ligação, telas), `src/outline.{h,cpp}
 
 **M16. O que o Claude vê das disciplinas.** No passo das pastas vai a lista inteira de assuntos de cada disciplina (até 80). Com só o começo da lista, pastas como Desenvolvimento de Software (Java, Git, DLT) ficavam de fora numa rodada e entravam na outra. Na dúvida, o Claude inclui a disciplina, porque o passo seguinte confere parte por parte.
 
+**M17. Edital atualizado.** Quando uma retificação ou um edital novo muda o plano, os assuntos novos são procurados sozinhos, sem o usuário pedir, desde que o plano já tenha sido ligado uma vez; só eles vão ao Claude. Se mudaram as disciplinas, o passo das pastas é refeito (1 a 2 pedidos), porque uma disciplina nova não teria pasta. Assuntos que continuam no plano mantêm as ligações, inclusive as feitas à mão. Os que saem do edital somem das telas, e as ligações deles ficam guardadas caso voltem.
+
 ## Custo medido
 
 Rodada real de 21/12/2026, numa cópia do banco com o plano do BACEN (11 disciplinas, 131 assuntos) e a pasta Multimateriais (973 PDFs, 4,4 GB):

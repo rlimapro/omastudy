@@ -374,6 +374,57 @@ private slots:
         QCOMPARE(w.backend.database()->value("SELECT exam_on FROM plans WHERE is_active = 1").toString(), QString("2027-06-20"));
         CLEAN(w);
     }
+    // The plan may wait: its screens say how to make it, and the materials
+    // can be read meanwhile, from the menu.
+    void startingWithoutAPlan() {
+        Win w([](Win &w) { w.backend.setState("welcome", 3); });
+        QCOMPARE(w.screen(), QString("welcome"));
+        QVERIFY(w.it("skip")->property("visible").toBool());
+        QMetaObject::invokeMethod(w.window, "skipWelcome");
+        QCOMPARE(w.screen(), QString("today"));
+        QCOMPARE(w.window->property("shown").toString(), QString("noplan"));
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("sem-plano");
+        for (const char *n : {"2", "3", "4", "5", "1"}) {
+            w.type(n);
+            QCOMPARE(w.window->property("shown").toString(), QString("noplan"));
+            QVERIFY(w.it("importNotice")->property("visible").toBool());
+        }
+        // Keys of the plan's screens do nothing here.
+        w.type("dartxh"); QTest::qWait(30); QCOMPARE(w.openPanels(), QString());
+        // Materials, with its folder to change in place.
+        w.type("6"); QCOMPARE(w.screen(), QString("materials"));
+        QCOMPARE(w.it("materialsFolder")->property("text").toString(), w.library->folder());
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("sem-plano-materiais");
+        const QString other = w.dir.path() + "/outra";
+        w.type("e"); QTRY_VERIFY(w.it("materialsFolder")->property("activeFocus").toBool());
+        w.type(other); w.key(Qt::Key_Return);
+        QCOMPARE(w.library->folder(), other);
+        w.key(Qt::Key_Escape);
+        QVERIFY(!w.it("materialsFolder")->property("activeFocus").toBool());
+        // The loading bar, as it is while the PDFs are read.
+        QObject *loading = w.it("materialsLoading");
+        loading->setProperty("total", 40); loading->setProperty("done", 12); loading->setProperty("secondsLeft", 95); loading->setProperty("running", true);
+        qobject_cast<QQuickItem *>(loading)->parentItem()->setVisible(true);
+        QVERIFY(loading->property("visible").toBool());
+        QCOMPARE(loading->property("remaining").toInt(), 95);
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("carregando");
+        loading->setProperty("running", false);
+        qobject_cast<QQuickItem *>(loading)->parentItem()->setVisible(false);
+        w.type("7"); QCOMPARE(w.screen(), QString("settings"));
+        w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("materials"));
+        w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("today"));
+        // Enter imports the notice; or back to the welcome, to write the plan.
+        w.key(Qt::Key_Return); QCOMPARE(w.screen(), QString("import"));
+        w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("today"));
+        QMetaObject::invokeMethod(w.window, "makePlan");
+        QCOMPARE(w.screen(), QString("welcome"));
+        QVERIFY(w.it("skip")->property("visible").toBool());
+        // A plan made from there opens the app as always.
+        w.plan();
+        QVERIFY(w.screen() != "welcome");
+        QVERIFY(w.window->property("shown").toString() != "noplan");
+        CLEAN(w);
+    }
     void materialsFromTheKeyboard() {
         QList<int> pages;
         Win w([&](Win &w) {

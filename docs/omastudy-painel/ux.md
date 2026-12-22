@@ -117,6 +117,8 @@ Versão final, 19/12/2026. Só decisões em vigor, já com `arbitragem.md` aplic
 | U61 | **Escrever:** nível 3. Enunciado em cima ou à esquerda, texto, linhas estimadas e tempo. Sem corretor ortográfico, como na prova. Salva sozinho. `Ctrl+Space` pausa, `Ctrl+Enter` conclui e envia para correção, `Esc` volta com rascunho. |
 | U62 | **Correção:** nota estimada e conta aberta, aspectos com pontos, erros marcados no texto, a conferir, melhorias. `Del` recusa um erro, `N` escreve nova versão. Sem agente, o texto fica salvo e vale "Copiar pedido". |
 | U63 | Na lista de Hoje, discursiva usa a forma ▬, com a cor `kindMock` e o nome. Sem tema escolhido, `Space` abre a escolha antes de iniciar. |
+| U64 | **Sem plano (22/12/2026):** o passo 3 das boas-vindas tem "Pular por agora". O app abre normalmente; Hoje, Trilha, Edital, Desempenho e Caderno mostram "Ainda não há um plano", com Importar o edital (`Enter`), Escrever o plano (volta ao passo 3) e Ler os materiais (`6`). As teclas próprias dessas telas ficam desligadas. No pé do menu, "Sem plano ainda · Importar o edital". |
+| U65 | **Carregamento com estimativa:** tarefa demorada mostra barra, tempo gasto e "faltam cerca de X". Leitura e ligação de materiais estimam pelo ritmo; as tarefas do Claude (importação, correção, temas, caderno, ordem) pela média das últimas vezes de cada tipo (`app_state` `took:<tipo>`), com um palpite até a primeira. Passou do esperado: "demorando mais que o normal". A barra para em 95% até terminar. |
 
 ### 1.8 Fora da primeira versão
 
@@ -547,7 +549,7 @@ flowchart TD
 
 | Tecla | Ação | Etapa | Com painel | Digitando |
 |---|---|---|---|---|
-| `1` a `4`, e `5` na 2 | Trocar de aba | 1a | Desligada | Dígito |
+| `1` a `5` | Trocar de aba; `6` Materiais, `7` Configurações (22/12/2026) | 1a | Desligada | Dígito |
 | `Space` | Iniciar, pausar, continuar | 1a | Controle focado | Espaço |
 | `Esc` | Voltar um nível | 1a | Fecha | Painel: fecha. Tela: desfaz a edição |
 | `P` | Planos | 1a | Desligada | Letra |
@@ -570,6 +572,8 @@ flowchart TD
 | Trilhas de base | `Enter` abrir aula · `N` aula · `Shift+N` trilha · `E` `Del` · `Shift+↑/↓` ordem das aulas · `B` voltar |
 | Desempenho | `Tab` entre seções · setas · `Enter` abrir · `S` lançar simulado (1b) · `D` discursivas (1d) |
 | Discursivas | `↑/↓` · `Enter` abrir · `N` tema próprio · `M` sugerir temas · `E` `Del` |
+| Materiais | `Space` ler, pausar, continuar · `E` mudar a pasta · `↑/↓` `Enter` assuntos para ver |
+| Sem plano | `Enter` importar o edital · `6` materiais (as telas do plano mostram como criá-lo) |
 | Escrever | `Ctrl+Space` pausar · `Ctrl+Enter` concluir e enviar · `Esc` voltar |
 | Correção | `↑/↓` entre erros · `Del` recusar erro · `N` nova versão · `Esc` |
 | Conteúdo | `←/→` lista · `↑/↓` · `Enter` abrir · `N` `E` `Del` · `M` gerar material · `/` buscar |

@@ -25,8 +25,14 @@ ApplicationWindow {
     // Between the backend and the screen, so that a change elsewhere in the backend isn't one of screen.
     readonly property bool failed: !!backend.failure
     readonly property bool planned: backend.hasPlan
-    readonly property string screen_: failed ? "failure" : !planned ? (over === "import" || over === "settings" ? over : "welcome") : over || page
+    // The welcome may be left for later: the app opens without a plan, and
+    // its screens say how to make one.
+    property bool skipped: backend.state("welcomeSkipped") === true
+    readonly property string screen_: failed ? "failure" : !planned && !skipped ? (over === "import" || over === "settings" || over === "materials" ? over : "welcome") : over || page
     readonly property bool ready: screen_ !== "failure" && screen_ !== "welcome"
+    // What is drawn: without a plan, a screen of the plan says how to make one.
+    readonly property bool bare: ready && !planned && !["settings", "import", "materials"].includes(screen_)
+    readonly property string shown: bare ? "noplan" : screen_
     readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, orderPanel, materialsPanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -38,6 +44,8 @@ ApplicationWindow {
     onVisitingChanged: backend.setVisiting(visiting)
     onScreen_Changed: {
         ground.forceActiveFocus()
+        if (bare)
+            return
         if (screen_ === "setup")
             setupPage.load()
         else if (screen_ === "settings")
@@ -54,6 +62,19 @@ ApplicationWindow {
             todayPage.toNext()
     }
 
+    function skipWelcome() {
+        backend.setState("welcomeSkipped", true)
+        skipped = true
+        go("today")
+    }
+    // Back to the welcome's last step, to write the plan.
+    function makePlan() {
+        backend.setState("welcomeSkipped", false)
+        backend.setState("welcome", 3)
+        skipped = false
+        go("today")
+    }
+    function openMaterialsPage() { if (screen_ !== "materials") push("materials") }
     function go(name) {
         page = name  // first: closing what is over a page would pass through it
         stack = []
@@ -89,6 +110,8 @@ ApplicationWindow {
 
     // --- what the keys and the buttons do
     function space() {
+        if (bare)
+            return push("import")
         if (backend.timer.active)
             return backend.timer.toggle()
         if (screen_ === "materials")
@@ -200,6 +223,8 @@ ApplicationWindow {
             todayPage.toNext()
     }
     function enter() {
+        if (bare)
+            return push("import")
         if (screen_ === "today") {
             const row = todayPage.row
             if (studies(row))
@@ -328,9 +353,13 @@ ApplicationWindow {
         what(row)
     }
     function move(by) {
+        if (bare)
+            return
         ({ today: todayPage, trail: trailPage, syllabus: syllabusPage, progress: progressPage, topic: topicPage, import: importPage, lessons: lessonsPage, materials: materialsPage, essays: essaysPage, essay: essayPage, compare: comparePage, notebook: notebookPage, notes: notesPage, study: studyPage })[screen_]?.move(by)
     }
     function sideways(by) {
+        if (bare)
+            return
         if (screen_ === "trail")
             trailPage.open(by > 0)
         else if (screen_ === "progress")
@@ -367,16 +396,16 @@ ApplicationWindow {
 
     // --- keys. Every one also has a button or an item to click.
     component Key: Shortcut { enabled: win.ready && win.free }
-    component TodayKey: Key { enabled: win.ready && win.free && win.screen_ === "today" }
-    component TrailKey: Key { enabled: win.ready && win.free && win.screen_ === "trail" }
-    component SyllabusKey: Key { enabled: win.ready && win.free && win.screen_ === "syllabus" }
+    component TodayKey: Key { enabled: win.ready && win.free && win.shown === "today" }
+    component TrailKey: Key { enabled: win.ready && win.free && win.shown === "trail" }
+    component SyllabusKey: Key { enabled: win.ready && win.free && win.shown === "syllabus" }
 
-    Key { sequence: "1"; enabled: win.planned && win.ready && win.free && win.screen_ !== "study"; onActivated: win.go("today") }
-    Key { sequence: "2"; enabled: win.planned && win.ready && win.free && win.screen_ !== "study"; onActivated: win.go("trail") }
-    Key { sequence: "3"; enabled: win.planned && win.ready && win.free && win.screen_ !== "study"; onActivated: win.go("syllabus") }
-    Key { sequence: "4"; enabled: win.planned && win.ready && win.free && win.screen_ !== "study"; onActivated: win.go("progress") }
-    Key { sequence: "5"; enabled: win.planned && win.ready && win.free; onActivated: win.go("notebook") }
-    component StudyKey: Shortcut { enabled: win.ready && win.free && win.screen_ === "study" }
+    Key { sequence: "1"; enabled: win.ready && win.free && win.shown !== "study"; onActivated: win.go("today") }
+    Key { sequence: "2"; enabled: win.ready && win.free && win.shown !== "study"; onActivated: win.go("trail") }
+    Key { sequence: "3"; enabled: win.ready && win.free && win.shown !== "study"; onActivated: win.go("syllabus") }
+    Key { sequence: "4"; enabled: win.ready && win.free && win.shown !== "study"; onActivated: win.go("progress") }
+    Key { sequence: "5"; enabled: win.ready && win.free; onActivated: win.go("notebook") }
+    component StudyKey: Shortcut { enabled: win.ready && win.free && win.shown === "study" }
     StudyKey { sequence: "1"; onActivated: studyPage.rate(1) }
     StudyKey { sequence: "2"; onActivated: studyPage.rate(2) }
     StudyKey { sequence: "3"; onActivated: studyPage.rate(3) }
@@ -385,7 +414,8 @@ ApplicationWindow {
     Key { sequence: "Return"; onActivated: win.enter() }
     Key { sequence: "Enter"; onActivated: win.enter() }
     Key { sequence: "P"; enabled: win.planned && win.ready && win.free; onActivated: plansPanel.open() }
-    Key { sequence: "6"; onActivated: win.openSettings() }
+    Key { sequence: "6"; enabled: win.ready && win.free && win.shown !== "study"; onActivated: win.openMaterialsPage() }
+    Key { sequence: "7"; enabled: win.ready && win.free && win.shown !== "study"; onActivated: win.openSettings() }
     Key { sequence: ","; onActivated: win.openSettings() }
     Key { sequence: "Up"; onActivated: win.move(-1) }
     Key { sequence: "Down"; onActivated: win.move(1) }
@@ -393,26 +423,26 @@ ApplicationWindow {
     Key { sequence: "Right"; onActivated: win.sideways(Qt.application.layoutDirection === Qt.RightToLeft ? -1 : 1) }
     Key { sequence: "?"; onActivated: shortcutsPanel.open() }
     Key { sequence: "I"; onActivated: win.push("import") }
-    Key { sequence: "Ctrl+Z"; onActivated: win.screen_ === "import" ? importer.undo() : backend.undo() }
+    Key { sequence: "Ctrl+Z"; onActivated: win.shown === "import" ? importer.undo() : backend.undo() }
     Key { sequence: "Ctrl+Shift+Z"; onActivated: backend.redo() }
     Shortcut { sequence: "F1"; enabled: win.ready && !win.panelOpen; onActivated: shortcutsPanel.open() }
     Shortcut { sequence: "Escape"; enabled: !win.panelOpen; onActivated: win.back() }
     Shortcut { sequence: "Q"; enabled: win.free; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+Return"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import" || win.screen_ === "syllabus" || win.screen_ === "mock" || win.screen_ === "essay"); onActivated: win.saveForm() }
-    Shortcut { sequence: "Ctrl+Enter"; enabled: !win.panelOpen && (win.screen_ === "welcome" || win.screen_ === "setup" || win.screen_ === "import" || win.screen_ === "syllabus" || win.screen_ === "mock" || win.screen_ === "essay"); onActivated: win.saveForm() }
+    Shortcut { sequence: "Ctrl+Return"; enabled: !win.panelOpen && (win.shown === "welcome" || win.shown === "setup" || win.shown === "import" || win.shown === "syllabus" || win.shown === "mock" || win.shown === "essay"); onActivated: win.saveForm() }
+    Shortcut { sequence: "Ctrl+Enter"; enabled: !win.panelOpen && (win.shown === "welcome" || win.shown === "setup" || win.shown === "import" || win.shown === "syllabus" || win.shown === "mock" || win.shown === "essay"); onActivated: win.saveForm() }
 
     TodayKey { sequence: "D"; onActivated: if (todayPage.row && todayPage.row.task) taskPanel.openFor(todayPage.row.task, 0) }
-    Key { sequence: "R"; enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "topic"); onActivated: win.logHere() }
+    Key { sequence: "R"; enabled: win.ready && win.free && (win.shown === "today" || win.shown === "topic"); onActivated: win.logHere() }
     TodayKey { sequence: "A"; onActivated: win.onTask(row => backend.postpone(row.task)) }
     TodayKey { sequence: "X"; onActivated: win.onTask(row => backend.skip(row.task)) }
     TodayKey { sequence: "T"; onActivated: win.onTask(row => row.kind === "review" ? win.say(qsTr("A review can only be postponed.")) : swapPanel.openFor(row.task)) }
     TodayKey { sequence: "Ctrl+R"; onActivated: backend.replanToday() }
     Key {
         sequence: "F"
-        enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "trail")
+        enabled: win.ready && win.free && (win.shown === "today" || win.shown === "trail")
         onActivated: {
-            if (win.screen_ === "today")
+            if (win.shown === "today")
                 win.onTask(row => row.pinned && backend.unpinTask(row.task))
             else if (trailPage.turn)
                 backend.pin(trailPage.turn.turn, 0)
@@ -420,21 +450,21 @@ ApplicationWindow {
     }
     Key {
         sequence: "H"
-        enabled: win.ready && win.free && (win.screen_ === "today" || win.screen_ === "trail")
-        onActivated: win.openHours(win.screen_ === "trail" && trailPage.row ? trailPage.row.date : backend.today.date)
+        enabled: win.ready && win.free && (win.shown === "today" || win.shown === "trail")
+        onActivated: win.openHours(win.shown === "trail" && trailPage.row ? trailPage.row.date : backend.today.date)
     }
     TrailKey { sequence: "Shift+Left"; onActivated: if (trailPage.turn) backend.pin(trailPage.turn.turn, -1) }
     TrailKey { sequence: "Shift+Right"; onActivated: if (trailPage.turn) backend.pin(trailPage.turn.turn, 1) }
     TrailKey { sequence: "M"; onActivated: backend.trailFar = !backend.trailFar }
 
-    readonly property bool checking: ready && free && screen_ === "import" && importer.step === "draft"
+    readonly property bool checking: ready && free && shown === "import" && importer.step === "draft"
     Shortcut { sequence: "U"; enabled: win.checking; onActivated: importPage.pending() }
     Shortcut { sequence: "E"; enabled: win.checking; onActivated: importPage.edit() }
     Shortcut { sequence: "N"; enabled: win.checking; onActivated: importPage.add() }
     Shortcut { sequence: "Delete"; enabled: win.checking; onActivated: importPage.remove() }
-    Shortcut { sequence: "O"; enabled: win.ready && win.free && win.screen_ === "import"; onActivated: importPage.original() }
+    Shortcut { sequence: "O"; enabled: win.ready && win.free && win.shown === "import"; onActivated: importPage.original() }
 
-    readonly property bool levels: ready && free && (screen_ === "syllabus" || screen_ === "topic")
+    readonly property bool levels: ready && free && (shown === "syllabus" || shown === "topic")
     Shortcut { sequence: "+"; enabled: win.levels; onActivated: win.level(1) }
     Shortcut { sequence: "="; enabled: win.levels; onActivated: win.level(1) }
     Shortcut { sequence: "-"; enabled: win.levels; onActivated: win.level(-1) }
@@ -448,24 +478,24 @@ ApplicationWindow {
     SyllabusKey { sequence: "Shift+Down"; onActivated: syllabusPage.shift(1) }
     SyllabusKey { sequence: "C"; onActivated: win.push("setup") }
     SyllabusKey { sequence: "B"; onActivated: win.push("lessons") }
-    Key { sequence: "S"; enabled: win.ready && win.free && win.screen_ === "progress"; onActivated: win.openMock(0) }
-    Shortcut { sequence: "Ctrl+C"; enabled: win.ready && win.free && win.screen_ === "mock"; onActivated: mockPage.copy() }
-    Key { sequence: "D"; enabled: win.ready && win.free && win.screen_ === "progress"; onActivated: win.openEssays(0) }
-    component EssaysKey: Key { enabled: win.ready && win.free && win.screen_ === "essays" }
+    Key { sequence: "S"; enabled: win.ready && win.free && win.shown === "progress"; onActivated: win.openMock(0) }
+    Shortcut { sequence: "Ctrl+C"; enabled: win.ready && win.free && win.shown === "mock"; onActivated: mockPage.copy() }
+    Key { sequence: "D"; enabled: win.ready && win.free && win.shown === "progress"; onActivated: win.openEssays(0) }
+    component EssaysKey: Key { enabled: win.ready && win.free && win.shown === "essays" }
     EssaysKey { sequence: "M"; onActivated: essaysPage.suggest() }
     EssaysKey { sequence: "N"; onActivated: essaysPage.add() }
     EssaysKey { sequence: "Delete"; onActivated: essaysPage.remove() }
-    Key { sequence: "N"; enabled: win.ready && win.free && win.screen_ === "essay"; onActivated: essayPage.again() }
-    Shortcut { sequence: "Ctrl+Space"; enabled: win.ready && !win.panelOpen && win.screen_ === "essay" && backend.timer.active; onActivated: backend.timer.toggle() }
-    Key { sequence: "B"; enabled: win.ready && win.free && win.screen_ === "topic"; onActivated: win.openNotes(topicPage.topic) }
-    component NotesKey: Key { enabled: win.ready && win.free && win.screen_ === "notes" }
+    Key { sequence: "N"; enabled: win.ready && win.free && win.shown === "essay"; onActivated: essayPage.again() }
+    Shortcut { sequence: "Ctrl+Space"; enabled: win.ready && !win.panelOpen && win.shown === "essay" && backend.timer.active; onActivated: backend.timer.toggle() }
+    Key { sequence: "B"; enabled: win.ready && win.free && win.shown === "topic"; onActivated: win.openNotes(topicPage.topic) }
+    component NotesKey: Key { enabled: win.ready && win.free && win.shown === "notes" }
     NotesKey { sequence: "N"; onActivated: win.attach(notebook.current.topic, 0) }
     NotesKey { sequence: "Shift+N"; onActivated: win.newCard() }
     NotesKey { sequence: "G"; onActivated: win.askNotes() }
     NotesKey { sequence: "V"; onActivated: notesPage.study() }
     NotesKey { sequence: "E"; onActivated: notesPage.enter() }
     NotesKey { sequence: "Delete"; onActivated: notesPage.remove() }
-    component LessonKey: Key { enabled: win.ready && win.free && win.screen_ === "lessons" }
+    component LessonKey: Key { enabled: win.ready && win.free && win.shown === "lessons" }
     LessonKey { sequence: "B"; onActivated: win.back() }
     LessonKey { sequence: "N"; onActivated: lessonsPage.add() }
     LessonKey { sequence: "Shift+N"; onActivated: win.editLesson("newTrack", {}) }
@@ -476,10 +506,11 @@ ApplicationWindow {
     LessonKey { sequence: "Shift+Down"; onActivated: lessonsPage.shift(1) }
     TodayKey { sequence: "M"; onActivated: win.materialsHere() }
     SyllabusKey { sequence: "M"; onActivated: win.push("materials") }
-    Key { sequence: "M"; enabled: win.ready && win.free && win.screen_ === "topic"; onActivated: win.materialsHere() }
-    Key { sequence: "L"; enabled: win.ready && win.free && win.screen_ === "essays"; onActivated: win.materialsHere() }
+    Key { sequence: "E"; enabled: win.ready && win.free && win.shown === "materials"; onActivated: materialsPage.editFolder() }
+    Key { sequence: "M"; enabled: win.ready && win.free && win.shown === "topic"; onActivated: win.materialsHere() }
+    Key { sequence: "L"; enabled: win.ready && win.free && win.shown === "essays"; onActivated: win.materialsHere() }
     SyllabusKey { sequence: "/"; onActivated: { searchPanel.notes = false; searchPanel.open() } }
-    Key { sequence: "/"; enabled: win.ready && win.free && win.screen_ === "notebook"; onActivated: win.findTopic() }
+    Key { sequence: "/"; enabled: win.ready && win.free && win.shown === "notebook"; onActivated: win.findTopic() }
 
     // What the footer and the list of shortcuts say about each screen.
     readonly property var screenKeys: ({
@@ -604,14 +635,20 @@ ApplicationWindow {
         materials: [
             { key: "Space", text: library.busy === "reading" || library.busy === "linking" ? qsTr("Pause") : qsTr("Read the folder"), run: () => materialsPage.run() },
             { key: "Enter", text: qsTr("Open"), run: () => enter() },
+            { key: "E", text: qsTr("Change the folder"), run: () => materialsPage.editFolder() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
+        ],
+        noplan: [
+            { key: "Enter", text: qsTr("Import the notice"), run: () => push("import") },
+            { key: "6", text: qsTr("Materials"), run: () => openMaterialsPage() },
+            { key: "7", text: qsTr("Settings"), run: () => openSettings() }
         ],
         setup: [{ key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
         settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
     })
-    readonly property var offered: ({ materials: ["Space"], trail: ["M"], syllabus: ["O"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
+    readonly property var offered: ({ materials: ["Space", "E"], noplan: ["Enter", "6"], trail: ["M"], syllabus: ["O"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
     readonly property var globalKeys: [
-        { key: "1 2 3 4 5 6", text: qsTr("Change screens") },
+        { key: "1 2 3 4 5 6 7", text: qsTr("Change screens") },
         { key: "Space", text: qsTr("Start, pause or resume") },
         { key: "Enter", text: qsTr("In Today, log the session") },
         { key: "P", text: qsTr("Plans") },
@@ -649,7 +686,7 @@ ApplicationWindow {
             anchors.left: menu.right
             anchors.right: parent.right
             height: visible ? Math.max(words.implicitHeight, dismiss.implicitHeight) + Ui.px(14) : 0
-            visible: (backend.notice.text || "") !== "" && win.screen_ !== "failure"
+            visible: (backend.notice.text || "") !== "" && win.shown !== "failure"
             color: roles.card
             AppText {
                 id: words
@@ -670,7 +707,7 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 bare: true
                 text: qsTr("Close")
-                key: win.screen_ === "today" ? "Esc" : ""
+                key: win.shown === "today" ? "Esc" : ""
                 onClicked: backend.dismissNotice()
             }
         }
@@ -688,23 +725,24 @@ ApplicationWindow {
             anchors.horizontalCenter: pane.horizontalCenter
             width: menu.visible ? Math.min(pane.width, Ui.measure) : pane.width
             // Kept alive rather than loaded, so each remembers where it was.
-            TodayPage { id: todayPage; app: win; anchors.fill: parent; visible: win.screen_ === "today" }
-            TrailPage { id: trailPage; app: win; anchors.fill: parent; visible: win.screen_ === "trail" }
-            SyllabusPage { id: syllabusPage; app: win; anchors.fill: parent; visible: win.screen_ === "syllabus" }
-            ProgressPage { id: progressPage; app: win; anchors.fill: parent; visible: win.screen_ === "progress" }
-            TopicPage { id: topicPage; app: win; anchors.fill: parent; visible: win.screen_ === "topic" }
-            PlanSetupPage { id: setupPage; app: win; anchors.fill: parent; visible: win.screen_ === "setup" }
-            SettingsPage { id: settingsPage; app: win; anchors.fill: parent; visible: win.screen_ === "settings" }
-            ComparePage { id: comparePage; app: win; anchors.fill: parent; visible: win.screen_ === "compare" }
-            ImportPage { id: importPage; app: win; anchors.fill: parent; visible: win.screen_ === "import" }
-            MockPage { id: mockPage; app: win; anchors.fill: parent; visible: win.screen_ === "mock" }
-            MaterialsPage { id: materialsPage; app: win; anchors.fill: parent; visible: win.screen_ === "materials" }
-            LessonsPage { id: lessonsPage; app: win; anchors.fill: parent; visible: win.screen_ === "lessons" }
-            EssaysPage { id: essaysPage; app: win; anchors.fill: parent; visible: win.screen_ === "essays" }
-            EssayPage { id: essayPage; app: win; anchors.fill: parent; visible: win.screen_ === "essay" }
-            NotebookPage { id: notebookPage; app: win; anchors.fill: parent; visible: win.screen_ === "notebook" }
-            NotebookPage { id: notesPage; app: win; single: true; anchors.fill: parent; visible: win.screen_ === "notes" }
-            StudyPage { id: studyPage; app: win; anchors.fill: parent; visible: win.screen_ === "study" }
+            TodayPage { id: todayPage; app: win; anchors.fill: parent; visible: win.shown === "today" }
+            TrailPage { id: trailPage; app: win; anchors.fill: parent; visible: win.shown === "trail" }
+            SyllabusPage { id: syllabusPage; app: win; anchors.fill: parent; visible: win.shown === "syllabus" }
+            ProgressPage { id: progressPage; app: win; anchors.fill: parent; visible: win.shown === "progress" }
+            TopicPage { id: topicPage; app: win; anchors.fill: parent; visible: win.shown === "topic" }
+            PlanSetupPage { id: setupPage; app: win; anchors.fill: parent; visible: win.shown === "setup" }
+            SettingsPage { id: settingsPage; app: win; anchors.fill: parent; visible: win.shown === "settings" }
+            ComparePage { id: comparePage; app: win; anchors.fill: parent; visible: win.shown === "compare" }
+            ImportPage { id: importPage; app: win; anchors.fill: parent; visible: win.shown === "import" }
+            MockPage { id: mockPage; app: win; anchors.fill: parent; visible: win.shown === "mock" }
+            MaterialsPage { id: materialsPage; app: win; anchors.fill: parent; visible: win.shown === "materials" }
+            LessonsPage { id: lessonsPage; app: win; anchors.fill: parent; visible: win.shown === "lessons" }
+            EssaysPage { id: essaysPage; app: win; anchors.fill: parent; visible: win.shown === "essays" }
+            EssayPage { id: essayPage; app: win; anchors.fill: parent; visible: win.shown === "essay" }
+            NotebookPage { id: notebookPage; app: win; anchors.fill: parent; visible: win.shown === "notebook" }
+            NotebookPage { id: notesPage; app: win; single: true; anchors.fill: parent; visible: win.shown === "notes" }
+            StudyPage { id: studyPage; app: win; anchors.fill: parent; visible: win.shown === "study" }
+            NoPlanPage { id: noPlanPage; app: win; place: win.screen_; anchors.fill: parent; visible: win.shown === "noplan" }
             WelcomePage { id: welcomePage; app: win; anchors.fill: parent; visible: win.screen_ === "welcome" }
             FailurePage { app: win; anchors.fill: parent; visible: win.screen_ === "failure" }
         }
@@ -749,7 +787,7 @@ ApplicationWindow {
                 spacing: Ui.px(20)
                 Repeater {
                     // Not what a button on the page already offers.
-                    model: (win.screenKeys[win.screen_] || []).filter(k => !(win.offered[win.screen_] || []).includes(k.key)).slice(0, Ui.wide ? 5 : Ui.narrow ? 2 : 4)
+                    model: (win.screenKeys[win.shown] || []).filter(k => !(win.offered[win.shown] || []).includes(k.key)).slice(0, Ui.wide ? 5 : Ui.narrow ? 2 : 4)
                     delegate: AppButton {
                         required property var modelData
                         focusPolicy: Qt.NoFocus
@@ -783,5 +821,5 @@ ApplicationWindow {
     NotePanel { id: notePanel; objectName: "notePanel"; app: win }
     OrderPanel { id: orderPanel; objectName: "orderPanel" }
     AskPanel { id: askPanel; objectName: "askPanel" }
-    ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.screen_] || []; everywhere: win.globalKeys }
+    ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.shown] || []; everywhere: win.globalKeys }
 }

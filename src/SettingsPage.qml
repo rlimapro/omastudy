@@ -160,7 +160,7 @@ Item {
                     }
                 }
                 AppText { visible: library.problem !== ""; Layout.fillWidth: true; text: library.problem; color: roles.warning; small: true; wrapMode: Text.Wrap }
-                AppButton { visible: backend.hasPlan; text: qsTr("See the materials"); onClicked: page.app.push("materials") }
+                AppButton { text: qsTr("See the materials"); onClicked: page.app.openMaterialsPage() }
             }
 
             Part {

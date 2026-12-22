@@ -24,6 +24,8 @@ class Library : public QObject {
     Q_PROPERTY(int done READ done NOTIFY progressed)
     Q_PROPERTY(int total READ total NOTIFY progressed)
     Q_PROPERTY(QString current READ current NOTIFY progressed)
+    // Seconds still to go, by the pace so far; -1 while it can't be told.
+    Q_PROPERTY(int left READ left NOTIFY progressed)
     // What keeps the folder from being of use, said for the user, or "".
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     Q_PROPERTY(QVariantMap view READ view NOTIFY changed)
@@ -38,6 +40,7 @@ public:
     int done() const { return m_done; }
     int total() const { return m_total; }
     QString current() const { return m_current; }
+    int left() const;
     QString problem() const;
     QVariantMap view() const { return m_view; }
 
@@ -82,6 +85,10 @@ private:
         bool laidOut = false;
     };
     bool following() const;
+    bool linked() const;          // the plan's topics were looked for once
+    qint64 checkedAt() const;     // the last time the folder was read
+    void begin(bool automatic);
+    void progress();
     void settled();
     void watch();
     void readNext();
@@ -119,6 +126,14 @@ private:
     QTimer m_settle;
     int m_settleMs = 30000;
     bool m_askedThisRun = false;
+    bool m_automatic = false;     // started by the folder or the syllabus, not the user
+    QTimer m_tick;
+    QElapsedTimer m_phase;
+    QString m_phaseOf;
+    QPair<int, int> m_counted{-1, -1};
+    qint64 m_leftMs = -1, m_leftFrom = 0;
+    // Before the first subject is done, a subject takes about this.
+    static constexpr qint64 GuessPerSubjectMs = 20000;
     QString m_autoTried;  // the plan and its topics not looked for, last started for
     Opener m_opener;
 

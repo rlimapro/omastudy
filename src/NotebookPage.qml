@@ -46,7 +46,7 @@ Item {
             AppButton { text: qsTr("Attach questions"); key: "N"; onClicked: page.app.attach(page.it.topic, 0) }
             AppButton { text: qsTr("New card"); key: "Shift+N"; onClicked: page.app.newCard() }
             AppButton { visible: !page.here; text: page.it.fresh > 0 ? qsTr("Make it again with %Ln new mistakes", "", page.it.fresh) : qsTr("Ask Claude"); key: "G"; onClicked: page.app.askNotes() }
-            AppText { visible: page.here; height: Ui.px(32); verticalAlignment: Text.AlignVCenter; text: qsTr("It is being written, %1").arg(Ui.clock(notebook.seconds)); muted: true }
+            Loading { running: page.here; kind: "notebook-" + notebook.busy; guess: 60; failed: notebook.error !== ""; name: qsTr("It is being written") }
             AppButton { visible: page.here; text: qsTr("Cancel"); onClicked: notebook.cancel() }
         }
         AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(10); visible: page.single && notebook.error !== ""; text: notebook.error; color: roles.warning; wrapMode: Text.Wrap }

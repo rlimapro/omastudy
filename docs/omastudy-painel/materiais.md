@@ -30,7 +30,7 @@ Código: `src/library.{h,cpp}` (leitura, ligação, telas), `src/outline.{h,cpp}
 
 **M12. Abrir na página.** Pelo leitor de PDF padrão do sistema: Papers, Evince, Atril e Xreader com `-i` (página do PDF), Okular `-p`, Zathura `-P`; outro leitor abre o arquivo no começo. Arquivo que saiu da pasta aparece riscado, "fora da pasta", e avisa em vez de abrir.
 
-**M13. Avisos.** Sem travar o app: pasta inexistente, pasta vazia, nenhum PDF, nada a ver com o edital, sem `pdftotext`, plano sem edital, Claude indisponível (pausa; "Continuar" retoma de onde parou). A pasta inexistente já aparece em Configurações.
+**M13. Avisos.** Sem travar o app: pasta inexistente, pasta vazia, nenhum PDF, nada a ver com o edital, sem `pdftotext`, plano sem edital, Claude indisponível (pausa; "Continuar" retoma de onde parou). A pasta inexistente já aparece em Configurações. Sem plano não é aviso: os PDFs ficam lidos e a página diz para voltar e apertar Espaço quando houver plano.
 
 **M14. Ler de novo.** Só arquivos novos ou alterados (tamanho e data) são lidos; os que saíram da pasta saem do índice. Os assuntos já ligados só são enviados de novo com as partes de arquivos novos. Pausa a qualquer momento; o que já foi lido fica. Ao fim, notificação "Materiais ligados" se o app não estiver em foco.
 
@@ -40,7 +40,9 @@ Código: `src/library.{h,cpp}` (leitura, ligação, telas), `src/outline.{h,cpp}
 
 **M17. Edital atualizado.** Quando uma retificação ou um edital novo muda o plano, os assuntos novos são procurados sozinhos, sem o usuário pedir, desde que o plano já tenha sido ligado uma vez; só eles vão ao Claude. Se mudaram as disciplinas, o passo das pastas é refeito (1 a 2 pedidos), porque uma disciplina nova não teria pasta. Assuntos que continuam no plano mantêm as ligações, inclusive as feitas à mão. Os que saem do edital somem das telas, e as ligações deles ficam guardadas caso voltem.
 
-**M18. A pasta é vigiada.** Depois que o plano foi ligado uma vez, o app percebe sozinho, pelo sistema (inotify, via `QFileSystemWatcher`), quando um PDF ou uma pasta entra ou sai. Ele espera 30 segundos sem mudanças, para uma cópia ou um download terminar, e então faz a leitura incremental (M14): só os novos vão ao Claude, e os removidos saem do índice. Ao abrir, confere o que mudou com o app fechado. A notificação "Materiais ligados" só aparece quando o Claude foi chamado.
+**M18. A pasta é vigiada.** Depois da primeira leitura feita pelo usuário (mesmo sem plano), o app percebe sozinho, pelo sistema (inotify, via `QFileSystemWatcher`), quando um PDF ou uma pasta entra ou sai. Ele espera 30 segundos sem mudanças, para uma cópia ou um download terminar, e então faz a leitura incremental (M14): os removidos saem do índice, e os novos só vão ao Claude se o plano já foi ligado uma vez; senão ficam lidos, esperando o usuário apertar Espaço. Ao abrir, confere o que mudou com o app fechado. A notificação "Materiais ligados" só aparece quando o Claude foi chamado.
+
+**M19. Sem plano, e a página no menu.** Materiais é o item `6` do menu lateral, sempre disponível, também sem plano (boas-vindas puladas). A página mostra a pasta num campo editável (`E` foca; em branco volta à padrão), a data da última leitura ("Última leitura em …", guardada em `app_state.materials_checked`) e, durante a leitura ou a ligação, uma barra com o tempo gasto e quanto falta: na leitura, pelo ritmo dos arquivos; na ligação, pelo ritmo das disciplinas, com 20 s por disciplina como primeira estimativa.
 
 ## Custo medido
 

@@ -40,7 +40,7 @@ Item {
         PageHead {
             title: qsTr("Essays")
             subtitle: !page.chosen ? qsTr("This exam has no essay, but you can practice all the same.") : page.task ? qsTr("Choose a prompt to write now.") : page.chosen.detail
-            AppText { visible: essays.busy === "suggesting"; height: Ui.px(32); verticalAlignment: Text.AlignVCenter; text: qsTr("Looking for three prompts, %1").arg(Ui.clock(essays.seconds)); muted: true }
+            Loading { running: essays.busy === "suggesting"; kind: "essay-suggesting"; guess: 45; failed: essays.error !== ""; name: qsTr("Looking for three prompts") }
             AppButton { visible: essays.busy === "suggesting"; text: qsTr("Cancel"); onClicked: essays.cancel() }
             AppButton { visible: essays.busy !== "suggesting"; primary: list.count === 0; enabled: essays.busy === ""; text: qsTr("Suggest prompts"); key: "M"; onClicked: page.suggest() }
             AppButton { text: qsTr("My own prompt"); key: "N"; onClicked: page.add() }

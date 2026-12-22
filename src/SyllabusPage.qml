@@ -201,7 +201,7 @@ Item {
                 Layout.bottomMargin: Ui.px(8)
                 spacing: Ui.px(12)
                 AppText { Layout.fillWidth: true; text: backend.syllabus.ordered ? qsTr("In the order to learn") : qsTr("The heavier in the exam first"); muted: true; small: true }
-                AppText { visible: notebook.busy === "order"; text: qsTr("Looking for an order, %1").arg(Ui.clock(notebook.seconds)); muted: true; small: true }
+                Loading { Layout.fillWidth: false; Layout.preferredWidth: Ui.px(260); running: notebook.busy === "order"; kind: "order"; guess: 60; failed: notebook.error !== ""; name: qsTr("Looking for an order") }
                 AppButton { visible: notebook.orders.length > 0; primary: true; text: qsTr("Check the order"); key: "O"; onClicked: page.app.checkOrder() }
                 AppButton { visible: !notebook.orders.length && notebook.busy !== "order"; bare: true; text: qsTr("Suggest an order"); key: "O"; onClicked: page.app.checkOrder() }
             }

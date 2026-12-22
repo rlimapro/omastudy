@@ -15,6 +15,13 @@ Item {
     function move(by) { at = Math.max(0, Math.min(rows.length - 1, at + by)) }
     function enter() { const row = rows[at]; if (row) app.openMaterials(row.topic, row.name) }
     function run() { working ? library.pause() : library.start() }
+    function editFolder() { folderField.forceActiveFocus(); folderField.selectAll() }
+    // When the folder was last read, as a day and an hour.
+    function when(secs) {
+        translator.language
+        const at = new Date(secs * 1000)
+        return at.toLocaleDateString(Qt.locale(), Locale.ShortFormat) + " " + at.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+    }
 
     Flickable {
         id: scroll
@@ -32,7 +39,7 @@ Item {
             spacing: Ui.px(22)
             PageHead {
                 title: qsTr("Materials")
-                subtitle: qsTr("The PDFs in %1, linked to each topic. The files are only read, never changed.").arg(page.view.folder || "")
+                subtitle: qsTr("The PDFs of your courses, linked to each topic. The files are only read, never changed.")
                 AppButton {
                     primary: !page.working
                     key: "Space"
@@ -41,16 +48,63 @@ Item {
                 }
             }
 
+            // Where the PDFs are read from, changed here or in Settings.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Ui.px(6)
+                FormRow {
+                    label: qsTr("Folder")
+                    AppField {
+                        id: folderField
+                        objectName: "materialsFolder"
+                        Layout.fillWidth: true
+                        text: library.folder
+                        Accessible.name: qsTr("Folder of materials")
+                        Keys.onEscapePressed: { text = Qt.binding(() => library.folder); page.app.rest() }
+                        onEditingFinished: {
+                            if (text.trim() === "" || !library.setFolder(text))
+                                library.setFolder("")
+                            text = Qt.binding(() => library.folder)
+                        }
+                    }
+                    AppButton { text: qsTr("Change"); key: "E"; onClicked: page.editFolder() }
+                }
+                AppText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    muted: true
+                    small: true
+                    text: page.view.checked ? qsTr("Last read %1. New or changed PDFs are read on their own, about half a minute after they arrive.").arg(page.when(page.view.checked))
+                                            : qsTr("Not read yet. One folder for each course, with its PDFs; a blank field goes back to the standard folder.")
+                }
+            }
+
             AppText { visible: library.problem !== ""; Layout.fillWidth: true; text: library.problem; color: roles.warning; wrapMode: Text.Wrap }
+            AppText {
+                visible: !backend.hasPlan && page.view.files > 0 && !page.working
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("The PDFs are read and kept. Once there is a plan, come back and press Space: Claude then links them to its topics.")
+            }
+            AppText {
+                visible: backend.hasPlan && page.view.files > 0 && !page.view.looked && !page.working && library.problem === ""
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Press Space to link them to the topics of this plan, with Claude. After that, new PDFs are linked on their own.")
+            }
 
             ColumnLayout {
                 visible: library.busy !== ""
                 Layout.fillWidth: true
                 spacing: Ui.px(6)
-                Meter {
+                Loading {
+                    objectName: "materialsLoading"
+                    running: page.working
+                    paused: library.busy === "paused"
                     name: library.busy === "reading" ? qsTr("Reading the PDFs") : library.busy === "linking" ? qsTr("Linking topics, with Claude") : qsTr("Paused")
-                    detail: library.total ? qsTr("%1 of %2").arg(library.done).arg(library.total) : ""
-                    share: library.total ? library.done / library.total : 0
+                    done: library.done
+                    total: library.total
+                    secondsLeft: library.left
                 }
                 AppText { Layout.fillWidth: true; visible: library.current !== ""; text: library.current; muted: true; small: true; elide: Text.ElideMiddle }
                 AppText { Layout.fillWidth: true; text: qsTr("It is slow the first time, and runs while you use the app. Next times only new or changed files are read."); muted: true; small: true; wrapMode: Text.Wrap }

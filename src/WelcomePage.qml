@@ -52,7 +52,7 @@ Item {
                 Layout.fillWidth: true
                 text: page.step === 1 ? qsTr("Omastudy turns what the exam asks for into a list for each day: theory, questions and reviews, in a cycle that waits for you when you miss a day.")
                       : page.step === 2 ? qsTr("These are only a start. You can change them at any time, and the hours of a single day too.")
-                                        : qsTr("The exam date may stay blank. The cycle works without one.")
+                                        : qsTr("The exam date may stay blank. The cycle works without one. You may also skip this, and make the plan later.")
                 muted: true
                 wrapMode: Text.Wrap
             }
@@ -74,6 +74,7 @@ Item {
                 spacing: Ui.px(10)
                 AppButton { objectName: "forward"; primary: true; key: "Ctrl+Enter"; text: page.step === 3 ? qsTr("Create the plan") : qsTr("Continue"); onClicked: page.forward() }
                 AppButton { visible: page.step === 3; text: qsTr("Import a PDF"); onClicked: page.app.push("import") }
+                AppButton { objectName: "skip"; visible: page.step === 3; text: qsTr("Skip for now"); onClicked: page.app.skipWelcome() }
                 AppButton { visible: page.step > 1; key: "Esc"; text: qsTr("Back"); onClicked: page.back() }
             }
             AppText { text: qsTr("Step %1 of 3").arg(page.step); muted: true; small: true }

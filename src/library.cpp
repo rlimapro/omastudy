@@ -84,17 +84,27 @@ Library::Library(Backend *backend, Agent *agent, Clock *clock, QObject *parent)
     m_settle.setSingleShot(true);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_settle.start(m_settleMs); });
     connect(&m_settle, &QTimer::timeout, this, &Library::settled);
+    m_tick.setInterval(1000);
+    connect(&m_tick, &QTimer::timeout, this, [this] { emit progressed(); if (m_busy != "reading" && m_busy != "linking") m_tick.stop(); });
     refresh();
     watch();
     // What changed while the app was closed.
     QTimer::singleShot(3000, this, &Library::settled);
 }
 
-// Only once the user has read the folder for this plan: before, nothing
-// goes to Claude without being asked.
+// Only once the user has read the folder: before, the app doesn't touch it.
+// What goes to Claude on its own is only for a plan linked before.
 bool Library::following() const {
+    return db() && checkedAt() > 0;
+}
+
+bool Library::linked() const {
     const int plan = m_backend->planId();
     return db() && plan && db()->value("SELECT 1 FROM app_state WHERE key = ?", {QString("materials_linked:%1").arg(plan)}).toInt();
+}
+
+qint64 Library::checkedAt() const {
+    return db()->value("SELECT value FROM app_state WHERE key = 'materials_checked'").toLongLong();
 }
 
 void Library::settled() {
@@ -105,7 +115,45 @@ void Library::settled() {
             m_settle.start(m_settleMs);  // after the reading under way
         return;
     }
-    start();
+    begin(true);
+}
+
+// How long is left, from how fast it went so far: the reading by files, the
+// linking by subjects. Between two steps the time left counts down.
+void Library::progress() {
+    const bool working = m_busy == "reading" || m_busy == "linking";
+    if (!working) {
+        m_tick.stop();
+        m_leftMs = -1;
+        m_phaseOf.clear();  // a pause starts the pace again
+    } else {
+        if (!m_tick.isActive())
+            m_tick.start();
+        if (m_busy != m_phaseOf) {
+            m_phaseOf = m_busy;
+            m_phase.restart();
+            m_counted = {-1, -1};
+        }
+        if (m_counted != qMakePair(m_done, m_total)) {
+            m_counted = {m_done, m_total};
+            const qint64 spent = m_phase.elapsed();
+            const int rest = m_total - m_done;
+            if (m_total <= 0 || rest <= 0)
+                m_leftMs = m_busy == "linking" && m_total <= 0 ? -1 : 0;
+            else if (m_done > 0)
+                m_leftMs = spent / m_done * rest;
+            else
+                m_leftMs = m_busy == "linking" ? qint64(rest) * GuessPerSubjectMs : -1;
+            m_leftFrom = spent;
+        }
+    }
+    emit progressed();
+}
+
+int Library::left() const {
+    if (m_leftMs < 0 || !(m_busy == "reading" || m_busy == "linking"))
+        return -1;
+    return int(std::max<qint64>(0, m_leftMs - (m_phase.elapsed() - m_leftFrom)) / 1000);
 }
 
 void Library::watch() {
@@ -164,7 +212,7 @@ bool Library::setFolder(const QString &path) {
 QString Library::problem() const {
     const QString where = QDir::toNativeSeparators(folder());
     if (m_problem == "missing" || (m_problem.isEmpty() && !QDir(folder()).exists()))
-        return tr("The folder %1 isn't there. Choose another in Settings, or create it.").arg(where);
+        return tr("The folder %1 isn't there. Choose another, or create it.").arg(where);
     if (m_problem == "empty")
         return tr("The folder %1 is empty. Put in it a folder for each course, with its PDFs.").arg(where);
     if (m_problem == "nopdf")
@@ -173,7 +221,7 @@ QString Library::problem() const {
         return tr("Nothing in %1 has to do with the syllabus of this plan. Check the folder, or the plan.").arg(where);
     if (m_problem == "tool")
         return tr("Reading PDFs needs pdftotext, of the poppler package, which isn't installed.");
-    if (m_problem == "noplan")
+    if (m_problem == "nosyllabus")
         return tr("The PDFs are read. To link them, the plan needs its syllabus first.");
     return m_problem;  // the agent's own trouble, already said for the user
 }
@@ -187,12 +235,12 @@ bool Library::attempt(const QString &label, const std::function<void()> &change,
 // Done, or stopped by what the folder is; the agent's trouble only pauses:
 // start() goes on where it stopped.
 void Library::stop(const QString &problem) {
-    static const QStringList final{"", "missing", "empty", "nopdf", "unrelated", "tool", "noplan"};
+    static const QStringList final{"", "missing", "empty", "nopdf", "unrelated", "tool", "nosyllabus"};
     m_problem = problem;
     m_busy = final.contains(problem) ? QString() : QString("paused");
     m_current.clear();
     refresh();
-    emit progressed();
+    progress();
 }
 
 void Library::pause() {
@@ -208,14 +256,19 @@ void Library::pause() {
     m_busy = "paused";
     m_current.clear();
     emit changed();
-    emit progressed();
+    progress();
 }
 
 // --- reading the folder
 
 void Library::start() {
+    begin(false);
+}
+
+void Library::begin(bool automatic) {
     if (!db() || m_busy == "reading" || m_busy == "linking")
         return;
+    m_automatic = automatic;
     m_problem.clear();
     m_skipped.clear();
     m_askedThisRun = false;
@@ -259,7 +312,7 @@ void Library::start() {
     m_done = 0;
     m_total = m_queue.size();
     emit changed();
-    emit progressed();
+    progress();
     readNext();
 }
 
@@ -268,7 +321,7 @@ void Library::readNext() {
         Job *job = m_queue.takeFirst();
         m_running << job;
         m_current = job->relative;
-        emit progressed();
+        progress();
         runText(job);
     }
     if (m_busy == "reading" && m_running.isEmpty() && m_queue.isEmpty())
@@ -302,7 +355,7 @@ void Library::runText(Job *job) {
         m_running.removeOne(job);
         delete job;
         ++m_done;
-        emit progressed();
+        progress();
         readNext();
     });
     connect(job->process, &QProcess::errorOccurred, this, [job](QProcess::ProcessError error) {
@@ -357,6 +410,7 @@ void Library::store(Job *job) {
 }
 
 void Library::finishReading() {
+    db()->run("INSERT INTO app_state(key, value) VALUES('materials_checked', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", {m_clock->secs()});
     try {
         db()->begin();
         // What left the folder leaves the index; its links stay, marked missing.
@@ -398,7 +452,7 @@ void Library::finishReading() {
     m_current.clear();
     m_done = 0;
     m_total = 0;
-    emit progressed();
+    progress();
     linkNext();
 }
 
@@ -408,8 +462,13 @@ void Library::linkNext() {
     const int plan = m_backend->planId();
     if (m_busy != "linking")
         return;
-    if (!plan || db()->value("SELECT COUNT(*) FROM plan_subjects WHERE plan_id = ?", {plan}).toInt() == 0)
-        return stop("noplan");
+    // Read on its own, for a plan never linked: only the reading, since
+    // nothing goes to Claude without being asked. Without a plan, the PDFs
+    // wait, read, for the one to come.
+    if (!plan || (m_automatic && !linked()))
+        return stop();
+    if (db()->value("SELECT COUNT(*) FROM plan_subjects WHERE plan_id = ?", {plan}).toInt() == 0)
+        return stop("nosyllabus");
     // A syllabus with other subjects, after an update, asks again which
     // folders go with which: a new subject would have none.
     QStringList ids;
@@ -499,7 +558,7 @@ void Library::linkNext() {
                 db()->run("INSERT INTO material_checks(topic_id, asked_at) VALUES(?, ?) ON CONFLICT(topic_id) DO UPDATE SET asked_at = excluded.asked_at",
                           {topic, m_clock->secs()});
             ++m_done;
-            emit progressed();
+            progress();
             continue;
         }
         return askSubject(subject, asking, sections, after);
@@ -537,7 +596,7 @@ void Library::askFolders(const QStringList &folders) {
     }
     m_asked = "folders";
     m_current = tr("Which folders have to do with which subjects");
-    emit progressed();
+    progress();
     m_agent->ask({"sonnet", "medium", resource("system.txt"),
                   "TAREFA: material_folders, versão 1\n" + resource("material_folders.txt") + fenced("DISCIPLINAS", subjects.join('\n')) + fenced("PASTAS", lines.join('\n')),
                   resource("material_folders.json"), 10});
@@ -590,7 +649,7 @@ void Library::askSubject(int subject, const QList<int> &topics, const QList<int>
     m_left = sections.mid(used);  // asked next, for the same topics
     m_asked = "subject";
     m_current = db()->value("SELECT label FROM plan_subjects WHERE id = ?", {subject}).toString();
-    emit progressed();
+    progress();
     m_agent->ask({"sonnet", "medium", resource("system.txt"),
                   "TAREFA: materials, versão 2\n" + resource("materials.txt") + fenced("DISCIPLINA", m_current) + fenced("ASSUNTOS", topicLines.join('\n'))
                       + fenced("MATERIAIS", materialLines.join('\n')),
@@ -663,7 +722,7 @@ void Library::answered(const QJsonObject &answer) {
         return askSubject(m_subject, topics, m_left, 0);
     m_skipped << m_subject;
     ++m_done;
-    emit progressed();
+    progress();
     linkNext();
 }
 
@@ -761,12 +820,14 @@ void Library::refresh() {
     view["complemented"] = complementedAll;
     view["asked"] = plan ? db()->value("SELECT COUNT(*) FROM material_checks").toInt() : 0;
     view["read"] = db()->value("SELECT MAX(read_at) FROM material_files").toLongLong();
+    view["checked"] = checkedAt();
+    view["looked"] = linked();  // the plan was linked once
     m_view = view;
     emit changed();
 
     // Topics that came with an update of the syllabus are looked for at once,
     // once linking was done for the plan; only they go to Claude.
-    if (plan && m_busy.isEmpty() && db()->value("SELECT 1 FROM app_state WHERE key = ?", {QString("materials_linked:%1").arg(plan)}).toInt()) {
+    if (plan && m_busy.isEmpty() && linked()) {
         const int unchecked = db()->value("SELECT COUNT(DISTINCT t.id) FROM syllabus_items si JOIN plan_subjects ps ON ps.id = si.plan_subject_id "
                                           "JOIN syllabus_item_topics st ON st.item_id = si.id JOIN topics t ON t.id = st.topic_id "
                                           "WHERE ps.plan_id = ? AND si.removed_at IS NULL AND t.archived_at IS NULL "
@@ -774,7 +835,7 @@ void Library::refresh() {
         const QString tried = QString("%1:%2").arg(plan).arg(unchecked);
         if (unchecked > 0 && tried != m_autoTried) {
             m_autoTried = tried;
-            QTimer::singleShot(0, this, [this] { if (m_busy.isEmpty()) start(); });
+            QTimer::singleShot(0, this, [this] { if (m_busy.isEmpty()) begin(true); });
         }
     }
 }

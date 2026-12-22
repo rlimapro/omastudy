@@ -821,7 +821,7 @@ O usuário preferiu buscar a teoria em outras fontes. Saíram `Library`, `Fetche
 - O app grava `$XDG_RUNTIME_DIR/omastudy-bar.json` (`BarStatus`) a cada mudança e uma vez por minuto; ao sair, grava `open: false`. Mais de 150 s sem gravação é lido como fechado. O widget faz a contagem dos segundos sozinho.
 - Clique esquerdo executa `omastudy` (instância única); direito chama `Toggle` por D-Bus, só com foco em andamento.
 - Testes: `node plugin/tests/status.test.mjs` e `theBarFileFollowsTheTimer`.
-- Configurações é a aba `6`; o nome da tarefa no topo encolhe quando falta espaço.
+- Materiais é a aba `6` e Configurações a `7` (desde 22/12/2026); o nome da tarefa no topo encolhe quando falta espaço.
 
 ## Concurso-fim e comparação de editais (20/12/2026, etapa 3)
 Decidido com o usuário: edital novo do mesmo concurso **atualiza** o plano; outro concurso vira **outro plano**, que aproveita o que já foi estudado.

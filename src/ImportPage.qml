@@ -188,7 +188,14 @@ Item {
                 wrapMode: Text.WrapAnywhere
             }
             AppText { Layout.fillWidth: true; visible: text !== ""; text: page.view.part || ""; muted: true; wrapMode: Text.Wrap }
-            AppText { visible: importer.busy; text: Ui.clock(importer.seconds); font.pixelSize: Math.round(Ui.base * 2.4); muted: true }
+            Loading {
+                objectName: "importLoading"
+                running: importer.busy && !importer.matching
+                kind: "import-" + (page.amending && page.step === "reading" ? "changes" : page.step)
+                guess: page.step === "reading" ? 240 : page.step === "identifying" ? 60 : 15
+                failed: page.step === "failed"
+                name: page.step === "reading" ? qsTr("Claude is reading") : page.step === "identifying" ? qsTr("Claude is looking at the notice") : qsTr("Reading the file")
+            }
             AppText { Layout.fillWidth: true; visible: page.step === "role" && text !== ""; text: page.view.note || ""; color: roles.warning; wrapMode: Text.Wrap }
 
             AppText { Layout.fillWidth: true; visible: page.step === "role" && text !== ""; text: page.view.examPast || ""; color: roles.warning; wrapMode: Text.Wrap }
@@ -293,7 +300,7 @@ Item {
             muted: true
             wrapMode: Text.Wrap
         }
-        AppText { Layout.fillWidth: true; visible: importer.matching; text: qsTr("Looking for the same topics under other names, %1").arg(Ui.clock(importer.seconds)); muted: true }
+        Loading { running: importer.matching; kind: "import-matching"; guess: 60; name: qsTr("Looking for the same topics under other names") }
         AppText { Layout.fillWidth: true; visible: (importer.comparison.matched || false) && importer.comparison.rows.length > 0 && importer.comparison.rows[0].row === "topic"; text: qsTr("No other topic seems to be the same."); muted: true }
         Flow {
             Layout.fillWidth: true

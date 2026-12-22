@@ -20,7 +20,7 @@ Follows the Omarchy theme, text size and language, in English and Brazilian Port
 
 | Key | Action |
 | --- | --- |
-| `1` to `6` | Today, Schedule, Syllabus, Progress, Notebook, Settings |
+| `1` to `7` | Today, Schedule, Syllabus, Progress, Notebook, Materials, Settings |
 | `Space` | Start, pause or resume |
 | `Enter` | Log the session, or open what is selected |
 | `D` | Details of the task |

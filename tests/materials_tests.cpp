@@ -335,6 +335,56 @@ private slots:
         QCOMPARE(agent->asked.size(), after);
     }
 
+    // Before any plan the folder is read and followed; nothing goes to Claude
+    // until there is a plan and the user links it.
+    void thePdfsWaitForAPlan() {
+        QTemporaryDir other;
+        Backend bare(other.path(), clock.get());
+        bare.open();
+        Canned quiet;
+        quiet.answer = [this](const Agent::Request &r) { return answer(r); };
+        Library shelf(&bare, &quiet, clock.get());
+        shelf.setSettle(100);
+        QVERIFY(shelf.setFolder(root->path()));
+        lay();
+        auto files = [&] { return bare.database()->value("SELECT COUNT(*) FROM material_files").toInt(); };
+        QCOMPARE(shelf.view()["checked"].toLongLong(), 0);
+        // How long is left, once some files are read.
+        int seen = -1;
+        connect(&shelf, &Library::progressed, this, [&] { if (shelf.busy() == "reading" && shelf.done() > 0) seen = std::max(seen, shelf.left()); });
+        shelf.start();
+        QVERIFY(QTest::qWaitFor([&] { return shelf.busy().isEmpty(); }, 20000));
+        QVERIFY2(shelf.problem().isEmpty(), qPrintable(shelf.problem()));
+        QVERIFY(files() > 0);
+        QCOMPARE(quiet.asked.size(), 0);
+        QCOMPARE(shelf.view()["checked"].toLongLong(), clock->secs());
+        QVERIFY(seen >= 0);
+        QCOMPARE(shelf.left(), -1);
+        // Followed with no plan: a new PDF is read on its own.
+        clock->advance(60);
+        const int before = files();
+        writePdf(root->path() + "/BACEN/Redes/Aula 04_Apostila.pdf", {body("IPv6")});
+        QTRY_VERIFY_WITH_TIMEOUT(files() == before + 1, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(shelf.busy().isEmpty(), 20000);
+        QCOMPARE(shelf.view()["checked"].toLongLong(), clock->secs());
+        QCOMPARE(quiet.asked.size(), 0);
+        // A plan comes: still only read, until the user links it.
+        QVERIFY(bare.createPlan("BACEN", 2, {}, {}) > 0);
+        bare.setVisiting(true);
+        QVERIFY(bare.paste("# Redes\nDNS\nTCP\n", {}));
+        bare.setVisiting(false);
+        clock->advance(60);
+        writePdf(root->path() + "/BACEN/Redes/Aula 05_Apostila.pdf", {body("TCP")});
+        QTRY_VERIFY_WITH_TIMEOUT(files() == before + 2, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(shelf.busy().isEmpty(), 20000);
+        QCOMPARE(quiet.asked.size(), 0);
+        QVERIFY(!shelf.view()["looked"].toBool());
+        shelf.start();
+        QVERIFY(QTest::qWaitFor([&] { return shelf.busy().isEmpty(); }, 20000));
+        QVERIFY(quiet.asked.size() > 0);
+        QVERIFY(shelf.view()["looked"].toBool());
+        QVERIFY(!shelf.linksOf(bare.database()->value("SELECT id FROM topics WHERE name = 'DNS'").toInt()).isEmpty());
+    }
     void anUpdatedSyllabusIsLookedForAtOnce() {
         lay();
         QVERIFY(finish());

@@ -19,7 +19,7 @@ Item {
     }
     Column {
         id: places
-        visible: menu.app.planned
+        visible: menu.app.ready
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.leftMargin: menu.named ? Ui.px(12) : Ui.px(6)
@@ -27,12 +27,14 @@ Item {
         y: menu.named ? brand.y + brand.height + Ui.px(26) : Ui.margin
         spacing: Ui.px(2)
         Repeater {
-            model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }, { page: "notebook", name: qsTr("Notebook") }, { page: "settings", name: qsTr("Settings") }]
+            model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }, { page: "notebook", name: qsTr("Notebook") }, { page: "materials", name: qsTr("Materials") }, { page: "settings", name: qsTr("Settings") }]
             delegate: Rectangle {
                 id: place
                 required property var modelData
                 required property int index
-                readonly property bool on: modelData.page === "settings" ? menu.app.screen_ === "settings" : menu.app.page === modelData.page && menu.app.screen_ !== "settings"
+                // Settings and Materials open over the screen of the moment.
+                readonly property bool over: modelData.page === "settings" || modelData.page === "materials"
+                readonly property bool on: over ? menu.app.screen_ === modelData.page : menu.app.page === modelData.page && menu.app.screen_ !== "settings" && menu.app.screen_ !== "materials"
                 width: places.width
                 height: Ui.px(32)
                 radius: Ui.corner
@@ -60,7 +62,7 @@ Item {
                     text: place.modelData.name
                     muted: !place.on && !area.containsMouse
                 }
-                MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; onClicked: place.modelData.page === "settings" ? menu.app.openSettings() : menu.app.go(place.modelData.page) }
+                MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; onClicked: place.modelData.page === "settings" ? menu.app.openSettings() : place.modelData.page === "materials" ? menu.app.openMaterialsPage() : menu.app.go(place.modelData.page) }
             }
         }
     }
@@ -105,6 +107,14 @@ Item {
             AppText { width: parent.width; text: backend.plan.name || ""; small: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
             AppText { width: parent.width; text: backend.plan.when || ""; muted: true; small: true }
             TapHandler { onTapped: menu.app.openPlans() }
+        }
+        Column {
+            visible: menu.named && menu.app.ready && !menu.app.planned
+            width: parent.width
+            spacing: Ui.px(3)
+            AppText { width: parent.width; text: qsTr("No plan yet"); small: true }
+            AppText { width: parent.width; text: qsTr("Import the notice"); color: roles.accent; small: true }
+            TapHandler { onTapped: menu.app.push("import") }
         }
     }
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: roles.border }

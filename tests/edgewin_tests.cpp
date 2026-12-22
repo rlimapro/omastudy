@@ -376,6 +376,16 @@ private slots:
     }
     // The plan may wait: its screens say how to make it, and the materials
     // can be read meanwhile, from the menu.
+    // The routine asks hours a day, never an hour to start.
+    void theRoutineHasNoStartingHour() {
+        Win w([](Win &w) { w.backend.setState("welcome", 2); });
+        QCOMPARE(w.screen(), QString("welcome"));
+        QTRY_VERIFY(w.window->property("shown").toString() == "welcome");
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("rotina");
+        for (QQuickItem *field : w.window->contentItem()->findChildren<QQuickItem *>())
+            QVERIFY(!field->isVisible() || field->property("text").toString() != "19:00");
+        CLEAN(w);
+    }
     void startingWithoutAPlan() {
         Win w([](Win &w) { w.backend.setState("welcome", 3); });
         QCOMPARE(w.screen(), QString("welcome"));

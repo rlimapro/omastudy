@@ -77,7 +77,6 @@ const QMap<QString, Field> &fields() {
         f["keepGoal"] = flag(&Settings::keepGoal);
         f["sound"] = flag(&Settings::sound);
         f["notifyTimer"] = flag(&Settings::notifyTimer);
-        f["notifyStudy"] = flag(&Settings::notifyStudy);
         f["notifyEvening"] = flag(&Settings::notifyEvening);
         f["materials"] = {[](const Settings &s) { return s.materials; },
                           [](Settings &s, const QVariant &v) {
@@ -101,8 +100,6 @@ const QMap<QString, Field> &fields() {
                                      s.study.weekKind[day] = DayKind(k);
                                  return k >= 0;
                              }};
-            f["start" + n] = {[day](const Settings &s) { return s.weekStart[day].toString("HH:mm"); },
-                              [day](Settings &s, const QVariant &v) { return setTime(s.weekStart[day], v); }};
         }
         return f;
     }();
@@ -119,11 +116,6 @@ QVariant decode(const QString &text) {
 }
 
 } // namespace
-
-Settings::Settings() {
-    for (QTime &start : weekStart)
-        start = QTime(19, 0);
-}
 
 Settings Settings::load(const Database &database) {
     Settings settings;

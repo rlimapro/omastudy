@@ -403,15 +403,16 @@ private slots:
     }
 
     void remindersKnowWhenToBeQuiet() {
-        QCOMPARE(app->reminderText(false), QString());
+        QCOMPARE(app->reminderText(), QString());
         withPlan();
-        QVERIFY(app->reminderText(false).contains("8 focuses"));
-        QCOMPARE(app->reminderText(true), QString());  // no streak to lose yet
+        // No streak to lose yet: it says the day has had no study.
+        QVERIFY(app->reminderText().contains("haven't studied today"));
+        QVERIFY(app->reminderText().contains("8 focuses"));
         logIt(firstOpen()["task"].toInt());
-        QCOMPARE(app->reminderText(false), QString());
+        QCOMPARE(app->reminderText(), QString());
         clock->jumpTo(Monday.addDays(1));
         app->dayMayHaveTurned();
-        QVERIFY(app->reminderText(true).contains("1 day"));
+        QVERIFY(app->reminderText().contains("1 day"));
     }
 
     // Two months of a tidy student: everything done, every day.

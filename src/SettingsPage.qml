@@ -172,11 +172,10 @@ Item {
             Part {
                 title: qsTr("Notifications")
                 Switch_ { key: "notifyTimer"; text: qsTr("End of each focus and break"); Layout.fillWidth: true }
-                Switch_ { key: "notifyStudy"; text: qsTr("Time to study, at each day's start, even with the app closed"); Layout.fillWidth: true }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Ui.px(10)
-                    Switch_ { key: "notifyEvening"; text: qsTr("In the evening, if the streak is at risk, at"); Layout.maximumWidth: implicitWidth }
+                    Switch_ { key: "notifyEvening"; text: qsTr("In the evening, even with the app closed, if you haven't studied that day, at"); Layout.maximumWidth: implicitWidth }
                     AppField {
                         implicitWidth: Ui.px(62)
                         text: backend.settings.evening

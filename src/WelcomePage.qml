@@ -43,7 +43,7 @@ Item {
             AppText { text: "omastudy"; font.bold: true; muted: true }
             AppText {
                 Layout.fillWidth: true
-                text: page.step === 1 ? qsTr("Your syllabus, one day at a time") : page.step === 2 ? qsTr("When do you study?") : qsTr("What are you studying for?")
+                text: page.step === 1 ? qsTr("Your syllabus, one day at a time") : page.step === 2 ? qsTr("How much do you study each day?") : qsTr("What are you studying for?")
                 font.pixelSize: Math.round(Ui.title * 1.2)
                 font.bold: true
                 wrapMode: Text.Wrap

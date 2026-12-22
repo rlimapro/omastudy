@@ -299,7 +299,7 @@ private slots:
         app->set("focus", 30); app->undo(); QCOMPARE(app->settings()["focus"].toInt(), 25);
     }
     void restoreSignalsTheReminders() {
-        withPlan(); Backups b(dir->path() + "/backups"); b.makeDaily(*app->database(), QDate(2027, 1, 1)); app->set("start1", "08:00");
+        withPlan(); Backups b(dir->path() + "/backups"); b.makeDaily(*app->database(), QDate(2027, 1, 1)); app->set("evening", "20:00");
         QSignalSpy spy(app.get(), &Backend::settingsSaved); QVERIFY(app->restoreBackup("omastudy-2027-01-01.db")); QVERIFY(spy.size() > 0);
     }
     void settingsOdd() {

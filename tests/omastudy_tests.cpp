@@ -421,29 +421,29 @@ private slots:
                             [&](const QStringList &arguments) { ran << arguments.join(' '); });
         Settings settings;
         settings.study.weekKind[4] = planner::DayKind::Off;
-        settings.weekStart[5] = QTime(8, 30);
         QVERIFY(reminders.sync(settings, false));
         QVERIFY(ran.isEmpty());
         QVERIFY(reminders.sync(settings, true));
         QCOMPARE(ran.size(), 3);
         const QString text = Reminders::timerText(settings);
-        QVERIFY2(text.contains("OnCalendar=Mon,Tue,Wed,Thu,Sun *-*-* 19:00:00"), qPrintable(text));
-        QVERIFY(text.contains("OnCalendar=Sat *-*-* 08:30:00"));
-        QVERIFY(text.contains("OnCalendar=Mon,Tue,Wed,Thu,Sat,Sun *-*-* 21:00:00"));
+        // Only the evening: no hour to start studying.
+        QVERIFY2(text.contains("OnCalendar=Mon,Tue,Wed,Thu,Sat,Sun *-*-* 21:00:00"), qPrintable(text));
+        QCOMPARE(text.count("OnCalendar="), 1);
         QVERIFY(reminders.sync(settings, true));
         QCOMPARE(ran.size(), 3);
-        settings.notifyStudy = settings.notifyEvening = false;
+        settings.notifyEvening = false;
         QVERIFY(reminders.sync(settings, true));
         QVERIFY(QDir(dir.path() + "/user").entryList(QDir::Files).isEmpty());
 
-        settings.notifyStudy = settings.notifyEvening = true;
+        settings.notifyEvening = true;
         const QDate monday(2026, 12, 21);
-        QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(19, 0))), Reminders::Study);
-        reminders.given(Reminders::Study, QDateTime(monday, QTime(19, 0)));
-        QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(19, 5))), Reminders::None);
+        QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(19, 0))), Reminders::None);
         QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(21, 0))), Reminders::Evening);
-        QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(23, 30))), Reminders::None);
-        QCOMPARE(reminders.due(settings, QDateTime(monday.addDays(4), QTime(19, 0))), Reminders::None);
+        reminders.given(Reminders::Evening, QDateTime(monday, QTime(21, 0)));
+        QCOMPARE(reminders.due(settings, QDateTime(monday, QTime(21, 5))), Reminders::None);
+        QCOMPARE(reminders.due(settings, QDateTime(monday.addDays(1), QTime(21, 0))), Reminders::Evening);
+        QCOMPARE(reminders.due(settings, QDateTime(monday.addDays(1), QTime(23, 30))), Reminders::None);
+        QCOMPARE(reminders.due(settings, QDateTime(monday.addDays(4), QTime(21, 0))), Reminders::None);
     }
 
     void theTimerKeepsThePomodoro() {

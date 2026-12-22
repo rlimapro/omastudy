@@ -104,7 +104,7 @@ Gráfico anual no estilo do GitHub, sequência de dias (15 minutos bastam; folga
 
 ### 4.9 Notificações
 - **Pomodoro:** fim do foco, fim do intervalo, tarefa concluída e sessão esquecida em pausa.
-- **Hora de estudar:** no horário de cada dia, mesmo com o app fechado, dizendo por onde começar. À noite, um segundo lembrete só se você ainda não estudou. No máximo 2 por dia, e nenhum em folga.
+- **Lembrete da noite:** mesmo com o app fechado, só se você ainda não estudou no dia, dizendo por onde começar (ou quanto falta para manter a sequência). No máximo 1 por dia, e nenhum em folga. Não há horário fixo para começar a estudar: a rotina define só as horas de cada dia (22/12/2026, a pedido do usuário).
 - **Edital:** fim da inscrição e do pagamento. **IA:** leitura ou correção pronta.
 - Cada grupo pode ser desligado.
 

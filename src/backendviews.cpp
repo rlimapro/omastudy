@@ -840,11 +840,12 @@ QString Backend::dateHint() const { return tr("year-month-day"); }
 
 QString Backend::dayName(int weekday) const { return capitalized(QLocale().standaloneDayName(weekday + 1)); }
 
-QString Backend::reminderTitle(bool evening) const { return evening ? tr("Before the day ends") : tr("Time to study"); }
+QString Backend::reminderTitle() const { return tr("Before the day ends"); }
 
-// What `omastudy remind` says, or nothing. The app may not have been opened
-// today, so today's list may have to be foreseen.
-QString Backend::reminderText(bool evening) const {
+// What `omastudy remind` says in the evening of a day with no study yet, or
+// nothing. The app may not have been opened today, so today's list may have
+// to be foreseen.
+QString Backend::reminderText() const {
     if (!m_plan)
         return {};
     const Day now = todayNumber();
@@ -857,12 +858,10 @@ QString Backend::reminderText(bool evening) const {
     const int focuses = m_todayView["left"].toInt();
     if (focuses == 0 || capacity(state, now) == 0)
         return {};
-    if (evening) {
-        if (dayKind(state, now) == DayKind::Light)  // it can't break the streak
-            return {};
-        const int streak = m_progressView["streakDays"].toInt();
-        return streak > 0 ? tr("There is still time: 15 minutes keep your %Ln day streak.", "", streak) : QString();
-    }
+    // A light day can't break the streak, so it only says what is left.
+    const int streak = dayKind(state, now) == DayKind::Light ? 0 : m_progressView["streakDays"].toInt();
+    if (streak > 0)
+        return tr("There is still time: 15 minutes keep your %Ln day streak.", "", streak);
     int reviews = 0;
     QString first;
     for (const QVariantMap &row : m_todayRows.rows()) {
@@ -873,7 +872,7 @@ QString Backend::reminderText(bool evening) const {
         else if (first.isEmpty())
             first = row["title"].toString();
     }
-    QStringList parts{tr("%Ln focuses today.", "", focuses)};
+    QStringList parts{tr("You haven't studied today yet."), tr("%Ln focuses today.", "", focuses)};
     if (reviews)
         parts << tr("%Ln reviews.", "", reviews);
     if (!first.isEmpty())

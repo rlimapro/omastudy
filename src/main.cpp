@@ -64,12 +64,8 @@ int remind(QGuiApplication &app, bool force) {
     Backend backend(copy.path(), &clock);
     backend.open();
     Reminders reminders = Reminders::standard();
-    Reminders::Kind kind = force ? Reminders::Study : reminders.due(backend.currentSettings(), clock.now());
-    QString text = kind == Reminders::None ? QString() : backend.reminderText(kind == Reminders::Evening);
-    if (kind == Reminders::Evening && text.isEmpty()) {  // nothing to say of the streak, but maybe of the hour
-        kind = reminders.due(backend.currentSettings(), clock.now(), false);
-        text = kind == Reminders::None ? QString() : backend.reminderText(false);
-    }
+    const Reminders::Kind kind = force ? Reminders::Evening : reminders.due(backend.currentSettings(), clock.now());
+    const QString text = kind == Reminders::None ? QString() : backend.reminderText();
     if (text.isEmpty())
         return 0;
     if (!force)
@@ -84,8 +80,7 @@ int remind(QGuiApplication &app, bool force) {
     });
     QObject::connect(&notifier, &Notifier::closed, &app, &QCoreApplication::quit);
     QObject::connect(&notifier, &Notifier::failed, &app, [] { QCoreApplication::exit(1); });
-    notifier.send(backend.reminderTitle(kind == Reminders::Evening),
-                  text, backend.currentSettings().sound);
+    notifier.send(backend.reminderTitle(), text, backend.currentSettings().sound);
     // Long enough for a click, never for good.
     QTimer::singleShot(10 * 60 * 1000, &app, &QCoreApplication::quit);
     return app.exec();
@@ -239,17 +234,12 @@ int main(int argc, char *argv[]) {
         QObject::connect(&sleep, &SleepWatch::woke, &backend, &Backend::dayMayHaveTurned);
         QObject::connect(&instance, &SingleInstance::reminded, &backend, [&] {
             Reminders reminders = Reminders::standard();
-            Reminders::Kind kind = reminders.due(backend.currentSettings(), clock->now());
-            QString text = kind == Reminders::None ? QString() : backend.reminderText(kind == Reminders::Evening);
-            if (kind == Reminders::Evening && text.isEmpty()) {
-                kind = reminders.due(backend.currentSettings(), clock->now(), false);
-                text = kind == Reminders::None ? QString() : backend.reminderText(false);
-            }
+            const Reminders::Kind kind = reminders.due(backend.currentSettings(), clock->now());
+            const QString text = kind == Reminders::None ? QString() : backend.reminderText();
             if (text.isEmpty())
                 return;
             reminders.given(kind, clock->now());
-            notifier.send(backend.reminderTitle(kind == Reminders::Evening),
-                          text, backend.currentSettings().sound);
+            notifier.send(backend.reminderTitle(), text, backend.currentSettings().sound);
         });
         // The timer belongs to the real data, not to a folder under test.
         if (!qEnvironmentVariableIsSet("OMASTUDY_DATA_DIR")) {

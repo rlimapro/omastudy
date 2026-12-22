@@ -208,8 +208,8 @@ public:
     Q_INVOKABLE QString dateHint() const;
     Q_INVOKABLE QString dayName(int weekday) const;  // 0 is Monday
 
-    QString reminderTitle(bool evening) const;
-    QString reminderText(bool evening) const;  // empty when there is nothing to say
+    QString reminderTitle() const;
+    QString reminderText() const;  // empty when there is nothing to say
     void dayMayHaveTurned();
 
 signals:

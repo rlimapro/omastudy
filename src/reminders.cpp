@@ -54,10 +54,6 @@ QString Reminders::timerText(const Settings &settings) {
     for (int day = 0; day < 7; ++day) {
         if (!studies(settings, day))
             continue;
-        if (settings.notifyStudy) {
-            const int real = settings.weekStart[day].hour() < Clock::TurnHour ? (day + 1) % 7 : day;
-            days[settings.weekStart[day].toString("HH:mm")] << Names[real];
-        }
         if (settings.notifyEvening) {
             // After midnight it is still that day's evening.
             const int real = settings.evening.hour() < Clock::TurnHour ? (day + 1) % 7 : day;
@@ -99,7 +95,7 @@ bool Reminders::sync(const Settings &settings, bool hasPlan) {
     return true;
 }
 
-Reminders::Kind Reminders::due(const Settings &settings, const QDateTime &now, bool evening) const {
+Reminders::Kind Reminders::due(const Settings &settings, const QDateTime &now) const {
     const QDate today = Clock::studyDay(now);
     const int weekday = today.dayOfWeek() - 1;
     if (!studies(settings, weekday))
@@ -111,11 +107,7 @@ Reminders::Kind Reminders::due(const Settings &settings, const QDateTime &now, b
         return late >= -60 && late <= 2 * 3600;
     };
     const QString date = today.toString(Qt::ISODate);
-    if (evening && settings.notifyEvening && near(settings.evening) && !done.contains(date + " evening"))
-        return Evening;
-    if (settings.notifyStudy && near(settings.weekStart[weekday]) && !done.contains(date + " study"))
-        return Study;
-    return None;
+    return settings.notifyEvening && near(settings.evening) && !done.contains(date + " evening") ? Evening : None;
 }
 
 void Reminders::given(Kind kind, const QDateTime &now) {
@@ -124,7 +116,8 @@ void Reminders::given(Kind kind, const QDateTime &now) {
     for (const QString &line : QString::fromUtf8(read(m_state)).split('\n'))
         if (line.startsWith(date))
             lines << line;
-    lines << date + (kind == Evening ? " evening" : " study");
+    if (kind == Evening)
+        lines << date + " evening";
     QDir().mkpath(QFileInfo(m_state).absolutePath());
     write(m_state, lines.join('\n').toUtf8() + '\n');
 }

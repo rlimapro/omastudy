@@ -204,7 +204,7 @@ private slots:
     void lightDayHours() {
         withPlan(); int g=0;
         while (g++ < 40 && !(clock->today().dayOfWeek()==7 && count("SELECT COUNT(*) FROM tasks WHERE kind='review' AND status='planned'")>0)) { if (clock->today().dayOfWeek()!=6) doAll(); go(clock->now().addDays(1)); }
-        dump("sunday"); qInfo() << "reminder evening" << app->reminderText(true);
+        dump("sunday"); qInfo() << "reminder evening" << app->reminderText();
         const QString d = app->today()["date"].toString(); app->setDayMinutes(d, 0); app->setDayMinutes(d, 120); dump("sunday again");
         QVERIFY(app->today()["planned"].toInt() > 0);
     }
@@ -238,20 +238,14 @@ private slots:
         QCOMPARE(app->timer()->phaseName(), QString("focus"));
     }
     // CC
-    void reminderHiddenByEvening() {
-        QTemporaryDir d; Settings s; s.weekStart[0]=QTime(22,0); s.evening=QTime(21,0); s.notifyStudy=s.notifyEvening=true;
-        Reminders r(d.path(), d.filePath("state"), "x", [](const QStringList&){});
-        withPlan(); clock->jumpTo(QDateTime(Monday.date(),QTime(21,0)));
-        qInfo() << "21:00" << r.due(s, clock->now()) << app->reminderText(true);
-        clock->jumpTo(QDateTime(Monday.date(),QTime(22,0)));
-        const auto k = r.due(s, clock->now()); qInfo() << "22:00" << k << app->reminderText(k==Reminders::Evening) << "vs" << app->reminderText(false);
-        QCOMPARE(k, Reminders::Evening);
-        QCOMPARE(r.due(s, clock->now(), false), Reminders::Study);  // what main asks when the evening has nothing to say
-    }
-    void reminderAfterMidnightStart() {
-        Settings s; for (auto &t : s.weekStart) t=QTime(19,0); s.weekStart[0]=QTime(1,0); s.notifyStudy=true; s.notifyEvening=false;
+    void reminderAfterMidnightEvening() {
+        Settings s; s.evening=QTime(0,30); s.notifyEvening=true;
+        for (int i=0;i<7;++i) s.study.weekKind[i]=planner::DayKind::Normal;
+        s.study.weekKind[0]=planner::DayKind::Off;
         qInfo().noquote() << Reminders::timerText(s);
-        QVERIFY(Reminders::timerText(s).contains("OnCalendar=Tue *-*-* 01:00:00"));
+        // Monday off: its evening, after midnight, is on Tuesday and is not there.
+        QVERIFY(!Reminders::timerText(s).contains("Tue,"));
+        QVERIFY(Reminders::timerText(s).contains("OnCalendar=Wed,Thu,Fri,Sat,Sun,Mon *-*-* 00:30:00"));
     }
     // Q
     void essayOnlyPrerequisiteBlocks() {
@@ -375,7 +369,7 @@ private slots:
     }
     void r2lightEvening() {
         withPlan(); int g=0; while(g++<40 && !(clock->today().dayOfWeek()==7 && firstOpen("review").size())) { doAll(); go(clock->now().addDays(1)); if(g<14 && clock->today().dayOfWeek()==6) { /* saturday half */ logIt(firstOpen()["task"].toInt()); logIt(firstOpen()["task"].toInt()); go(clock->now().addDays(1)); if(firstOpen("review").size()) break; } }
-        dump("light"); const int st=app->progress()["streakDays"].toInt(); const QString said=app->reminderText(true); go(clock->now().addDays(1)); qInfo()<<said<<"streak"<<st<<"->"<<app->progress()["streakDays"].toInt(); QVERIFY(said.isEmpty());
+        dump("light"); const int st=app->progress()["streakDays"].toInt(); const QString said=app->reminderText(); go(clock->now().addDays(1)); qInfo()<<said<<"streak"<<st<<"->"<<app->progress()["streakDays"].toInt(); QVERIFY(!said.contains("streak"));
     }
     void r2retroLog() {
         withPlan(); doAll(); go(Monday.addDays(2)); qInfo()<<app->progress()["streakDays"]; QVariantMap f=app->logFormForTopic(app->topicRows()->at(2)["topic"].toInt()); f["date"]="2026-12-22"; f["minutes"]=30; QVERIFY(app->save(f)); qInfo()<<app->progress()["streakDays"]<<"due now"; QCOMPARE(app->progress()["streakDays"].toInt(),2); sane();
@@ -400,7 +394,7 @@ private slots:
         qInfo()<<text("SELECT group_concat(focus_count||'/'||done_count) FROM cycle_turns"); Q_UNUSED(s)
     }
     void r2undoAfterHeldDay() {
-        withPlan(); int task=firstOpen()["task"].toInt(); clock->jumpTo(QDateTime(QDate(2026,12,22),QTime(3,50))); app->dayMayHaveTurned(); app->startTask(task); clock->advance(15*60); app->dayMayHaveTurned(); app->discardSession(); clock->advance(15*3600); dump("19:05 of the 22nd after discarding"); qInfo()<<"reminder"<<app->reminderText(false); QCOMPARE(app->today()["date"].toString(),QString("2026-12-22"));
+        withPlan(); int task=firstOpen()["task"].toInt(); clock->jumpTo(QDateTime(QDate(2026,12,22),QTime(3,50))); app->dayMayHaveTurned(); app->startTask(task); clock->advance(15*60); app->dayMayHaveTurned(); app->discardSession(); clock->advance(15*3600); dump("19:05 of the 22nd after discarding"); qInfo()<<"reminder"<<app->reminderText(); QCOMPARE(app->today()["date"].toString(),QString("2026-12-22"));
     }
     void r2reviewHandOverWithoutTime() {
         withPlan(); int g=0; while(g++<40 && count("SELECT COUNT(*) FROM tasks WHERE kind='review' AND status='planned'")<2){ doAll(); go(clock->now().addDays(1)); }

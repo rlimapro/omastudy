@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Hours, start and kind of each weekday.
+// Hours and kind of each weekday. No hour to start: when to study is free.
 ColumnLayout {
     id: table
     spacing: Ui.px(8)
@@ -31,19 +31,6 @@ ColumnLayout {
                         if (m >= 0)
                             backend.set("minutes" + line.index, m)
                         text = Qt.binding(() => Ui.hours(line.minutes))
-                    }
-                }
-                AppText { text: qsTr("at"); muted: true }
-                AppField {
-                    implicitWidth: Ui.px(62)
-                    text: backend.settings["start" + line.index]
-                    enabled: line.kind !== "off"
-                    Accessible.name: qsTr("Starting time")
-                    onEditingFinished: {
-                        const m = Ui.minutes(text.includes(":") || text.includes("h") ? text : text + "h")
-                        if (m >= 0 && m < 1440)
-                            backend.set("start" + line.index, Ui.hours(m).replace("h", ":").padStart(5, "0"))
-                        text = Qt.binding(() => backend.settings["start" + line.index])
                     }
                 }
             }

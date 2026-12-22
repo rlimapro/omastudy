@@ -16,9 +16,18 @@ ColumnLayout {
     property bool full: true
     readonly property Item first: name
     readonly property bool optionsOk: kind !== "choice" || Number(count.text) >= 3 && Number(count.text) <= 10
-    readonly property bool valid: name.text.trim() !== "" && kind !== undefined && optionsOk && startField.ok && examField.ok && foreseen.valid
-    readonly property var foreseen: backend.foresee(startField.iso || start, examField.iso, fresh)
-    readonly property var values: ({ name: name.text, options: kind === "judge" ? 2 : Number(count.text) || 0, start: startField.iso, exam: examField.iso, notice: noticeOut })
+    // Before the notice there is no exam date: the plan studies by the last
+    // notice, in a cycle, and the date comes with the new one.
+    readonly property string examIso: noticeOut ? examField.iso : ""
+    readonly property bool examOk: !noticeOut || examField.ok
+    readonly property bool valid: name.text.trim() !== "" && kind !== undefined && optionsOk && startField.ok && examOk && foreseen.valid
+    readonly property var foreseen: backend.foresee(startField.iso || start, examIso, fresh)
+    readonly property var values: ({ name: name.text, options: kind === "judge" ? 2 : Number(count.text) || 0, start: startField.iso, exam: examIso, notice: noticeOut })
+    function noticeIsOut() {
+        noticeOut = true
+        noticeChosen = true
+        examField.forceActiveFocus()
+    }
     spacing: Ui.px(14)
 
     function load(plan) {
@@ -27,7 +36,7 @@ ColumnLayout {
         count.text = plan.options > 2 ? plan.options : 5
         startField.text = backend.dateText(plan.start || backend.today.date || "")
         examField.text = backend.dateText(plan.exam || "")
-        noticeOut = plan.notice || false
+        noticeOut = plan.notice || !!plan.exam
         noticeChosen = plan.notice !== undefined
         fresh = plan.id === undefined
         asked = false
@@ -67,24 +76,34 @@ ColumnLayout {
     FormRow {
         label: qsTr("Notice")
         Choice {
+            objectName: "noticeOut"
             Layout.fillWidth: true
-            label: qsTr("Notice")
-            options: [{ value: false, text: qsTr("Not out yet") }, { value: true, text: qsTr("Already out") }]
+            label: qsTr("Has the notice of the exam you will take come out?")
+            options: [{ value: false, text: qsTr("Not out yet: I study by the last one") }, { value: true, text: qsTr("Out, for my exam") }]
             value: form.noticeOut
             onPicked: v => { form.noticeOut = v; form.noticeChosen = true }
         }
+    }
+    AppText {
+        Layout.fillWidth: true
+        text: form.noticeOut ? qsTr("Mock exams every week. With the exam date, the last weeks turn to reviews and questions.")
+                             : qsTr("The plan starts as pre-notice: mock exams every two weeks and no exam date. When the notice comes out, import it over this plan, or change it here.")
+        muted: true
+        small: true
+        wrapMode: Text.Wrap
     }
     FormRow {
         label: qsTr("Starts on")
         DateField { id: startField }
     }
     FormRow {
+        visible: form.noticeOut
         label: qsTr("Exam")
-        DateField { id: examField; objectName: "examField"; optional: true; onIsoChanged: if (iso && !form.noticeChosen) form.noticeOut = true }
-        AppText { text: qsTr("may be left blank"); muted: true; small: true; Layout.fillWidth: true }
+        DateField { id: examField; objectName: "examField"; optional: true }
+        AppText { text: qsTr("if the notice gives it"); muted: true; small: true; Layout.fillWidth: true }
     }
     AppText {
-        visible: startField.ok && examField.ok && text !== ""
+        visible: startField.ok && form.examOk && text !== ""
         Layout.fillWidth: true
         text: form.foreseen.text || ""
         color: form.foreseen.valid ? roles.textMuted : roles.danger

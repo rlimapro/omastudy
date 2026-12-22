@@ -31,6 +31,7 @@
         <file>Meter.qml</file>
         <file>Loading.qml</file>
         <file>NoPlanPage.qml</file>
+        <file>NoticePanel.qml</file>
         <file>PageHead.qml</file>
         <file>SectionHead.qml</file>
         <file>SideMenu.qml</file>

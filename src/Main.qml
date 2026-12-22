@@ -33,7 +33,7 @@ ApplicationWindow {
     // What is drawn: without a plan, a screen of the plan says how to make one.
     readonly property bool bare: ready && !planned && !["settings", "import", "materials"].includes(screen_)
     readonly property string shown: bare ? "noplan" : screen_
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, orderPanel, materialsPanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, orderPanel, materialsPanel, noticePanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -73,6 +73,17 @@ ApplicationWindow {
         backend.setState("welcome", 3)
         skipped = false
         go("today")
+    }
+    // The notice of the exam came out: over the plan, or only its date.
+    function askNotice() { noticePanel.open() }
+    function importOver() {
+        if (!importer.busy)
+            importer.amending = true
+        push("import")
+    }
+    function noticeOut() {
+        push("setup")
+        Qt.callLater(() => setupPage.noticeIsOut())
     }
     function openMaterialsPage() { if (screen_ !== "materials") push("materials") }
     function go(name) {
@@ -809,6 +820,7 @@ ApplicationWindow {
     HoursPanel { id: hoursPanel; objectName: "hoursPanel" }
     PlansPanel { id: plansPanel; objectName: "plansPanel"; app: win }
     NewPlanPanel { id: newPlanPanel; objectName: "newPlanPanel"; app: win }
+    NoticePanel { id: noticePanel; objectName: "noticePanel"; app: win }
     ItemPanel { id: itemPanel; objectName: "itemPanel" }
     PastePanel { id: pastePanel; objectName: "pastePanel"; app: win }
     SearchPanel { id: searchPanel; objectName: "searchPanel"; app: win }

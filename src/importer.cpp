@@ -948,7 +948,7 @@ void Importer::build() {
               {"examPast", !past ? QString()
                            : (exam.isValid() ? tr("This notice is an old one: its exam was on %1.").arg(QLocale().toString(exam, QLocale::LongFormat))
                                              : tr("This notice looks old: nothing in it is later than %1.").arg(QLocale().toString(newest, QLocale::LongFormat)))
-                                 + ' ' + tr("The next one probably isn't out, so the plan starts as pre-notice, without a date.")}};
+                                 + ' ' + tr("Its syllabus is the base of the plan. The next notice probably isn't out yet, so the plan starts as pre-notice, without an exam date; when it comes out, import it over the plan.")}};
     m_view["amending"] = m_amending;
     m_view["plan"] = m_backend->database() && m_amending && m_plan ? m_backend->database()->value("SELECT name FROM plans WHERE id = ?", {m_plan}).toString() : m_backend->plan()["name"].toString();
     const int parts = m_blocks.size();

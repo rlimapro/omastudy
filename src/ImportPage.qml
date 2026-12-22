@@ -198,7 +198,7 @@ Item {
             }
             AppText { Layout.fillWidth: true; visible: page.step === "role" && text !== ""; text: page.view.note || ""; color: roles.warning; wrapMode: Text.Wrap }
 
-            AppText { Layout.fillWidth: true; visible: page.step === "role" && text !== ""; text: page.view.examPast || ""; color: roles.warning; wrapMode: Text.Wrap }
+            AppText { Layout.fillWidth: true; visible: page.step === "role" && text !== ""; text: page.view.examPast || ""; color: roles.accent; wrapMode: Text.Wrap }
 
             Choice {
                 objectName: "importTwin"

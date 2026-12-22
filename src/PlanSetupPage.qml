@@ -16,6 +16,7 @@ Item {
         for (const one of backend.plan.essays || [])
             essayList.append({ part: one.id, name: one.name, lines: String(one.lines), points: written(one.points) })
     }
+    function noticeIsOut() { form.noticeIsOut() }
     function written(value) { return String(value).replace(".", Qt.locale().decimalPoint) }
     function read(text) { return Number(text.replace(",", ".")) || 0 }
     function save() {

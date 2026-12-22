@@ -108,6 +108,16 @@ Item {
             AppText { width: parent.width; text: backend.plan.when || ""; muted: true; small: true }
             TapHandler { onTapped: menu.app.openPlans() }
         }
+        // Before the notice: the way to the new one, in sight.
+        AppText {
+            objectName: "noticeLink"
+            visible: menu.named && menu.app.ready && menu.app.planned && !backend.plan.notice
+            width: parent.width
+            text: qsTr("Is the notice out?")
+            color: noticeArea.containsMouse ? roles.text : roles.accent
+            small: true
+            MouseArea { id: noticeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: menu.app.askNotice() }
+        }
         Column {
             visible: menu.named && menu.app.ready && !menu.app.planned
             width: parent.width

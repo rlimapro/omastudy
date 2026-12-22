@@ -21,7 +21,7 @@ Panel {
             app.go(focusIt ? "syllabus" : "today")
         }
     }
-    AppText { Layout.fillWidth: true; visible: text !== ""; text: importer.view.examPast || ""; color: roles.warning; wrapMode: Text.Wrap }
+    AppText { Layout.fillWidth: true; visible: text !== ""; text: importer.view.examPast || ""; color: roles.accent; wrapMode: Text.Wrap }
     PlanForm { id: form; Layout.fillWidth: true }
     FormRow {
         visible: backend.hasPlan

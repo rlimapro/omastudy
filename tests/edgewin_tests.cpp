@@ -425,6 +425,39 @@ private slots:
         QVERIFY(w.window->property("shown").toString() != "noplan");
         CLEAN(w);
     }
+    // Before the notice: no exam date to give, and the way to the new notice
+    // in the menu, over the plan or only its date.
+    void theNoticeComesOut() {
+        Win w([](Win &w) { w.backend.setState("welcome", 3); });
+        QObject *date = w.it("examField");
+        QVERIFY(!qobject_cast<QQuickItem *>(date)->parentItem()->isVisible());
+        QMetaObject::invokeMethod(w.window, "skipWelcome");
+        w.plan();
+        QTRY_VERIFY(w.screen() != "welcome");
+        QVERIFY(!w.backend.plan()["notice"].toBool());
+        QTRY_VERIFY(w.it("noticeLink")->property("visible").toBool());
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("edital-saiu-menu");
+        QMetaObject::invokeMethod(w.window, "askNotice"); QTRY_VERIFY(w.open("noticePanel"));
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("edital-saiu");
+        w.key(Qt::Key_Return); QTRY_VERIFY(!w.open("noticePanel"));
+        QCOMPARE(w.screen(), QString("import"));
+        QVERIFY(w.importer->amending());
+        w.key(Qt::Key_Escape);
+        // Only its date: the plan's settings, with the notice out and the date to fill.
+        QMetaObject::invokeMethod(w.window, "askNotice"); QTRY_VERIFY(w.open("noticePanel"));
+        QMetaObject::invokeMethod(w.it("onlyOut"), "clicked");
+        QTRY_COMPARE(w.screen(), QString("setup"));
+        QObject *setupDate = nullptr;
+        auto shownDate = [&] { for (QObject *o : w.window->findChildren<QObject *>("examField")) if (qobject_cast<QQuickItem *>(o)->isVisible()) setupDate = o; return setupDate != nullptr; };
+        QTRY_VERIFY(shownDate());
+        QTRY_VERIFY(setupDate->property("activeFocus").toBool());
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("edital-saiu-data");
+        w.type("2027-10-10"); w.key(Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(w.backend.plan()["notice"].toBool());
+        QCOMPARE(w.backend.plan()["exam"].toString(), QString("2027-10-10"));
+        QTRY_VERIFY(!w.it("noticeLink")->property("visible").toBool());
+        CLEAN(w);
+    }
     void materialsFromTheKeyboard() {
         QList<int> pages;
         Win w([&](Win &w) {

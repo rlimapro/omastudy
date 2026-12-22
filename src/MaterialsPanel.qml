@@ -65,10 +65,21 @@ Panel {
     Shortcut { sequence: "C"; enabled: panel.opened && panel.editing && panel.link.doubt; onActivated: library.confirm(panel.link.link) }
     Shortcut { sequence: "Tab"; enabled: panel.opened && panel.adding; onActivated: panel.role = panel.role === "review" ? "study" : "review" }
 
+    // What linking finds shows here while it goes on.
+    readonly property bool working: library.busy === "reading" || library.busy === "linking"
+    readonly property bool unlinked: !essay && !working && library.view.files > 0 && !library.view.looked
+    Connections {
+        target: library
+        function onChanged() { if (panel.opened && !panel.adding) panel.load() }
+    }
+
     // The list
     AppText { visible: !panel.adding && panel.links.length === 0; Layout.fillWidth: true; wrapMode: Text.Wrap; muted: true
               text: panel.essay ? qsTr("No material for the essays. A folder of it, read in Materials, shows here.")
-                  : library.view.files ? qsTr("No material for this topic yet. N links one by hand.") : qsTr("No material read yet. Materials, in the Syllabus (M), reads your folder.") }
+                  : panel.working ? qsTr("Claude is linking your PDFs to the topics: %1 of %2. What it finds for this one shows here.").arg(library.done).arg(library.total)
+                  : panel.unlinked ? qsTr("Your PDFs are read, but not linked to this plan's topics yet.")
+                  : library.view.files ? qsTr("No material for this topic yet. N links one by hand.") : qsTr("No material read yet. Materials (6) reads your folder.") }
+    AppText { visible: !panel.adding && panel.unlinked && library.problem !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; small: true; color: roles.warning; text: library.problem }
     ColumnLayout {
         visible: !panel.adding
         Layout.fillWidth: true
@@ -158,6 +169,7 @@ Panel {
     }
 
     buttons: [
+        AppButton { objectName: "linkNow"; visible: !panel.adding && panel.links.length === 0 && panel.unlinked; primary: true; text: qsTr("Link them now"); onClicked: library.start() },
         AppButton { visible: !panel.adding && !!panel.link; primary: true; text: qsTr("Open"); key: "Enter"; onClicked: panel.accepted() },
         AppButton { visible: panel.adding; primary: true; enabled: panel.found.length > 0; text: qsTr("Link"); key: "Enter"; onClicked: panel.accepted() },
         AppButton { visible: panel.adding; text: qsTr("Back"); onClicked: panel.back() },

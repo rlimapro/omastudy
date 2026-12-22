@@ -93,7 +93,8 @@ Library::Library(Backend *backend, Agent *agent, Clock *clock, QObject *parent)
 }
 
 // Only once the user has read the folder: before, the app doesn't touch it.
-// What goes to Claude on its own is only for a plan linked before.
+// What goes to Claude on its own is only for a plan linked before; a plan
+// never linked is offered it (`offer` in the view).
 bool Library::following() const {
     return db() && checkedAt() > 0;
 }
@@ -263,6 +264,14 @@ void Library::pause() {
 
 void Library::start() {
     begin(false);
+}
+
+void Library::notNow() {
+    const int plan = m_backend->planId();
+    if (!db() || !plan)
+        return;
+    db()->run("INSERT INTO app_state(key, value) VALUES(?, 'true') ON CONFLICT(key) DO NOTHING", {QString("materials_not_now:%1").arg(plan)});
+    refresh();
 }
 
 void Library::begin(bool automatic) {
@@ -468,7 +477,7 @@ void Library::linkNext() {
     if (!plan || (m_automatic && !linked()))
         return stop();
     if (db()->value("SELECT COUNT(*) FROM plan_subjects WHERE plan_id = ?", {plan}).toInt() == 0)
-        return stop("nosyllabus");
+        return m_automatic ? stop() : stop("nosyllabus");
     // A syllabus with other subjects, after an update, asks again which
     // folders go with which: a new subject would have none.
     QStringList ids;
@@ -822,6 +831,10 @@ void Library::refresh() {
     view["read"] = db()->value("SELECT MAX(read_at) FROM material_files").toLongLong();
     view["checked"] = checkedAt();
     view["looked"] = linked();  // the plan was linked once
+
+    // A plan with its syllabus, the PDFs read and never linked: the app asks.
+    view["offer"] = plan && m_busy.isEmpty() && following() && !linked() && view["files"].toInt() > 0 && topicsAll > 0
+                    && db()->value("SELECT 1 FROM app_state WHERE key = ?", {QString("materials_not_now:%1").arg(plan)}).isNull();
     m_view = view;
     emit changed();
 

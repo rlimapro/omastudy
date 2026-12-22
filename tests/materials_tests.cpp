@@ -368,21 +368,38 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(shelf.busy().isEmpty(), 20000);
         QCOMPARE(shelf.view()["checked"].toLongLong(), clock->secs());
         QCOMPARE(quiet.asked.size(), 0);
-        // A plan comes: still only read, until the user links it.
+        // A plan with no syllabus yet: nothing to link, and nothing said.
         QVERIFY(bare.createPlan("BACEN", 2, {}, {}) > 0);
-        bare.setVisiting(true);
-        QVERIFY(bare.paste("# Redes\nDNS\nTCP\n", {}));
-        bare.setVisiting(false);
         clock->advance(60);
         writePdf(root->path() + "/BACEN/Redes/Aula 05_Apostila.pdf", {body("TCP")});
         QTRY_VERIFY_WITH_TIMEOUT(files() == before + 2, 20000);
         QTRY_VERIFY_WITH_TIMEOUT(shelf.busy().isEmpty(), 20000);
         QCOMPARE(quiet.asked.size(), 0);
+        QVERIFY(shelf.problem().isEmpty());
+        QVERIFY(!shelf.view()["offer"].toBool());
+        // Its syllabus comes: linking is offered, never started alone.
+        bare.setVisiting(true);
+        QVERIFY(bare.paste("# Redes\nDNS\nTCP\n", {}));
+        bare.setVisiting(false);
+        QTRY_VERIFY(shelf.view()["offer"].toBool());
+        QTest::qWait(200);
+        QCOMPARE(quiet.asked.size(), 0);
         QVERIFY(!shelf.view()["looked"].toBool());
+        // Not now: not offered again, and a new PDF is only read.
+        shelf.notNow();
+        QVERIFY(!shelf.view()["offer"].toBool());
+        clock->advance(60);
+        writePdf(root->path() + "/BACEN/Redes/Aula 06_Apostila.pdf", {body("DNS")});
+        QTRY_VERIFY_WITH_TIMEOUT(files() == before + 3, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(shelf.busy().isEmpty(), 20000);
+        QCOMPARE(quiet.asked.size(), 0);
+        QVERIFY(!shelf.view()["offer"].toBool());
+        // Whenever the user likes.
         shelf.start();
         QVERIFY(QTest::qWaitFor([&] { return shelf.busy().isEmpty(); }, 20000));
         QVERIFY(quiet.asked.size() > 0);
         QVERIFY(shelf.view()["looked"].toBool());
+        QVERIFY(!shelf.view()["offer"].toBool());
         QVERIFY(!shelf.linksOf(bare.database()->value("SELECT id FROM topics WHERE name = 'DNS'").toInt()).isEmpty());
     }
     void anUpdatedSyllabusIsLookedForAtOnce() {

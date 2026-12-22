@@ -44,6 +44,8 @@ Código: `src/library.{h,cpp}` (leitura, ligação, telas), `src/outline.{h,cpp}
 
 **M19. Sem plano, e a página no menu.** Materiais é o item `6` do menu lateral, sempre disponível, também sem plano (boas-vindas puladas). A página mostra a pasta num campo editável (`E` foca; em branco volta à padrão), a data da última leitura ("Última leitura em …", guardada em `app_state.materials_checked`) e, durante a leitura ou a ligação, uma barra com o tempo gasto e quanto falta: na leitura, pelo ritmo dos arquivos; na ligação, pelo ritmo das disciplinas, com 20 s por disciplina como primeira estimativa.
 
+**M20. A primeira ligação é perguntada (22/12/2026, a pedido do usuário).** Com a pasta já lida (`materials_checked`), um plano com assuntos e nunca ligado faz o app perguntar uma vez, fora de sessão, importação ou outro painel: "Ligar seus PDFs aos assuntos?", com "Ligar agora" (Enter) e "Agora não" (Esc). "Agora não" grava `materials_not_now:<plano>` e não pergunta de novo; a ligação fica em Materiais (`6`, Espaço) ou no botão "Ligar agora" do painel `M` de um assunto, que também explica que os PDFs foram lidos e não ligados, e mostra o andamento enquanto a ligação corre. Depois da primeira ligação, PDFs e assuntos novos seguem ligados sozinhos (M18).
+
 ## Custo medido
 
 Rodada real de 21/12/2026, numa cópia do banco com o plano do BACEN (11 disciplinas, 131 assuntos) e a pasta Multimateriais (973 PDFs, 4,4 GB):

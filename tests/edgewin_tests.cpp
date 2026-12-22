@@ -489,6 +489,32 @@ private slots:
         QTRY_VERIFY(!w.it("noticeLink")->property("visible").toBool());
         CLEAN(w);
     }
+    // PDFs read before the plan: linking them is asked once, and "not now"
+    // leaves it for whenever the user likes.
+    void linkingIsOfferedOnce() {
+        Win w([&](Win &w) {
+            w.plan();
+            QDir(w.dir.path()).mkpath("pdfs/BACEN/Redes");
+            QVERIFY(w.library->setFolder(w.dir.path() + "/pdfs"));
+            Database *db = w.backend.database();
+            db->insert("material_files", {{"path", "BACEN/Redes/a.pdf"}, {"package", "BACEN"}, {"folder", "BACEN/Redes"}, {"title", "Aula 1"}, {"kind", "book"}, {"pages", 9}, {"size", 0}, {"modified", 0}, {"read_at", 1}});
+            db->run("INSERT INTO app_state(key, value) VALUES('materials_checked', '1')");
+            w.library->refresh();
+        });
+        QTRY_VERIFY(w.open("linkOfferPanel"));
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("ligar-pdfs");
+        w.key(Qt::Key_Escape); QTRY_VERIFY(!w.open("linkOfferPanel"));
+        QVERIFY(!w.library->view()["offer"].toBool());
+        QTest::qWait(100);
+        QVERIFY(!w.open("linkOfferPanel"));
+        QVERIFY(w.library->busy().isEmpty());
+        // M on a focus says why there is nothing, and links from there.
+        w.type("m"); QTRY_VERIFY(w.open("materialsPanel"));
+        QTRY_VERIFY(w.it("linkNow")->property("visible").toBool());
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("ligar-pdfs-assunto");
+        w.key(Qt::Key_Escape); QTRY_VERIFY(!w.open("materialsPanel"));
+        CLEAN(w);
+    }
     void materialsFromTheKeyboard() {
         QList<int> pages;
         Win w([&](Win &w) {

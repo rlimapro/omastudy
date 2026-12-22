@@ -48,6 +48,9 @@ public:
     // Reads what is new in the folder, then asks for the links still missing.
     Q_INVOKABLE void start();
     Q_INVOKABLE void pause();
+    // The plan's first linking is offered, never started alone: "not now"
+    // keeps it from being offered again, and Space in Materials still links.
+    Q_INVOKABLE void notNow();
     Q_INVOKABLE bool setMain(const QString &package);
 
     // Where to study a topic, best first.

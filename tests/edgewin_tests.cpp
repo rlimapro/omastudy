@@ -377,6 +377,27 @@ private slots:
     // The plan may wait: its screens say how to make it, and the materials
     // can be read meanwhile, from the menu.
     // The routine asks hours a day, never an hour to start.
+    // Narrowed and widened again, the menu gets its names back.
+    void theMenuNamesComeBack() {
+        Win w([](Win &w) { w.plan(); });
+        std::function<void(QQuickItem *, QList<QQuickItem *> &)> walk = [&](QQuickItem *i, QList<QQuickItem *> &all) { all << i; for (QQuickItem *c : i->childItems()) walk(c, all); };
+        // The name is drawn, and right of its number.
+        auto names = [&] {
+            QList<QQuickItem *> all; walk(w.window->contentItem(), all);
+            int shown = 0;
+            for (QQuickItem *text : all)
+                if (text->property("text").toString() == "Schedule" && text->isVisible() && text->width() > 20 && text->x() > 12) ++shown;
+            return shown;
+        };
+        QTRY_COMPARE(names(), 1);
+        w.window->resize(700, 675);
+        QTRY_COMPARE(names(), 0);
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("menu-estreito");
+        w.window->resize(1120, 700);
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("menu-de-volta");
+        QTRY_COMPARE(names(), 1);
+        CLEAN(w);
+    }
     void theRoutineHasNoStartingHour() {
         Win w([](Win &w) { w.backend.setState("welcome", 2); });
         QCOMPARE(w.screen(), QString("welcome"));

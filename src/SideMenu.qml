@@ -44,9 +44,10 @@ Item {
                 Rectangle { visible: place.on; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; width: Ui.px(2); height: Ui.px(16); color: roles.accent }
                 AppText {
                     id: number
-                    anchors.left: menu.named ? parent.left : undefined
-                    anchors.leftMargin: Ui.px(12)
-                    anchors.horizontalCenter: menu.named ? undefined : parent.horizontalCenter
+                    // One anchor that stays: switching to a centre anchor and
+                    // back left the name with no width after a resize.
+                    anchors.left: parent.left
+                    anchors.leftMargin: menu.named ? Ui.px(12) : Math.round((parent.width - width) / 2)
                     anchors.verticalCenter: parent.verticalCenter
                     text: place.index + 1
                     color: place.on ? roles.accent : roles.textMuted
@@ -85,7 +86,7 @@ Item {
             Accessible.role: Accessible.StaticText
             Accessible.name: qsTr("Session: %1").arg(backend.sessionTask.title || "")
             AppText {
-                anchors.horizontalCenter: menu.named ? undefined : parent.horizontalCenter
+                x: menu.named ? 0 : Math.round((parent.width - width) / 2)
                 text: Ui.clock(backend.timer.shownSecs)
                 color: backend.timer.paused ? roles.textMuted : roles.accent
                 font.pixelSize: menu.named ? Math.round(Ui.unit * 1.7) : Ui.small - 1

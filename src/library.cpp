@@ -12,13 +12,15 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QThread>
 #include <QTimer>
 #include <QUrl>
 #include <algorithm>
 
 namespace {
 
-constexpr int Parallel = 3;            // pdftotext at once
+// pdftotext at once: half the cores, so the app and the desktop stay quick.
+const int Parallel = std::clamp(QThread::idealThreadCount() / 2, 2, 6);
 constexpr int MostCharacters = 90000;  // of materials in one question
 constexpr int MostFolders = 40;
 
@@ -433,7 +435,7 @@ void Library::linkNext() {
             values << after;
             // A part of a book, or a whole file that has no contents.
             for (const Row &row : db()->rows(QString("SELECT f.id AS file, s.id AS section FROM material_files f LEFT JOIN material_sections s ON s.file_id = f.id AND s.kind <> 'questions' "
-                                                     "WHERE f.folder IN (%1) AND f.copy_of IS NULL AND f.trouble IS NULL AND f.read_at > ? "
+                                                     "WHERE f.folder IN (%1) AND f.copy_of IS NULL AND f.trouble IS NULL AND f.kind <> 'questions' AND f.read_at > ? "
                                                      "AND (s.id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM material_sections x WHERE x.file_id = f.id)) ORDER BY f.path, s.position")
                                                  .arg(marks.join(',')), values))
                 out << (row["section"].isNull() ? -row["file"].toInt() : row["section"].toInt());
@@ -512,32 +514,40 @@ void Library::askSubject(int subject, const QList<int> &topics, const QList<int>
         items.removeAll(name);
         topicLines << QString("A%1: %2%3").arg(i + 1).arg(name, items.isEmpty() ? QString() : " (no edital: " + items.join("; ").left(300) + ")");
     }
-    int size = 0, used = 0;
+    // The parts under their file, which is said once: the course, the folder
+    // and the name of a file repeated on each part were 60% of the question.
+    int size = 0, used = 0, files = 0;
+    QString lastFile;
     for (const int id : sections) {
         ++used;
-        const Row row = id > 0 ? db()->row("SELECT f.package, f.folder, f.title AS file, f.kind, s.title, s.page_start, s.page_end FROM material_sections s "
+        const Row row = id > 0 ? db()->row("SELECT f.id AS file_id, f.package, f.folder, f.title AS file, s.title, s.page_start, s.page_end FROM material_sections s "
                                            "JOIN material_files f ON f.id = s.file_id WHERE s.id = ?", {id})
-                               : db()->row("SELECT package, folder, title AS file, kind, excerpt AS title, NULL AS page_start, pages AS page_end FROM material_files WHERE id = ?", {-id});
+                               : db()->row("SELECT id AS file_id, package, folder, title AS file, excerpt AS title, NULL AS page_start, NULL AS page_end FROM material_files WHERE id = ?", {-id});
         if (row.isEmpty())
             continue;
-        const QString where = row["folder"].toString().section('/', 1);
-        const QString line = QString("M%1: %2 · %3 · %4%5 · %6").arg(m_sentSections.size() + 1).arg(row["package"].toString(), where, row["file"].toString(),
-                                                                       row["page_start"].isNull() ? QString() : QString(" · p. %1-%2").arg(row["page_start"].toInt()).arg(row["page_end"].toInt()),
-                                                                       id > 0 ? row["title"].toString() : "(sem sumário) " + row["title"].toString().left(240));
-        if (size + line.size() > MostCharacters && !m_sentSections.isEmpty()) {
+        QStringList lines;
+        const QString file = row["file_id"].toString();
+        if (file != lastFile)
+            lines << QString("ARQUIVO %1: %2 · %3 · %4").arg(++files).arg(row["package"].toString(), row["folder"].toString().section('/', 1), row["file"].toString());
+        lines << QString("M%1: %2%3").arg(m_sentSections.size() + 1)
+                     .arg(row["page_start"].isNull() ? QString() : QString("p. %1-%2 · ").arg(row["page_start"].toInt()).arg(row["page_end"].toInt()),
+                          id > 0 ? row["title"].toString() : "(arquivo inteiro, sem sumário) " + row["title"].toString().left(240));
+        const int cost = lines.join('\n').size();
+        if (size + cost > MostCharacters && !m_sentSections.isEmpty()) {
             --used;
             break;
         }
-        size += line.size();
+        size += cost;
+        lastFile = file;
         m_sentSections << id;
-        materialLines << line;
+        materialLines << lines;
     }
     m_left = sections.mid(used);  // asked next, for the same topics
     m_asked = "subject";
     m_current = db()->value("SELECT label FROM plan_subjects WHERE id = ?", {subject}).toString();
     emit progressed();
     m_agent->ask({"sonnet", "medium", resource("system.txt"),
-                  "TAREFA: materials, versão 1\n" + resource("materials.txt") + fenced("DISCIPLINA", m_current) + fenced("ASSUNTOS", topicLines.join('\n'))
+                  "TAREFA: materials, versão 2\n" + resource("materials.txt") + fenced("DISCIPLINA", m_current) + fenced("ASSUNTOS", topicLines.join('\n'))
                       + fenced("MATERIAIS", materialLines.join('\n')),
                   resource("materials.json"), 15});
 }

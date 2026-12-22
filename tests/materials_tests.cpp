@@ -266,7 +266,12 @@ private slots:
         backend.open();
         if (qEnvironmentVariableIsSet("PLAN"))
             QVERIFY(backend.activatePlan(qEnvironmentVariableIntValue("PLAN")));
-        Agent claude;
+        // The real Claude, counted: how many questions, and how long.
+        struct Counted : Agent {
+            int asks = 0;
+            qint64 characters = 0;
+            void ask(const Request &request) override { ++asks; characters += request.prompt.size() + request.system.size(); Agent::ask(request); }
+        } claude;
         Library library(&backend, &claude, &real);
         QVERIFY(library.setFolder(materials));
         QElapsedTimer took;
@@ -280,7 +285,7 @@ private slots:
         });
         library.start();
         QVERIFY(QTest::qWaitFor([&] { return library.busy().isEmpty() || library.busy() == "paused"; }, 6 * 3600 * 1000));
-        qInfo().noquote() << "took" << took.elapsed() / 1000 << "s; problem:" << library.problem();
+        qInfo().noquote() << "took" << took.elapsed() / 1000 << "s; problem:" << library.problem() << "; asked" << claude.asks << "times," << claude.characters << "characters";
         const QVariantMap view = library.view();
         for (const char *key : {"files", "copies", "sections", "topics", "linked", "complemented", "main"})
             qInfo().noquote() << key << view[key].toString();

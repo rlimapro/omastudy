@@ -48,3 +48,10 @@ Rodada real de 21/12/2026, numa cópia do banco com o plano do BACEN (11 discipl
 - Plano: a janela de 5 horas foi de 17% a 26% com as duas rodadas e o trabalho de programação no mesmo plano; a semana foi de 59% a 60%. Uma leitura completa custa no máximo uns 5% da janela de 5 horas e menos de 1% da semana.
 - Resultado: 122 de 131 assuntos com material, 58 complementados por outro curso, 1.177 ligações, 92 marcadas para conferir. Sem material: comunicação dos atos administrativos, oferta e demanda, SAML/OAuth2/OIDC, privacidade por padrão, tratamento de incidentes, IaC, monitoramento, Puppet/Ansible e, numa das rodadas, redes LAN/WAN/SDN (o Claude varia entre rodadas nos casos de fronteira).
 - Rodada final, depois de M15 e M16: 123 de 131 assuntos com material, 1.251 ligações, 88 para conferir; Discursivas virou material de discursiva; só o Inglês da Dataprev ficou de fora.
+
+## Otimização (21/12/2026)
+- Os capítulos vão ao Claude agrupados sob o seu arquivo (linha ARQUIVO com curso, pasta e nome, uma vez), em vez de repetir curso, pasta e arquivo em cada capítulo; arquivos só de questões não vão. Estimativa: cerca de 40% menos texto enviado (rodada real: 13 pedidos, 459 mil caracteres no total).
+- A leitura local usa metade dos núcleos (de 2 a 6 pdftotext ao mesmo tempo, em vez de 3): de cerca de 210 s para 134 s com os 973 PDFs.
+- Qualidade conferida numa rodada real: 125 de 131 assuntos com material (antes 123), 1.249 ligações (antes 1.251), 85% delas idênticas às da rodada anterior; o resto é a variação normal do Claude.
+- O que pesa agora: 350 arquivos de slides da Dataprev sem sumário (85 mil caracteres). Ficam, porque servem de complemento e não há como saber de antemão quais repetem a apostila.
+- A importação do edital já faz triagem com Sonnet de esforço baixo antes do Opus; roda uma vez por edital, e não foi mexida.

@@ -93,8 +93,9 @@ ColumnLayout {
         wrapMode: Text.Wrap
     }
     FormRow {
-        label: qsTr("Starts on")
-        DateField { id: startField }
+        label: qsTr("Study starts")
+        DateField { id: startField; objectName: "startField" }
+        AppText { text: qsTr("the first day of the study cycle, with tasks"); muted: true; small: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
     }
     FormRow {
         visible: form.noticeOut

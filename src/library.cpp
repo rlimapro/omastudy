@@ -79,7 +79,46 @@ Library::Library(Backend *backend, Agent *agent, Clock *clock, QObject *parent)
     connect(m_agent, &Agent::answered, this, &Library::answered);
     connect(m_agent, &Agent::failed, this, &Library::failed);
     connect(m_backend, &Backend::changed, this, &Library::refresh);
+    // The folder tells when a file comes or goes; a copy or a download makes
+    // many changes in a row, so the reading waits for them to settle.
+    m_settle.setSingleShot(true);
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_settle.start(m_settleMs); });
+    connect(&m_settle, &QTimer::timeout, this, &Library::settled);
     refresh();
+    watch();
+    // What changed while the app was closed.
+    QTimer::singleShot(3000, this, &Library::settled);
+}
+
+// Only once the user has read the folder for this plan: before, nothing
+// goes to Claude without being asked.
+bool Library::following() const {
+    const int plan = m_backend->planId();
+    return db() && plan && db()->value("SELECT 1 FROM app_state WHERE key = ?", {QString("materials_linked:%1").arg(plan)}).toInt();
+}
+
+void Library::settled() {
+    if (!following())
+        return;
+    if (!m_busy.isEmpty()) {
+        if (m_busy != "paused")
+            m_settle.start(m_settleMs);  // after the reading under way
+        return;
+    }
+    start();
+}
+
+void Library::watch() {
+    if (const QStringList old = m_watcher.directories(); !old.isEmpty())
+        m_watcher.removePaths(old);
+    const QString root = folder();
+    if (!QDir(root).exists())
+        return;
+    QStringList all{root};
+    QDirIterator it(root, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);
+    while (it.hasNext())
+        all << it.next();
+    m_watcher.addPaths(all);
 }
 
 Library::~Library() {
@@ -117,6 +156,7 @@ bool Library::setFolder(const QString &path) {
     if (!m_backend->set("materials", clean))
         return false;
     m_problem.clear();
+    watch();
     refresh();
     return true;
 }
@@ -178,6 +218,8 @@ void Library::start() {
         return;
     m_problem.clear();
     m_skipped.clear();
+    m_askedThisRun = false;
+    watch();
     const QDir root(folder());
     if (!root.exists())
         return stop("missing");
@@ -466,10 +508,12 @@ void Library::linkNext() {
     m_busy.clear();
     m_current.clear();
     refresh();
-    emit notify(tr("Materials linked"), tr("Each topic now shows where to study it. Check the gaps in Materials."), false);
+    if (m_askedThisRun)
+        emit notify(tr("Materials linked"), tr("Each topic now shows where to study it. Check the gaps in Materials."), false);
 }
 
 void Library::askFolders(const QStringList &folders) {
+    m_askedThisRun = true;
     const int plan = m_backend->planId();
     QStringList subjects, lines;
     m_sentIds.clear();
@@ -500,6 +544,7 @@ void Library::askFolders(const QStringList &folders) {
 }
 
 void Library::askSubject(int subject, const QList<int> &topics, const QList<int> &sections, qint64 since) {
+    m_askedThisRun = true;
     Q_UNUSED(since)
     m_subject = subject;
     m_sentIds = topics;

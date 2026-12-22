@@ -40,6 +40,8 @@ Código: `src/library.{h,cpp}` (leitura, ligação, telas), `src/outline.{h,cpp}
 
 **M17. Edital atualizado.** Quando uma retificação ou um edital novo muda o plano, os assuntos novos são procurados sozinhos, sem o usuário pedir, desde que o plano já tenha sido ligado uma vez; só eles vão ao Claude. Se mudaram as disciplinas, o passo das pastas é refeito (1 a 2 pedidos), porque uma disciplina nova não teria pasta. Assuntos que continuam no plano mantêm as ligações, inclusive as feitas à mão. Os que saem do edital somem das telas, e as ligações deles ficam guardadas caso voltem.
 
+**M18. A pasta é vigiada.** Depois que o plano foi ligado uma vez, o app percebe sozinho, pelo sistema (inotify, via `QFileSystemWatcher`), quando um PDF ou uma pasta entra ou sai. Ele espera 30 segundos sem mudanças, para uma cópia ou um download terminar, e então faz a leitura incremental (M14): só os novos vão ao Claude, e os removidos saem do índice. Ao abrir, confere o que mudou com o app fechado. A notificação "Materiais ligados" só aparece quando o Claude foi chamado.
+
 ## Custo medido
 
 Rodada real de 21/12/2026, numa cópia do banco com o plano do BACEN (11 disciplinas, 131 assuntos) e a pasta Multimateriais (973 PDFs, 4,4 GB):

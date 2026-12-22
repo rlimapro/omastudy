@@ -159,6 +159,7 @@ private slots:
         library = std::make_unique<Library>(app.get(), agent.get(), clock.get());
         opened.clear();
         library->setOpener([this](const QString &file, int page) { opened << qMakePair(file, page); return true; });
+        library->setSettle(100);
         QVERIFY(library->setFolder(root->path()));
     }
     void cleanup() {
@@ -309,6 +310,29 @@ private slots:
                 }
             }
         }
+    }
+
+    void theFolderIsFollowed() {
+        lay();
+        // Before the first reading, a new file waits for the user.
+        writePdf(root->path() + "/BACEN/Redes/Aula 03_Apostila.pdf", {body("Rascunho")});
+        QTest::qWait(400);
+        QCOMPARE(count("SELECT COUNT(*) FROM material_files"), 0);
+        QVERIFY(finish());
+        const int asks = agent->asked.size();
+        const int dns = library->linksOf(topic("DNS")).size();
+        // A new file, in a new folder too: read and linked without a word.
+        clock->advance(60);
+        writePdf(root->path() + "/BACEN/Nuvem/Aula 02_Apostila.pdf", {{"Aula 02", "Sumário", "1. DNS reverso .............. 2"}, body("DNS reverso")});
+        QTRY_VERIFY_WITH_TIMEOUT(library->linksOf(topic("DNS")).size() > dns, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(library->busy().isEmpty(), 20000);
+        QVERIFY(agent->asked.size() > asks);
+        // A file taken away leaves the index; nothing new goes to Claude.
+        const int after = agent->asked.size();
+        QVERIFY(QFile::remove(root->path() + "/BACEN/Redes/Aula 03_Apostila.pdf"));
+        QTRY_VERIFY_WITH_TIMEOUT(count("SELECT COUNT(*) FROM material_files WHERE path LIKE '%Aula 03%'") == 0, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(library->busy().isEmpty(), 20000);
+        QCOMPARE(agent->asked.size(), after);
     }
 
     void anUpdatedSyllabusIsLookedForAtOnce() {

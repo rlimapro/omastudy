@@ -5,6 +5,8 @@
 #include "outline.h"
 
 #include <QElapsedTimer>
+#include <QFileSystemWatcher>
+#include <QTimer>
 #include <QProcess>
 #include <QSet>
 #include <functional>
@@ -63,6 +65,7 @@ public:
     // How a PDF is opened at a page; the tests put their own.
     using Opener = std::function<bool(const QString &file, int page)>;
     void setOpener(Opener opener) { m_opener = std::move(opener); }
+    void setSettle(int ms) { m_settleMs = ms; }  // the tests don't wait half a minute
 
 signals:
     void changed();
@@ -78,6 +81,9 @@ private:
         QProcess *process = nullptr;
         bool laidOut = false;
     };
+    bool following() const;
+    void settled();
+    void watch();
     void readNext();
     void runText(Job *job);
     void store(Job *job);
@@ -109,6 +115,10 @@ private:
     int m_subject = 0;
     QSet<int> m_skipped;         // subjects with nothing to ask, this round
     QVariantMap m_view;
+    QFileSystemWatcher m_watcher;
+    QTimer m_settle;
+    int m_settleMs = 30000;
+    bool m_askedThisRun = false;
     QString m_autoTried;  // the plan and its topics not looked for, last started for
     Opener m_opener;
 

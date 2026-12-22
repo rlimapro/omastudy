@@ -275,6 +275,34 @@ void Library::notNow() {
     refresh();
 }
 
+// Files read before a heading's part spanned what is under it: once, their
+// parts and the links made to them are set right, without reading again.
+void Library::spanStoredHeadings() {
+    if (db()->value("SELECT 1 FROM app_state WHERE key = 'materials_spans'").toInt())
+        return;
+    db()->begin();
+    QHash<int, QList<QPair<int, outline::Section>>> files;
+    for (const Row &row : db()->rows("SELECT id, file_id, title, page_start, page_end, kind FROM material_sections WHERE page_start IS NOT NULL ORDER BY file_id, position"))
+        files[row["file_id"].toInt()] << qMakePair(row["id"].toInt(), outline::Section{row["title"].toString(), row["page_start"].toInt(), row["page_end"].toInt(), row["kind"].toString()});
+    for (auto it = files.cbegin(); it != files.cend(); ++it) {
+        QList<outline::Section> parts;
+        for (const auto &part : it.value())
+            parts << part.second;
+        outline::spanHeadings(parts);
+        for (qsizetype i = 0; i < parts.size(); ++i) {
+            const outline::Section &was = it.value()[i].second;
+            if (parts[i].pageEnd == was.pageEnd)
+                continue;
+            db()->run("UPDATE material_sections SET page_end = ? WHERE id = ?", {parts[i].pageEnd, it.value()[i].first});
+            db()->run("UPDATE material_links SET page_end = ? WHERE section = ? AND page_start = ? AND page_end = ? AND path = (SELECT path FROM material_files WHERE id = ?)",
+                      {parts[i].pageEnd, was.title, was.page, was.pageEnd, it.key()});
+            db()->run("UPDATE material_files SET indexed = 0 WHERE id = ?", {it.key()});  // its terms, again, by the new parts
+        }
+    }
+    db()->run("INSERT INTO app_state(key, value) VALUES('materials_spans', '1') ON CONFLICT(key) DO NOTHING");
+    db()->commit();
+}
+
 void Library::begin(bool automatic) {
     if (!db() || m_busy == "reading" || m_busy == "linking")
         return;
@@ -290,6 +318,7 @@ void Library::begin(bool automatic) {
         return stop("empty");
     if (QStandardPaths::findExecutable("pdftotext").isEmpty())
         return stop("tool");
+    spanStoredHeadings();
     QHash<QString, QPair<qint64, qint64>> known;
     QHash<QString, int> unindexed;  // read before this app knew of terms
     for (const Row &row : db()->rows("SELECT id, path, size, modified, indexed, trouble FROM material_files")) {
@@ -457,8 +486,12 @@ void Library::index(int file, const QStringList &plain) {
     if (!db()->value("SELECT 1 FROM material_sections WHERE file_id = ?", {file}).toInt())
         parts = {Row{{"id", QVariant()}, {"page_start", 1}, {"page_end", int(plain.size())}, {"kind", "theory"}}};
     int last = 0;
-    for (const Row &part : std::as_const(parts)) {
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        const Row &part = parts[i];
         const int from = part["page_start"].toInt(), to = std::max(from, part["page_end"].toInt());
+        // A heading over the parts under it: their terms are theirs.
+        if (i + 1 < parts.size() && parts[i + 1]["page_start"].toInt() == from && to > from)
+            continue;
         // A part out of the contents' order (the cover's title, read as a
         // part) would hold the whole book.
         if (from < last || part["kind"] == "questions") {
@@ -769,7 +802,7 @@ void Library::lookInTerms(int topic, int subject) {
         }
     if (marks.isEmpty())
         return;
-    struct Place { QString path, title, package; int start = 0, end = 0, count = 0; bool summary = false; QSet<QString> found; };
+    struct Place { QString path, title, package; int start = 0, end = 0, count = 0; bool summary = false, headed = false; QSet<QString> found; };
     QHash<QString, Place> places;  // by file and part
     const QString main = mainPackage();
     for (const Row &row : db()->rows(QString("SELECT t.key, t.page, t.count, t.section_id, f.path, f.package, f.kind AS file_kind, f.review, f.title AS file, f.pages, s.title, s.page_end, s.kind FROM material_terms t "
@@ -799,7 +832,10 @@ void Library::lookInTerms(int topic, int subject) {
                 place.summary = row["kind"] == "summary" || row["file_kind"] == "summary" || row["file_kind"] == "map" || row["review"].toInt();
             }
             place.start = place.start ? std::min(place.start, row["page"].toInt()) : row["page"].toInt();
-            place.count += row["count"].toInt();
+            if (heading)
+                place.headed = true;
+            else
+                place.count += row["count"].toInt();
             place.found << key;
         }
     }
@@ -833,8 +869,15 @@ void Library::lookInTerms(int topic, int subject) {
         if (courses.contains(place.package))
             continue;
         courses << place.package;
-        db()->run("INSERT OR IGNORE INTO material_links(topic_id, path, section, page_start, page_end, role, partial, doubt, origin) VALUES(?, ?, ?, ?, ?, ?, 1, 1, 'agent')",
-                  {topic, place.path, place.title, place.start, place.end > 0 ? QVariant(place.end) : QVariant(), place.summary ? "review" : "study"});
+        // How sure: a subheading with the topic's name, or its words said
+        // again and again, is the part teaching it; a few mentions may be in
+        // passing, and are left to check. Partial when some of its words
+        // were not found.
+        const bool sure = !place.summary && (place.headed || place.count >= Library::SureCount);
+        const int words = int(keys.size() - phrases.size());
+        const bool partial = words > 0 && int(QSet<QString>(place.found).subtract(phrases).size()) < words;
+        db()->run("INSERT OR IGNORE INTO material_links(topic_id, path, section, page_start, page_end, role, partial, doubt, origin) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'agent')",
+                  {topic, place.path, place.title, place.start, place.end > 0 ? QVariant(place.end) : QVariant(), place.summary ? "review" : "study", partial ? 1 : 0, sure ? 0 : 1});
     }
 }
 

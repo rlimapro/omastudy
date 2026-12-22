@@ -34,6 +34,8 @@ Item {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
+        anchors.rightMargin: Ui.margin - gutter  // the scroll bar stays out of the column
+        readonly property int gutter: Ui.px(12)
         contentHeight: column.implicitHeight + Ui.margin
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -41,7 +43,8 @@ Item {
 
         ColumnLayout {
             id: column
-            width: scroll.width
+            objectName: "materialsColumn"
+            width: scroll.width - scroll.gutter
             spacing: Ui.px(22)
             PageHead {
                 title: qsTr("Materials")

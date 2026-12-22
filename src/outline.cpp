@@ -233,7 +233,22 @@ QList<Section> read(const QStringList &layoutPages, const QStringList &plainPage
             }
         out[i].pageEnd = std::max(out[i].page, std::min(pages, next - (next > out[i].page ? 1 : 0)));
     }
+    spanHeadings(out);
     return out;
+}
+
+void spanHeadings(QList<Section> &parts) {
+    for (qsizetype i = parts.size() - 2; i >= 0; --i) {
+        Section &part = parts[i];
+        if (!part.page || part.pageEnd != part.page || parts[i + 1].page != part.page || part.kind == "questions")
+            continue;
+        if (i == 0) {
+            for (qsizetype j = 1; j < parts.size() && parts[j].kind != "questions"; ++j)
+                part.pageEnd = std::max(part.pageEnd, parts[j].pageEnd);
+        } else {
+            part.pageEnd = std::max(part.pageEnd, parts[i + 1].pageEnd);
+        }
+    }
 }
 
 bool bareName(const QString &fileName) {
@@ -293,7 +308,8 @@ const QRegularExpression &termPattern() {
 
 bool little(const QString &word) {
     static const QSet<QString> words{"de", "do", "da", "dos", "das", "o", "a", "os", "as", "e", "em", "no", "na", "nos", "nas", "um", "uma",
-                                     "por", "para", "com", "que", "se", "ao", "à", "é", "of", "the", "and", "to", "in", "x", "vs"};
+                                     "por", "para", "com", "que", "se", "ao", "à", "é", "como", "sobre", "entre", "sem", "pelo", "pela", "ou",
+                                     "of", "the", "and", "to", "in", "on", "for", "with", "x", "vs"};
     return words.contains(word.toLower());
 }
 

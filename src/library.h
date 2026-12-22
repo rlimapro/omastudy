@@ -100,6 +100,7 @@ private:
     void store(Job *job);
     void finishReading();
     void index(int file, const QStringList &plain);
+    void spanStoredHeadings();
     QString termsOfPart(int section, int file, int pages, const QString &package, const QString &title);
     void lookInTerms(int topic, int subject);
     void linkNext();
@@ -141,6 +142,8 @@ private:
     qint64 m_leftMs = -1, m_leftFrom = 0;
     // Before the first subject is done, a subject takes about this.
     static constexpr qint64 GuessPerSubjectMs = 20000;
+    // Times a topic's words are said in a part for the part to be sure, unchecked.
+    static constexpr int SureCount = 6;
     QString m_autoTried;  // the plan and its topics not looked for, last started for
     bool m_indexTried = false;    // the files without terms were started for, this session
     QHash<QString, int> m_spread; // in how many files each term is, for a run

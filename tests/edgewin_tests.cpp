@@ -541,6 +541,26 @@ private slots:
         });
         w.type("3m"); QCOMPARE(w.screen(), QString("materials"));
         if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais");
+        // Short enough to scroll: the bar stays out of the text.
+        {
+            const QSize was = w.window->size();
+            w.window->resize(1120, 330);
+            auto *column = w.window->findChild<QQuickItem *>("materialsColumn");
+            QVERIFY(column);
+            auto *scroll = column->parentItem()->parentItem();  // the Flickable, through its content
+            QQuickItem *bar = nullptr;
+            QTRY_VERIFY((bar = [&]() -> QQuickItem * {
+                for (QQuickItem *child : scroll->childItems())
+                    if (child->inherits("QQuickScrollBar") && child->isVisible())
+                        return child;
+                return nullptr;
+            }()));
+            QVERIFY2(column->width() <= bar->x(), qPrintable(QString("%1 > %2").arg(column->width()).arg(bar->x())));
+            if (!qEnvironmentVariable("SHOTS").isEmpty())
+                w.shot("materiais-rolagem");
+            w.window->resize(was);
+            QTest::qWait(50);
+        }
         // Gaps first: TCP has nothing; Enter shows it, N links one by hand.
         w.key(Qt::Key_Return); QTRY_VERIFY(w.open("materialsPanel"));
         QCOMPARE(w.panel("materialsPanel")->property("links").toList().size(), 0);

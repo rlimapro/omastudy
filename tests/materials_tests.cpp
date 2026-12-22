@@ -490,20 +490,34 @@ private slots:
     // A plan linked before parts had terms: the files get them without being
     // new to anyone, and only the topics left with nothing are asked again,
     // with what is inside each part; what Claude still misses, the terms find.
+    void aHeadingSpansWhatIsUnderIt() {
+        using outline::Section;
+        QList<Section> parts{{"Código de Ética", 3, 3, "theory"}, {"1.1 Código de Ética - Teoria", 3, 10, "theory"}, {"Conceitos Iniciais", 11, 11, "theory"},
+                             {"Teoria", 11, 14, "theory"}, {"Siglas", 15, 15, "theory"}, {"Questões Comentadas", 16, 30, "questions"}};
+        outline::spanHeadings(parts);
+        QCOMPARE(parts[0].pageEnd, 15);  // the chapter: its theory, not the questions
+        QCOMPARE(parts[2].pageEnd, 14);  // a heading in the middle: the part under it
+        QCOMPARE(parts[4].pageEnd, 15);  // a short part alone stays short
+        QCOMPARE(parts[5].pageEnd, 30);
+    }
+
     void topicsWithNothingAreLookedForAgain() {
         lay();
         writePdf(root->path() + "/BACEN/Redes/Aula 09_Apostila.pdf",
                  {{"Aula 09 - Segurança", "Sumário", "1. Autenticação e Seus Mecanismos ........ 2"},
                   body("Autenticação e Seus Mecanismos"),
-                  QStringList{"Kerberos usa tickets e o Kerberos é antigo.", "", "SAML - Security Assertion Markup Language", "", "O SAML troca asserções. SAML usa XML e o SAML federa."} + body("Federação")});
+                  QStringList{"Kerberos usa tickets e o Kerberos é antigo.", "", "SAML - Security Assertion Markup Language", "", "O SAML troca asserções. SAML usa XML e o SAML federa."} + body("Federação"),
+                  body("Infraestrutura como Código", 12)});
         app->setVisiting(true);
-        QVERIFY(app->paste("# Redes\nSingle Sign-On (SSO) e SAML\n", {}));
+        QVERIFY(app->paste("# Redes\nSingle Sign-On (SSO) e SAML\nInfraestrutura como código (IaC)\n", {}));
         app->setVisiting(false);
         QVERIFY(finish());
         // As it was before: no terms, and the topic with nothing looked for.
         const int saml = topic("Single Sign-On (SSO) e SAML");
         QVERIFY(saml);
-        db()->run("DELETE FROM material_links WHERE topic_id = ?", {saml});
+        const int iac = topic("Infraestrutura como código (IaC)");
+        QVERIFY(iac);
+        db()->run("DELETE FROM material_links WHERE topic_id IN (?, ?)", {saml, iac});
         db()->run("DELETE FROM material_terms");
         db()->run("UPDATE material_files SET indexed = 0");
         db()->run("DELETE FROM app_state WHERE key LIKE 'materials_terms:%'");
@@ -535,6 +549,10 @@ private slots:
         QCOMPARE(links[0].toMap()["section"].toString(), QString("Autenticação e Seus Mecanismos"));
         QCOMPARE(links[0].toMap()["doubt"].toBool(), true);
         QCOMPARE(db()->value("SELECT page_start FROM material_links WHERE topic_id = ?", {saml}).toInt(), 3);
+        // A subheading with the topic's name is sure: nothing to check.
+        const QVariantList iacLinks = again.linksOf(iac);
+        QCOMPARE(iacLinks.size(), 1);
+        QCOMPARE(iacLinks[0].toMap()["doubt"].toBool(), false);
         // Once: the next run asks nothing again.
         const int after = agent->asked.size();
         again.start();

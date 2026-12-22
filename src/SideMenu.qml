@@ -69,6 +69,7 @@ Item {
     }
 
     Column {
+        id: foot
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -76,6 +77,12 @@ Item {
         anchors.rightMargin: menu.named ? Ui.px(16) : 0
         anchors.bottomMargin: Ui.px(20)
         spacing: Ui.px(18)
+        // On a short window the foot gives way, the least needed first: the
+        // way to the notice, then the plan's name; the session always stays.
+        readonly property real room: menu.height - places.y - places.height - anchors.bottomMargin - Ui.px(12)
+        readonly property real sessionTakes: session.visible ? session.implicitHeight + spacing : 0
+        readonly property bool planFits: room >= sessionTakes + planFoot.implicitHeight
+        readonly property bool noticeFits: room >= sessionTakes + planFoot.implicitHeight + spacing + noticeLink.implicitHeight
 
         // Away from Today, the session stays in sight.
         Column {
@@ -102,7 +109,8 @@ Item {
             TapHandler { onTapped: menu.app.go("today") }
         }
         Column {
-            visible: menu.named && menu.app.planned
+            id: planFoot
+            visible: menu.named && menu.app.planned && foot.planFits
             width: parent.width
             spacing: Ui.px(3)
             AppText { width: parent.width; text: backend.plan.name || ""; small: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
@@ -111,8 +119,9 @@ Item {
         }
         // Before the notice: the way to the new one, in sight.
         AppText {
+            id: noticeLink
             objectName: "noticeLink"
-            visible: menu.named && menu.app.ready && menu.app.planned && !backend.plan.notice
+            visible: menu.named && menu.app.ready && menu.app.planned && !backend.plan.notice && foot.noticeFits
             width: parent.width
             text: qsTr("Is the notice out?")
             color: noticeArea.containsMouse ? roles.text : roles.accent
@@ -120,7 +129,7 @@ Item {
             MouseArea { id: noticeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: menu.app.askNotice() }
         }
         Column {
-            visible: menu.named && menu.app.ready && !menu.app.planned
+            visible: menu.named && menu.app.ready && !menu.app.planned && foot.planFits
             width: parent.width
             spacing: Ui.px(3)
             AppText { width: parent.width; text: qsTr("No plan yet"); small: true }

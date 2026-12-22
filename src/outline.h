@@ -29,6 +29,11 @@ QString kindOfSection(const QString &title);
 // The pages as pdftotext writes them, laid out and plain, form feeds apart.
 // Of the laid out text only the first pages are needed.
 QList<Section> read(const QStringList &layoutPages, const QStringList &plainPages);
+// A part that ends where it starts, with the next one on its page, is the
+// heading over what follows ("Código de Ética", then "1.1 Código de Ética -
+// Teoria"): the first part of a file spans its theory, any other the part
+// under it. Without this, the chapter is linked as its one first page.
+void spanHeadings(QList<Section> &parts);
 // A name for a file that has no table of contents: its own name, when that
 // says something, or else the first lines of its first page.
 QString titleOf(const QString &fileName, const QString &firstPage);

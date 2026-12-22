@@ -513,6 +513,10 @@ private slots:
         QTRY_VERIFY(w.it("linkNow")->property("visible").toBool());
         if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("ligar-pdfs-assunto");
         w.key(Qt::Key_Escape); QTRY_VERIFY(!w.open("materialsPanel"));
+        // In Materials, Space says it links, not that it reads again.
+        w.type("6"); QTRY_COMPARE(w.screen(), QString("materials"));
+        QTRY_COMPARE(w.it("materialsRun")->property("text").toString(), QString("Link to the topics"));
+        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais-ligar-assuntos");
         CLEAN(w);
     }
     void materialsFromTheKeyboard() {

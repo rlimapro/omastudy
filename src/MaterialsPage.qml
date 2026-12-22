@@ -15,6 +15,12 @@ Item {
     function move(by) { at = Math.max(0, Math.min(rows.length - 1, at + by)) }
     function enter() { const row = rows[at]; if (row) app.openMaterials(row.topic, row.name) }
     function run() { working ? library.pause() : library.start() }
+    // Space reads what changed in the folder, then links what is left to
+    // link: its name says which of the two is the point now.
+    readonly property bool toLink: backend.hasPlan && view.files > 0 && !view.looked && (view.topics || 0) > 0
+    readonly property string action: { translator.language
+        return working ? qsTr("Pause") : library.busy === "paused" ? qsTr("Go on") : !view.files ? qsTr("Read the folder")
+             : toLink ? qsTr("Link to the topics") : qsTr("Look for new PDFs") }
     function editFolder() { folderField.forceActiveFocus(); folderField.selectAll() }
     // When the folder was last read, as a day and an hour.
     function when(secs) {
@@ -43,7 +49,8 @@ Item {
                 AppButton {
                     primary: !page.working
                     key: "Space"
-                    text: page.working ? qsTr("Pause") : library.busy === "paused" ? qsTr("Go on") : page.view.files ? qsTr("Read again") : qsTr("Read the folder")
+                    objectName: "materialsRun"
+                    text: page.action
                     onClicked: page.run()
                 }
             }
@@ -74,7 +81,7 @@ Item {
                     wrapMode: Text.Wrap
                     muted: true
                     small: true
-                    text: page.view.checked ? qsTr("Last read %1. New or changed PDFs are read on their own, about half a minute after they arrive.").arg(page.when(page.view.checked))
+                    text: page.view.checked ? qsTr("Last read %1. New or changed PDFs are read on their own, about half a minute after they arrive; Space looks for them now.").arg(page.when(page.view.checked))
                                             : qsTr("Not read yet. One folder for each course, with its PDFs; a blank field goes back to the standard folder.")
                 }
             }
@@ -87,10 +94,10 @@ Item {
                 text: qsTr("The PDFs are read and kept. Once there is a plan, come back and press Space: Claude then links them to its topics.")
             }
             AppText {
-                visible: backend.hasPlan && page.view.files > 0 && !page.view.looked && !page.working && library.problem === ""
+                visible: page.toLink && !page.working && library.problem === ""
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Press Space to link them to the topics of this plan, with Claude. After that, new PDFs are linked on their own.")
+                text: qsTr("The PDFs are read, but not linked to this plan yet. Space links them to its topics, with Claude: a few minutes, while you use the app. After that, new PDFs are linked on their own.")
             }
 
             ColumnLayout {

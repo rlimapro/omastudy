@@ -644,7 +644,7 @@ ApplicationWindow {
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ] : [{ key: "Enter", text: qsTr("Continue"), run: () => enter() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
         materials: [
-            { key: "Space", text: library.busy === "reading" || library.busy === "linking" ? qsTr("Pause") : qsTr("Read the folder"), run: () => materialsPage.run() },
+            { key: "Space", text: materialsPage.action, run: () => materialsPage.run() },
             { key: "Enter", text: qsTr("Open"), run: () => enter() },
             { key: "E", text: qsTr("Change the folder"), run: () => materialsPage.editFolder() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }

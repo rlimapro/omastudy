@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -36,6 +37,25 @@ QString titleOf(const QString &fileName, const QString &firstPage);
 QString chapterOf(const QStringList &layoutPages);
 // Whether the name of a file only says where it is in its course.
 bool bareName(const QString &fileName);
+
+// What a part teaches beyond its title (M21): the technical terms in it
+// (with two capitals or more: SAML, OAuth, GraphQL) and the short lines alone
+// that head its subparts, each with the first page it is on. A part's title
+// rarely names all it covers: "Autenticação e Seus Mecanismos" holds SAML.
+struct Term {
+    QString text, key;  // as written; and what is compared, "#" ahead of a heading
+    int page = 0, count = 0;
+    bool heading = false;
+};
+// The lines that repeat over the pages: the course's headers and footers.
+QSet<QString> repeatedLines(const QStringList &plainPages);
+// The terms of the pages from to to, counted from 1, most used first; the
+// headings after them, in their order.
+QList<Term> termsOf(const QStringList &plainPages, int from, int to, const QSet<QString> &repeated);
+// The words of a name that terms are looked up by: "Single Sign-On (SSO) e
+// SAML" gives sso and saml; a name in brackets, whole ("by design"); and the
+// name itself, for the headings.
+QStringList keysOf(const QString &name);
 
 // Lower case, no accents, letters and digits only: what is compared.
 QString folded(const QString &text);

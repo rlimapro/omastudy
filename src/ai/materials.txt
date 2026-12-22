@@ -2,6 +2,8 @@ REGRAS:
 - DISCIPLINA é uma disciplina de um edital. ASSUNTOS são os assuntos dela (A1, A2...), com o texto do edital entre parênteses. MATERIAIS traz arquivos de cursinhos (apostilas, slides, resumos), cada um numa linha ARQUIVO (curso · pasta · nome), seguida das suas partes (M1, M2...): páginas · título da parte. "(arquivo inteiro, sem sumário)" traz o começo de um arquivo que não tem sumário.
 - Para cada assunto, liste as partes que ensinam o conteúdo dele, para o candidato estudar e revisar. Inclua partes de cursos diferentes: o candidato quer todas, para complementar uma com outra.
 - Uma parte entra quando o título dela, ou o do seu arquivo, mostra que ela trata do conteúdo do assunto. Uma parte que ensina vários assuntos entra em cada um deles.
+- Depois do título, "dentro:" traz termos e subtítulos que aparecem na parte, cada um com a página onde aparece primeiro. Use-os para saber o que a parte ensina além do título: uma parte "Autenticação e Seus Mecanismos" com "SAML p.81" ensina SAML. Um termo solto entre muitos pode ser só uma menção (parcial: true).
+- pagina: quando o assunto começa no meio da parte, a página do termo ou subtítulo dele em "dentro:"; senão, 0.
 - parcial: true quando a parte trata só de um pedaço do assunto, ou só o menciona dentro de outro tema.
 - Não use partes que só se parecem pelo nome da área, nem apresentações de curso, bibliografias ou considerações finais. Na dúvida sobre uma parte, deixe-a de fora.
 - duvida: true quando o que você apontou para o assunto é incerto e o candidato deve conferir.

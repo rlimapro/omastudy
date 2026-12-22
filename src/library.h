@@ -86,6 +86,7 @@ private:
         QStringList layout, plain;
         QProcess *process = nullptr;
         bool laidOut = false;
+        int indexOnly = 0;  // a file read before, only for its terms: not new to anyone
     };
     bool following() const;
     bool linked() const;          // the plan's topics were looked for once
@@ -98,6 +99,9 @@ private:
     void runText(Job *job);
     void store(Job *job);
     void finishReading();
+    void index(int file, const QStringList &plain);
+    QString termsOfPart(int section, int file, int pages, const QString &package, const QString &title);
+    void lookInTerms(int topic, int subject);
     void linkNext();
     void askFolders(const QStringList &folders);
     void askSubject(int subject, const QList<int> &topics, const QList<int> &sections, qint64 since);
@@ -138,6 +142,9 @@ private:
     // Before the first subject is done, a subject takes about this.
     static constexpr qint64 GuessPerSubjectMs = 20000;
     QString m_autoTried;  // the plan and its topics not looked for, last started for
+    bool m_indexTried = false;    // the files without terms were started for, this session
+    QHash<QString, int> m_spread; // in how many files each term is, for a run
+    int m_spreadFiles = 0;
     Opener m_opener;
 
     friend class MaterialsTests;

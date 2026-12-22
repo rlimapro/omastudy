@@ -1,5 +1,6 @@
 #include "outline.h"
 
+#include <QHash>
 #include <QRegularExpression>
 #include <algorithm>
 #include <optional>
@@ -283,4 +284,133 @@ QString titleOf(const QString &fileName, const QString &firstPage) {
     return words.isEmpty() ? name : words.join(" · ").left(120);
 }
 
+namespace {
+
+const QRegularExpression &termPattern() {
+    static const QRegularExpression pattern(R"((?<![\w-])([A-Za-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{2,}[0-9]*)(?![\w-]))");
+    return pattern;
+}
+
+bool little(const QString &word) {
+    static const QSet<QString> words{"de", "do", "da", "dos", "das", "o", "a", "os", "as", "e", "em", "no", "na", "nos", "nas", "um", "uma",
+                                     "por", "para", "com", "que", "se", "ao", "à", "é", "of", "the", "and", "to", "in", "x", "vs"};
+    return words.contains(word.toLower());
+}
+
+// A line that heads a subpart: short, alone, capitalised like a title, and
+// none of what heads a question (the board, the exam, the options).
+bool heading(const QString &line, const QString &before, const QString &after) {
+    if (line.size() < 4 || line.size() > 70 || (!before.isEmpty() && !after.isEmpty()))
+        return false;
+    static const QRegularExpression ending(R"([.,;:?!)\-–]$)");
+    static const QRegularExpression question(R"(^[a-eA-E]\)|\([^)]*[A-Z]{2,}[^)]*\)|t[ée]cnico|analista|auditor|oficial|agente|[áa]rea \d|banco|assistente|escritur|perito|profissional|inspetor|especialista|quest(ões|ao|ão)|cespe|cebraspe|fgv|fcc|vunesp|cesgranrio|banca|gabarito|tribunal|prefeitura|minist|secretaria|assembleia|procuradoria|aula|estrat[eé]gia|www|http|prof)",
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (ending.match(line).hasMatch() || question.match(line).hasMatch())
+        return false;
+    static const QRegularExpression numbered(R"(^\d+(\.\d+)*\.?\s+)");
+    const QString bare = QString(line).remove(numbered);
+    const QStringList words = bare.split(' ', Qt::SkipEmptyParts);
+    if (words.size() < 2 || words.size() > 9 || little(words.first()) || little(words.last()))
+        return false;
+    int letters = 0;
+    for (const QChar c : bare)
+        letters += c.isLetter();
+    if (letters < 4)
+        return false;
+    // Each word that counts starts with a capital: a sentence broken at the
+    // end of a line ("Sendo muito fácil") is not a heading.
+    for (const QString &word : words)
+        if (!little(word) && word.front().isLetter() && !word.front().isUpper())
+            return false;
+    return true;
+}
+
+} // namespace
+
+QSet<QString> repeatedLines(const QStringList &plainPages) {
+    QHash<QString, int> seen;
+    for (const QString &page : plainPages) {
+        QSet<QString> here;
+        for (const QString &line : page.split('\n'))
+            if (const QString clean = line.simplified(); !clean.isEmpty())
+                here << clean;
+        for (const QString &line : std::as_const(here))
+            ++seen[line];
+    }
+    QSet<QString> out;
+    for (auto it = seen.cbegin(); it != seen.cend(); ++it)
+        if (it.value() > 2)
+            out << it.key();
+    return out;
+}
+
+QList<Term> termsOf(const QStringList &plainPages, int from, int to, const QSet<QString> &repeated) {
+    QHash<QString, Term> terms, headings;
+    QHash<QString, QHash<QString, int>> forms;  // the ways a term is written
+    QStringList order;
+    static const QRegularExpression numbered(R"(^\d+(\.\d+)*\.?\s+)");
+    for (int page = std::max(1, from); page <= std::min<int>(to, plainPages.size()); ++page) {
+        const QStringList lines = plainPages[page - 1].split('\n');
+        for (int i = 0; i < lines.size(); ++i) {
+            const QString line = lines[i].simplified();
+            if (line.isEmpty() || repeated.contains(line))
+                continue;
+            for (auto it = termPattern().globalMatch(line); it.hasNext();) {
+                const QString word = it.next().captured(1);
+                if (word.size() < 2 || word.size() > 15)
+                    continue;
+                const QString key = word.toLower();
+                Term &term = terms[key];
+                if (!term.count) {
+                    term.key = key;
+                    term.page = page;
+                }
+                ++term.count;
+                ++forms[key][word];
+            }
+            const QString before = i > 0 ? lines[i - 1].simplified() : QString(), after = i + 1 < lines.size() ? lines[i + 1].simplified() : QString();
+            if (heading(line, before, after)) {
+                const QString text = QString(line).remove(numbered);
+                const QString key = '#' + text.toLower();
+                if (!headings.contains(key)) {
+                    headings[key] = {text, key, page, 0, true};
+                    order << key;
+                }
+                ++headings[key].count;
+            }
+        }
+    }
+    QList<Term> out;
+    for (auto it = terms.begin(); it != terms.end(); ++it) {
+        const auto &ways = forms[it.key()];
+        it->text = std::max_element(ways.cbegin(), ways.cend(), [](int a, int b) { return a < b; }).key();
+        out << *it;
+    }
+    std::sort(out.begin(), out.end(), [](const Term &a, const Term &b) { return a.count != b.count ? a.count > b.count : a.key < b.key; });
+    for (const QString &key : std::as_const(order))
+        out << headings[key];
+    return out;
+}
+
+QStringList keysOf(const QString &name) {
+    QStringList keys;
+    for (auto it = termPattern().globalMatch(name); it.hasNext();) {
+        const QString word = it.next().captured(1).toLower();
+        if (word.size() >= 2 && !keys.contains(word))
+            keys << word;
+    }
+    static const QRegularExpression brackets(R"(\(([^)]+)\))");
+    for (auto it = brackets.globalMatch(name); it.hasNext();) {
+        const QString inside = it.next().captured(1).simplified().toLower();
+        if (inside.contains(' ') && !keys.contains(inside))
+            keys << inside;
+    }
+    // The name itself, as a heading would say it: "Infraestrutura como código".
+    const QString bare = QString(name).remove(brackets).simplified().toLower();
+    if (bare.contains(' ') && !keys.contains(bare))
+        keys << bare;
+    return keys;
+}
+
 } // namespace outline
+

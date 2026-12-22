@@ -258,6 +258,40 @@ private slots:
     // The real folder and the real Claude, on a copy of a database: by hand,
     // OMASTUDY_REAL_LINKING=<folder with omastudy.db> and OMASTUDY_REAL_MATERIALS=<root>.
     // It spends the plan, once. OUT=<file> gets every link, topic by topic.
+    // By hand, on a copy of the real data: the terms are made, and the topics
+    // with nothing are looked for again, by a Claude that finds nothing, so
+    // that only the terms link. What would go to Claude is written to OUT.
+    void theRealTerms() {
+        const QString data = qEnvironmentVariable("OMASTUDY_REAL_TERMS"), materials = qEnvironmentVariable("OMASTUDY_REAL_MATERIALS");
+        if (data.isEmpty() || materials.isEmpty())
+            QSKIP("By hand only");
+        SystemClock real;
+        Backend backend(data, &real);
+        backend.open();
+        Canned nothing;
+        nothing.answer = [](const Agent::Request &r) {
+            QJsonArray topics;
+            for (const QString &line : r.prompt.split('\n'))
+                if (line.startsWith('A') && line.contains(':'))
+                    topics << QJsonObject{{"numero", line.mid(1).section(':', 0, 0).toInt()}, {"materiais", QJsonArray{}}, {"duvida", false}};
+            return QJsonObject{{"assuntos", topics}};
+        };
+        const int gaps = backend.database()->value("SELECT COUNT(*) FROM material_checks c WHERE NOT EXISTS (SELECT 1 FROM material_links l WHERE l.topic_id = c.topic_id AND l.removed_at IS NULL)").toInt();
+        QElapsedTimer took;
+        took.start();
+        Library library(&backend, &nothing, &real);
+        QVERIFY(library.setFolder(materials));
+        QVERIFY(QTest::qWaitFor([&] { return !library.busy().isEmpty(); }, 5000));
+        QVERIFY(QTest::qWaitFor([&] { return library.busy().isEmpty(); }, 600000));
+        qInfo() << "took" << took.elapsed() / 1000 << "s; gaps before" << gaps << "; asks" << nothing.asked.size()
+                << "; terms" << backend.database()->value("SELECT COUNT(*) FROM material_terms").toInt();
+        QFile out(qEnvironmentVariable("OUT"));
+        if (out.open(QIODevice::WriteOnly))
+            for (const Agent::Request &r : std::as_const(nothing.asked))
+                out.write(r.prompt.toUtf8() + "\n\n=====\n\n");
+        for (const Row &row : backend.database()->rows("SELECT t.name, l.path, l.section, l.page_start FROM material_links l JOIN topics t ON t.id = l.topic_id WHERE l.doubt = 1 AND l.partial = 1 AND l.removed_at IS NULL ORDER BY t.name"))
+            qInfo().noquote() << row["name"].toString() << "->" << row["path"].toString() << "·" << row["section"].toString() << "p." << row["page_start"].toInt();
+    }
     void theRealLinking() {
         const QString data = qEnvironmentVariable("OMASTUDY_REAL_LINKING"), materials = qEnvironmentVariable("OMASTUDY_REAL_MATERIALS");
         if (data.isEmpty() || materials.isEmpty())
@@ -422,6 +456,90 @@ private slots:
         QCOMPARE(library->linksOf(topic("DNS")).size(), 2);
         for (int i = asks + 1; i < agent->asked.size(); ++i)
             QVERIFY(!agent->asked[i].prompt.contains("A1: DNS"));
+    }
+
+    // What a part teaches beyond its title: its terms and the headings of
+    // its subparts, with their pages; the course's headers are not one.
+    void termsSayWhatIsInside() {
+        const QString header = "Prof. Fulano · Segurança · Aula 09";
+        const QStringList plain{header + "\nAutenticação e Seus Mecanismos\n\nTexto que abre o capítulo.",
+                                header + "\nKerberos usa tickets. O Kerberos é antigo.\n\nSAML - Security Assertion Markup Language\n\nO SAML troca asserções. SAML usa XML.\nSendo muito fácil\nde entender, o SAML é federado.",
+                                header + "\nOAuth 2.0 delega acesso. OAuth não autentica.\n\nTIPOS DE TOKENS\n\nAnalista de TI (TCE GO)\n"};
+        const QSet<QString> repeated = outline::repeatedLines(plain);
+        QVERIFY(repeated.contains(header));
+        const QList<outline::Term> terms = outline::termsOf(plain, 1, 3, repeated);
+        QHash<QString, outline::Term> by;
+        for (const outline::Term &t : terms)
+            by[t.key] = t;
+        QCOMPARE(by["saml"].page, 2);
+        QCOMPARE(by["saml"].count, 4);
+        QCOMPARE(by["saml"].text, QString("SAML"));
+        QCOMPARE(by["oauth"].page, 3);
+        QVERIFY(by.contains("#saml - security assertion markup language"));
+        QVERIFY(by.contains("#tipos de tokens"));
+        QVERIFY(!by.contains("#sendo muito fácil"));      // a sentence broken at its line
+        QVERIFY(!by.contains("#analista de ti (tce go)"));  // the head of a question
+        for (const outline::Term &t : terms)
+            QVERIFY2(!t.text.contains("Fulano"), qPrintable(t.text));
+        QCOMPARE(outline::keysOf("Single Sign-On (SSO) e SAML"), (QStringList{"sso", "saml", "single sign-on e saml"}));
+        QCOMPARE(outline::keysOf("OAuth2 e OpenID Connect"), (QStringList{"oauth2", "openid", "oauth2 e openid connect"}));
+        QCOMPARE(outline::keysOf("Infraestrutura como código (IaC)"), (QStringList{"iac", "infraestrutura como código"}));
+        QCOMPARE(outline::keysOf("GraphQL"), QStringList{"graphql"});
+    }
+
+    // A plan linked before parts had terms: the files get them without being
+    // new to anyone, and only the topics left with nothing are asked again,
+    // with what is inside each part; what Claude still misses, the terms find.
+    void topicsWithNothingAreLookedForAgain() {
+        lay();
+        writePdf(root->path() + "/BACEN/Redes/Aula 09_Apostila.pdf",
+                 {{"Aula 09 - Segurança", "Sumário", "1. Autenticação e Seus Mecanismos ........ 2"},
+                  body("Autenticação e Seus Mecanismos"),
+                  QStringList{"Kerberos usa tickets e o Kerberos é antigo.", "", "SAML - Security Assertion Markup Language", "", "O SAML troca asserções. SAML usa XML e o SAML federa."} + body("Federação")});
+        app->setVisiting(true);
+        QVERIFY(app->paste("# Redes\nSingle Sign-On (SSO) e SAML\n", {}));
+        app->setVisiting(false);
+        QVERIFY(finish());
+        // As it was before: no terms, and the topic with nothing looked for.
+        const int saml = topic("Single Sign-On (SSO) e SAML");
+        QVERIFY(saml);
+        db()->run("DELETE FROM material_links WHERE topic_id = ?", {saml});
+        db()->run("DELETE FROM material_terms");
+        db()->run("UPDATE material_files SET indexed = 0");
+        db()->run("DELETE FROM app_state WHERE key LIKE 'materials_terms:%'");
+        QVERIFY(count("SELECT COUNT(*) FROM material_checks WHERE topic_id = " + QString::number(saml)));
+        const qint64 read = db()->value("SELECT MAX(read_at) FROM material_files").toLongLong();
+        const int dns = library->linksOf(topic("DNS")).size();
+        QVERIFY(dns > 0);
+        const int asks = agent->asked.size();
+        clock->advance(3600);
+        Library again(app.get(), agent.get(), clock.get());
+        again.setSettle(100);
+        QVERIFY(again.setFolder(root->path()));
+        QTRY_VERIFY_WITH_TIMEOUT(count("SELECT COUNT(*) FROM material_terms") > 0, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(again.busy().isEmpty() && agent->asked.size() > asks, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(again.busy().isEmpty(), 20000);
+        QCOMPARE(db()->value("SELECT MAX(read_at) FROM material_files").toLongLong(), read);
+        QCOMPARE(count("SELECT COUNT(*) FROM material_files WHERE indexed = 0 AND trouble IS NULL"), 0);
+        // Only the topics with nothing went, with the terms of each part.
+        QString sent;
+        for (int i = asks; i < agent->asked.size(); ++i)
+            sent += agent->asked[i].prompt;
+        QVERIFY(sent.contains("Single Sign-On (SSO) e SAML"));
+        QVERIFY(!sent.contains(": DNS\n") && !sent.contains("A1: DNS"));
+        QVERIFY2(sent.contains("— dentro:") && sent.contains("SAML p.3"), qPrintable(sent.mid(sent.indexOf("ASSUNTOS"))));
+        QCOMPARE(library->linksOf(topic("DNS")).size(), dns);
+        // The canned Claude finds nothing for it: the terms do, to check, at the page.
+        const QVariantList links = again.linksOf(saml);
+        QCOMPARE(links.size(), 1);
+        QCOMPARE(links[0].toMap()["section"].toString(), QString("Autenticação e Seus Mecanismos"));
+        QCOMPARE(links[0].toMap()["doubt"].toBool(), true);
+        QCOMPARE(db()->value("SELECT page_start FROM material_links WHERE topic_id = ?", {saml}).toInt(), 3);
+        // Once: the next run asks nothing again.
+        const int after = agent->asked.size();
+        again.start();
+        QVERIFY(QTest::qWaitFor([&] { return again.busy().isEmpty(); }, 20000));
+        QCOMPARE(agent->asked.size(), after);
     }
 
     void theUserSetsTheLinksRight() {

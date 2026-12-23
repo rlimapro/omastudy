@@ -1,8 +1,0 @@
-REGRAS:
-- O primeiro DOCUMENTO traz as disciplinas de um edital (D1, D2...), cada uma com alguns de seus assuntos. O segundo traz pastas de material de cursinho (P1, P2...), cada uma com os nomes dos seus arquivos e, entre parênteses, partes do sumário ou o começo do texto.
-- Para cada pasta, diga de quais disciplinas ela ensina algum assunto. Uma pasta pode servir a várias: um curso de Engenharia de Software pode ensinar Scrum, cobrado em Gestão de TI.
-- Conta só o que ensina um assunto daquela disciplina. Não basta a mesma área: Direito Constitucional não serve a Direito Administrativo, a não ser que trate de um assunto dele.
-- Na dúvida entre incluir e deixar de fora uma disciplina, inclua: depois cada assunto é conferido parte por parte.
-- Pasta sem nada do edital (outra área, outra matéria, apresentação de curso, só redação) fica com a lista vazia.
-- discursiva: true quando a pasta ensina a escrever a prova discursiva (técnica de redação, estrutura, correção) ou traz temas de discursiva para treinar, mesmo que os temas sejam de disciplinas do edital.
-- Use só os números recebidos. Responda todas as pastas.

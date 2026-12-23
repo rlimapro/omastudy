@@ -1,5 +1,15 @@
 <RCC>
     <qresource prefix="/">
+        <file>fonts/Inter-Regular.ttf</file>
+        <file>fonts/Inter-Medium.ttf</file>
+        <file>fonts/Inter-SemiBold.ttf</file>
+        <file>fonts/Inter-Bold.ttf</file>
+        <file>fonts/InterDisplay-SemiBold.ttf</file>
+        <file>Card.qml</file>
+        <file>Icon.qml</file>
+        <file>G.qml</file>
+        <file>StreakChip.qml</file>
+        <file>FilesPanel.qml</file>
         <file>qmldir</file>
         <file>AppButton.qml</file>
         <file>AppCheck.qml</file>
@@ -23,7 +33,6 @@
         <file>LessonPanel.qml</file>
         <file>LessonsPage.qml</file>
         <file>MaterialsPage.qml</file>
-        <file>MaterialsPanel.qml</file>
         <file>Level.qml</file>
         <file>LevelStepper.qml</file>
         <file>LogPanel.qml</file>
@@ -32,7 +41,6 @@
         <file>Loading.qml</file>
         <file>NoPlanPage.qml</file>
         <file>NoticePanel.qml</file>
-        <file>LinkOfferPanel.qml</file>
         <file>PageHead.qml</file>
         <file>SectionHead.qml</file>
         <file>SideMenu.qml</file>
@@ -66,6 +74,8 @@
         <file>Ui.qml</file>
         <file>WelcomePage.qml</file>
         <file alias="omastudy.svg">../share/omastudy.svg</file>
+        <file>ai/coverage.txt</file>
+        <file>ai/coverage.json</file>
         <file>ai/order.json</file>
         <file>ai/order.txt</file>
         <file>OrderPanel.qml</file>
@@ -92,12 +102,6 @@
         <file>ai/overview.json</file>
         <file>ai/overview.txt</file>
         <file>ai/syllabus.json</file>
-        <file>ai/material_folders.json</file>
-        <file>ai/material_folders.txt</file>
-        <file>ai/material_check.json</file>
-        <file>ai/material_check.txt</file>
-        <file>ai/materials.json</file>
-        <file>ai/materials.txt</file>
         <file>ai/syllabus.txt</file>
         <file>ai/system.txt</file>
         <file>i18n/en.json</file>
@@ -112,5 +116,6 @@
         <file>schema/8.sql</file>
         <file>schema/9.sql</file>
         <file>schema/10.sql</file>
+        <file>schema/11.sql</file>
     </qresource>
 </RCC>

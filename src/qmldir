@@ -1,1 +1,2 @@
 singleton Ui 1.0 Ui.qml
+singleton G 1.0 G.qml

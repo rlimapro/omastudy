@@ -6,10 +6,11 @@ T.TextField {
     property bool wrong: false
     implicitWidth: Ui.px(220)
     implicitHeight: contentHeight + topPadding + bottomPadding
-    leftPadding: Ui.px(9)
-    rightPadding: Ui.px(9)
-    topPadding: Ui.px(7)
-    bottomPadding: Ui.px(7)
+    leftPadding: Ui.px(12)
+    rightPadding: Ui.px(12)
+    topPadding: Ui.px(9)
+    bottomPadding: Ui.px(9)
+    font.family: Ui.family
     color: enabled ? roles.text : roles.textMuted
     selectionColor: roles.accent
     selectedTextColor: roles.onAccent
@@ -28,10 +29,9 @@ T.TextField {
         muted: true
     }
     background: Rectangle {
-        color: field.enabled ? Qt.alpha(roles.text, .07) : "transparent"
-        border.width: field.activeFocus ? 2 : field.wrong || !field.enabled ? 1 : 0
-        border.color: field.wrong ? roles.danger : field.activeFocus ? roles.accent : roles.border
+        color: field.enabled ? Qt.alpha(roles.text, .045) : "transparent"
+        border.width: field.activeFocus ? 2 : 1
+        border.color: field.wrong ? roles.danger : field.activeFocus ? Qt.alpha(roles.accent, .8) : field.hovered ? Ui.lineStrong : Ui.line
         radius: Ui.corner
-        Rectangle { visible: field.enabled && !field.activeFocus && !field.wrong; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: roles.control }
     }
 }

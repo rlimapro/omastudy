@@ -18,7 +18,7 @@
 #include "demo.h"
 #include "essays.h"
 #include "importer.h"
-#include "library.h"
+#include "shelf.h"
 #include "notebook.h"
 #include "languagechoice.h"
 #include "reminders.h"
@@ -497,6 +497,7 @@ private slots:
         ScriptedAgent agent(QFINDTESTDATA("data/import"));
         struct : FilePicker {
             void openPdf() override {}
+    void openFolder(const QString &) override {}
         } picker;
         Importer importer(&backend, &agent, &picker, dir.path() + "/data", &clock);
 
@@ -505,7 +506,7 @@ private slots:
         ScriptedAgent helper(QFINDTESTDATA("data/import"));
         Notebook notebook(&backend, &helper, &clock);
         ScriptedAgent librarian(QFINDTESTDATA("data/import"));
-        Library library(&backend, &librarian, &clock);
+        Shelf shelf(&backend, QList<Agent *>{&librarian}, &picker, &clock);
         QQmlApplicationEngine engine;
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -520,7 +521,7 @@ private slots:
         engine.rootContext()->setContextProperty("importer", &importer);
         engine.rootContext()->setContextProperty("essays", &essays);
         engine.rootContext()->setContextProperty("notebook", &notebook);
-        engine.rootContext()->setContextProperty("library", &library);
+        engine.rootContext()->setContextProperty("shelf", &shelf);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());

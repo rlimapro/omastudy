@@ -1,15 +1,21 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The name of a part of a page, with its figure at the far side.
 Item {
     id: head
     property string title
     property string detail
     Layout.fillWidth: true
     implicitWidth: name.implicitWidth + Ui.px(12) + aside.implicitWidth
-    implicitHeight: name.implicitHeight
-    AppText { id: name; anchors.left: parent.left; width: Math.min(implicitWidth, parent.width); text: head.title; font.bold: true }
+    implicitHeight: Math.max(name.implicitHeight, aside.implicitHeight)
+    AppText {
+        id: name
+        anchors.left: parent.left
+        width: Math.min(implicitWidth, parent.width)
+        text: head.title
+        font.pixelSize: Ui.base + 1
+        font.weight: Font.DemiBold
+    }
     AppText {
         id: aside
         anchors.right: parent.right

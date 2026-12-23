@@ -144,22 +144,7 @@ Item {
 
             Part {
                 title: qsTr("Materials")
-                AppText { Layout.fillWidth: true; text: qsTr("The folder of your courses' PDFs, one folder for each course. The app only reads it."); muted: true; small: true; wrapMode: Text.Wrap }
-                FormRow {
-                    label: qsTr("Folder")
-                    AppField {
-                        id: folderField
-                        Layout.fillWidth: true
-                        text: library.folder
-                        Accessible.name: qsTr("Folder of materials")
-                        onEditingFinished: {
-                            if (text.trim() === "" || !library.setFolder(text))
-                                library.setFolder("")
-                            text = Qt.binding(() => library.folder)
-                        }
-                    }
-                }
-                AppText { visible: library.problem !== ""; Layout.fillWidth: true; text: library.problem; color: roles.warning; small: true; wrapMode: Text.Wrap }
+                AppText { Layout.fillWidth: true; text: qsTr("Folders are chosen subject by subject, in Materials. The app only reads them."); muted: true; small: true; wrapMode: Text.Wrap }
                 AppButton { text: qsTr("See the materials"); onClicked: page.app.openMaterialsPage() }
             }
 

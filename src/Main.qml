@@ -10,6 +10,15 @@ ApplicationWindow {
     visible: true
     title: "Omastudy"
     color: roles.background
+    font.family: Ui.family
+    font.pixelSize: Ui.base
+
+    // The face of the app, bundled: Omarchy's own is a monospace.
+    FontLoader { source: "qrc:/fonts/Inter-Regular.ttf" }
+    FontLoader { source: "qrc:/fonts/Inter-Medium.ttf" }
+    FontLoader { source: "qrc:/fonts/Inter-SemiBold.ttf" }
+    FontLoader { source: "qrc:/fonts/Inter-Bold.ttf" }
+    FontLoader { source: "qrc:/fonts/InterDisplay-SemiBold.ttf" }
 
     Binding { target: Ui; property: "windowWidth"; value: win.width }
     Binding { target: Ui; property: "windowHeight"; value: win.height }
@@ -33,7 +42,7 @@ ApplicationWindow {
     // What is drawn: without a plan, a screen of the plan says how to make one.
     readonly property bool bare: ready && !planned && !["settings", "import", "materials"].includes(screen_)
     readonly property string shown: bare ? "noplan" : screen_
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, orderPanel, materialsPanel, noticePanel, linkOfferPanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, orderPanel, filesPanel, noticePanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -175,16 +184,12 @@ ApplicationWindow {
     function confirmRemovePrompt(row) {
         confirmPanel.ask(qsTr("Delete “%1”?").arg(row.title), qsTr("What you wrote for it and its marks go too. The time you spent stays in your history."), qsTr("Delete"), () => essays.removePrompt(row.prompt))
     }
-    function openMaterials(topic, name) { materialsPanel.openFor(topic, name) }
+    function openMaterials(topic, name) { filesPanel.openFor(topic, name) }
     function materialsHere() {
         if (screen_ === "topic")
             return openMaterials(topicPage.topic, topicPage.view.name || "")
-        if (screen_ === "essays")
-            return openMaterials(0, "")
         const row = todayPage.row
-        if (row && row.kind === "essay")
-            openMaterials(0, row.title || "")
-        else if (row && row.topic > 0)
+        if (row && row.topic > 0)
             openMaterials(row.topic, row.title || "")
         else
             say(qsTr("This task has no topic."))
@@ -271,8 +276,6 @@ ApplicationWindow {
             essaysPage.enter()
         } else if (screen_ === "lessons") {
             lessonsPage.enter()
-        } else if (screen_ === "materials") {
-            materialsPage.enter()
         } else if (screen_ === "import") {
             importPage.enter()
         } else if (screen_ === "topic" && topicPage.session) {
@@ -402,7 +405,7 @@ ApplicationWindow {
     }
     Connections { target: notebook; function onToast(text) { win.show(text, false) } }
     Connections { target: essays; function onToast(text) { win.show(text, false) } }
-    Connections { target: library; function onToast(text) { win.show(text, false) } }
+    Connections { target: shelf; function onToast(text) { win.show(text, false) } }
     Timer { id: toastTimer; interval: 6000; onTriggered: win.notice = "" }
 
     // --- keys. Every one also has a button or an item to click.
@@ -517,10 +520,7 @@ ApplicationWindow {
     LessonKey { sequence: "Shift+Down"; onActivated: lessonsPage.shift(1) }
     TodayKey { sequence: "M"; onActivated: win.materialsHere() }
     SyllabusKey { sequence: "M"; onActivated: win.push("materials") }
-    Key { sequence: "E"; enabled: win.ready && win.free && win.shown === "materials"; onActivated: materialsPage.editFolder() }
-    Key { sequence: "C"; enabled: win.ready && win.free && win.shown === "materials"; onActivated: materialsPage.check() }
     Key { sequence: "M"; enabled: win.ready && win.free && win.shown === "topic"; onActivated: win.materialsHere() }
-    Key { sequence: "L"; enabled: win.ready && win.free && win.shown === "essays"; onActivated: win.materialsHere() }
     SyllabusKey { sequence: "/"; onActivated: { searchPanel.notes = false; searchPanel.open() } }
     Key { sequence: "/"; enabled: win.ready && win.free && win.shown === "notebook"; onActivated: win.findTopic() }
 
@@ -591,7 +591,6 @@ ApplicationWindow {
             { key: "Enter", text: qsTr("Open"), run: () => enter() },
             { key: "M", text: qsTr("Suggest prompts"), run: () => essaysPage.suggest() },
             { key: "N", text: qsTr("My own prompt"), run: () => essaysPage.add() },
-            { key: "L", text: qsTr("Material"), run: () => materialsHere() },
             { key: "Del", text: qsTr("Remove"), run: () => essaysPage.remove() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],
@@ -644,13 +643,7 @@ ApplicationWindow {
             { key: "Ctrl+Z", text: qsTr("Undo"), run: () => importer.undo() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ] : [{ key: "Enter", text: qsTr("Continue"), run: () => enter() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
-        materials: [
-            { key: "Space", text: materialsPage.action, run: () => materialsPage.run() },
-            { key: "Enter", text: qsTr("Open"), run: () => enter() },
-            { key: "E", text: qsTr("Change the folder"), run: () => materialsPage.editFolder() },
-            { key: "C", text: qsTr("Check with Claude"), run: () => materialsPage.check() },
-            { key: "Esc", text: qsTr("Back"), run: () => back() }
-        ],
+        materials: [],
         noplan: [
             { key: "Enter", text: qsTr("Import the notice"), run: () => push("import") },
             { key: "6", text: qsTr("Materials"), run: () => openMaterialsPage() },
@@ -659,7 +652,7 @@ ApplicationWindow {
         setup: [{ key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
         settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
     })
-    readonly property var offered: ({ materials: ["Space", "E"], noplan: ["Enter", "6"], trail: ["M"], syllabus: ["O"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
+    readonly property var offered: ({ noplan: ["Enter", "6"], trail: ["M"], syllabus: ["O"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
     readonly property var globalKeys: [
         { key: "1 2 3 4 5 6 7", text: qsTr("Change screens") },
         { key: "Space", text: qsTr("Start, pause or resume") },
@@ -693,35 +686,54 @@ ApplicationWindow {
         }
 
         // One notice at a time, with its way out.
-        Rectangle {
+        Item {
             id: banner
             anchors.top: parent.top
             anchors.left: menu.right
             anchors.right: parent.right
-            height: visible ? Math.max(words.implicitHeight, dismiss.implicitHeight) + Ui.px(14) : 0
+            height: visible ? bannerCard.height + Ui.px(16) : 0
             visible: (backend.notice.text || "") !== "" && win.shown !== "failure"
-            color: roles.card
-            AppText {
-                id: words
+            readonly property bool alarming: backend.notice.code === "error" || backend.notice.code === "backup"
+            Rectangle {
+                id: bannerCard
                 anchors.left: parent.left
-                anchors.leftMargin: Ui.margin
-                anchors.right: dismiss.left
-                anchors.rightMargin: Ui.px(14)
-                anchors.verticalCenter: parent.verticalCenter
-                text: (backend.notice.code === "error" || backend.notice.code === "backup" ? "! " : "") + (backend.notice.text || "")
-                color: backend.notice.code === "error" || backend.notice.code === "backup" ? roles.warning : roles.text
-                wrapMode: Text.Wrap
-                Accessible.role: Accessible.AlertMessage
-            }
-            AppButton {
-                id: dismiss
                 anchors.right: parent.right
+                anchors.leftMargin: Ui.margin
                 anchors.rightMargin: Ui.margin
-                anchors.verticalCenter: parent.verticalCenter
-                bare: true
-                text: qsTr("Close")
-                key: win.shown === "today" ? "Esc" : ""
-                onClicked: backend.dismissNotice()
+                y: Ui.px(14)
+                height: Math.max(words.implicitHeight, dismiss.implicitHeight) + Ui.px(20)
+                radius: Ui.radius
+                color: Qt.tint(roles.background, Qt.alpha(banner.alarming ? roles.warning : roles.accent, .1))
+                border.color: Qt.alpha(banner.alarming ? roles.warning : roles.accent, .3)
+                Icon {
+                    id: bannerIcon
+                    anchors.left: parent.left
+                    anchors.leftMargin: Ui.px(16)
+                    anchors.verticalCenter: parent.verticalCenter
+                    glyph: banner.alarming ? G.alert : G.info
+                    color: banner.alarming ? roles.warning : roles.accent
+                }
+                AppText {
+                    id: words
+                    anchors.left: bannerIcon.right
+                    anchors.leftMargin: Ui.px(12)
+                    anchors.right: dismiss.left
+                    anchors.rightMargin: Ui.px(14)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: backend.notice.text || ""
+                    wrapMode: Text.Wrap
+                    Accessible.role: Accessible.AlertMessage
+                }
+                AppButton {
+                    id: dismiss
+                    anchors.right: parent.right
+                    anchors.rightMargin: Ui.px(10)
+                    anchors.verticalCenter: parent.verticalCenter
+                    quiet: true
+                    glyph: G.close
+                    Accessible.name: qsTr("Close")
+                    onClicked: backend.dismissNotice()
+                }
             }
         }
 
@@ -765,11 +777,11 @@ ApplicationWindow {
             anchors.bottom: footer.top
             anchors.bottomMargin: Ui.px(14)
             anchors.horizontalCenter: body.horizontalCenter
-            width: Math.min(body.width - 2 * Ui.margin, line.implicitWidth + Ui.px(28))
-            height: line.implicitHeight + Ui.px(16)
-            color: roles.surface
-            border.color: roles.control
-            radius: theme.radius
+            width: Math.min(body.width - 2 * Ui.margin, line.implicitWidth + Ui.px(36))
+            height: line.implicitHeight + Ui.px(22)
+            color: Qt.tint(roles.background, Qt.alpha(roles.text, .1))
+            border.color: Ui.lineStrong
+            radius: height / 2
             Row {
                 id: line
                 anchors.centerIn: parent
@@ -782,7 +794,7 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     Accessible.role: Accessible.AlertMessage
                 }
-                AppButton { id: undoButton; visible: win.noticeUndo && backend.canUndo; bare: true; text: qsTr("Undo"); key: "Ctrl+Z"; anchors.verticalCenter: parent.verticalCenter; onClicked: { win.notice = ""; backend.undo() } }
+                AppButton { id: undoButton; visible: win.noticeUndo && backend.canUndo; bare: true; text: qsTr("Undo"); anchors.verticalCenter: parent.verticalCenter; onClicked: { win.notice = ""; backend.undo() } }
             }
         }
 
@@ -792,42 +804,37 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: pane.horizontalCenter
             width: body.width
-            height: visible ? Ui.px(44) : 0
+            height: visible ? Ui.px(56) : 0
+            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.leftMargin: Ui.margin; anchors.rightMargin: Ui.margin; height: 1; color: Ui.line }
             Row {
                 anchors.left: parent.left
-                anchors.leftMargin: Ui.margin
+                anchors.leftMargin: Ui.margin - Ui.px(8)
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.px(20)
+                spacing: Ui.px(4)
                 Repeater {
                     // Not what a button on the page already offers.
                     model: (win.screenKeys[win.shown] || []).filter(k => !(win.offered[win.shown] || []).includes(k.key)).slice(0, Ui.wide ? 5 : Ui.narrow ? 2 : 4)
                     delegate: AppButton {
                         required property var modelData
                         focusPolicy: Qt.NoFocus
-                        bare: true
+                        quiet: true
                         key: modelData.key
                         text: modelData.text
                         onClicked: modelData.run()
                     }
                 }
-                AppButton { focusPolicy: Qt.NoFocus; bare: true; key: "?"; text: qsTr("Shortcuts"); onClicked: shortcutsPanel.open() }
             }
         }
     }
 
     LogPanel { id: logPanel; objectName: "logPanel"; app: win }
     TaskPanel { id: taskPanel; objectName: "taskPanel"; app: win }
-    MaterialsPanel { id: materialsPanel; objectName: "materialsPanel"; app: win }
+    FilesPanel { id: filesPanel; objectName: "filesPanel"; app: win }
     SwapPanel { id: swapPanel; objectName: "swapPanel" }
     HoursPanel { id: hoursPanel; objectName: "hoursPanel" }
     PlansPanel { id: plansPanel; objectName: "plansPanel"; app: win }
     NewPlanPanel { id: newPlanPanel; objectName: "newPlanPanel"; app: win }
     NoticePanel { id: noticePanel; objectName: "noticePanel"; app: win }
-    LinkOfferPanel { id: linkOfferPanel; objectName: "linkOfferPanel"; app: win }
-    // Asked when nothing else is: not over a dialog, an import or a session.
-    readonly property bool linkOfferDue: ready && planned && !!library.view.offer && !panelOpen && !backend.timer.active
-                                         && !["import", "welcome", "study", "mock", "essay"].includes(shown)
-    onLinkOfferDueChanged: if (linkOfferDue) Qt.callLater(() => { if (linkOfferDue) linkOfferPanel.open() })
     ItemPanel { id: itemPanel; objectName: "itemPanel" }
     PastePanel { id: pastePanel; objectName: "pastePanel"; app: win }
     SearchPanel { id: searchPanel; objectName: "searchPanel"; app: win }

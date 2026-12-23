@@ -47,6 +47,7 @@ QJsonObject change(QJsonObject given) {
 
 struct NoPicker : FilePicker {
     void openPdf() override {}
+    void openFolder(const QString &) override {}
 };
 
 } // namespace

@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["arquivos"],
+  "properties": {
+    "arquivos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["numero", "assuntos"],
+        "properties": {
+          "numero": {"type": "integer"},
+          "assuntos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["numero", "cobertura", "pagina"],
+              "properties": {
+                "numero": {"type": "integer"},
+                "cobertura": {"type": "string", "enum": ["bem", "parcial"]},
+                "pagina": {"type": "integer"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

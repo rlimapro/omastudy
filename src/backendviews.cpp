@@ -18,6 +18,7 @@ QString capitalized(QString text) {
 }
 
 constexpr int StreakMinutes = 15;
+constexpr int MostFreezes = 2;  // streak freezes held at once
 
 } // namespace
 
@@ -632,17 +633,42 @@ void Backend::buildProgress() {
     for (const Row &row : m_db->rows("SELECT day_on, kind, planned_focus_count FROM study_days"))
         meant[QDate::fromString(row["day_on"].toString(), Qt::ISODate)] = {row["kind"].toString(), row["planned_focus_count"].toInt()};
 
-    int current = 0, best = 0, hours = 0;
+    // The streak, as Duolingo keeps it: every seven days in a row earn a
+    // freeze, two at most, and a missed day spends one instead of the streak.
+    int current = 0, best = 0, hours = 0, freezes = 0;
+    QHash<QDate, QString> status;  // studied, frozen, missed, rest
     for (QDate day = first; day <= today; day = day.addDays(1)) {
         hours += studied.value(day);
         if (minutes.value(day) >= StreakMinutes) {
             best = qMax(best, ++current);
+            if (current % 7 == 0 && freezes < MostFreezes)
+                ++freezes;
+            status[day] = "studied";
         } else if (day != today) {
             const auto plan = meant.value(day, {"off", 0});
-            if (plan.first != "off" && plan.first != "light" && plan.second > 0)
-                current = 0;
+            if (plan.first != "off" && plan.first != "light" && plan.second > 0) {
+                if (current > 0 && freezes > 0) {
+                    --freezes;
+                    status[day] = "frozen";
+                } else {
+                    current = 0;
+                    status[day] = "missed";
+                }
+            } else {
+                status[day] = "rest";
+            }
         }
     }
+    QVariantList week;
+    for (QDate day = today.addDays(-6); day <= today; day = day.addDays(1))
+        week << QVariantMap{{"letter", QLocale().dayName(day.dayOfWeek(), QLocale::NarrowFormat)}, {"today", day == today},
+                            {"status", day < first && day != today ? QString("rest") : status.value(day, day == today ? "pending" : "rest")}};
+    static const int milestones[] = {3, 7, 14, 30, 50, 100, 150, 200, 365, 500, 1000};
+    int next = 0;
+    for (int m : milestones)
+        if (!next && m > current)
+            next = m;
+    const int todayMinutes = minutes.value(today);
 
     // Whole weeks, oldest first, the last one holding today.
     const QDate end = today.addDays(7 - today.dayOfWeek()), start = end.addDays(-52 * 7 + 1);
@@ -702,7 +728,9 @@ void Backend::buildProgress() {
 
     const int questions = m_db->value("SELECT COALESCE(SUM(correct_count + wrong_count + blank_count), 0) FROM question_results").toInt();
     m_progressView = {{"cells", cells}, {"months", months}, {"hours", hours < 60 ? duration(hours) : tr("%1h").arg(QLocale().toString(hours / 60))}, {"questions", QLocale().toString(questions)},
-                      {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
+                      {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"bestDays", best},
+                      {"freezes", freezes}, {"mostFreezes", MostFreezes}, {"week", week}, {"nextMilestone", next}, {"todayMinutes", todayMinutes},
+                      {"streakGoal", StreakMinutes}, {"litToday", todayMinutes >= StreakMinutes}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
                       {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}};
 }
 

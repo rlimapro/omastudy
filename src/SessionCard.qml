@@ -16,7 +16,7 @@ Rectangle {
                                      : timer.phase === "waiting" ? (over ? "done" : "waiting") : timer.phase === "focus" ? (timer.pomodoro ? "focus" : "free") : "break"
     implicitHeight: grid.implicitHeight + 2 * Ui.px(compact ? 18 : 24)
     color: roles.card
-    radius: theme.radius
+    radius: Ui.radius
 
     GridLayout {
         id: grid

@@ -1,7 +1,5 @@
 import QtQuick
 
-// What's behind a row of a list: the task under way, the cursor, the mouse. A
-// tint, not a frame, so that a list reads as words and not as boxes.
 Item {
     id: ground
     property bool current: false  // under way
@@ -14,27 +12,27 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: ground.current ? roles.current : ground.cursor ? roles.card : area.containsMouse ? Qt.alpha(roles.card, .5) : "transparent"
+        color: ground.current ? Qt.alpha(roles.accent, .12) : ground.cursor ? Qt.alpha(roles.text, .07) : area.containsMouse ? Ui.hover : "transparent"
         radius: Ui.corner
+        border.width: ground.current ? 1 : 0
+        border.color: Qt.alpha(roles.accent, .3)
+        Behavior on color { ColorAnimation { duration: Ui.fast } }
     }
     Rectangle {
-        visible: ground.current || ground.cursor
-        width: Ui.px(2)
-        height: parent.height
-        anchors.left: parent.left
-        color: ground.cursor ? roles.text : roles.accent
-    }
-    Rectangle {
-        visible: ground.lined && !ground.cursor && !ground.current
+        visible: ground.lined && !ground.cursor && !ground.current && !area.containsMouse
         anchors.bottom: parent.bottom
-        width: parent.width
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Ui.px(10)
+        anchors.rightMargin: Ui.px(10)
         height: 1
-        color: roles.border
+        color: Ui.line
     }
     MouseArea {
         id: area
         anchors.fill: parent
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onClicked: ground.clicked()
         onDoubleClicked: ground.doubleClicked()
     }

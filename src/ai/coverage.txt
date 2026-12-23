@@ -1,0 +1,10 @@
+REGRAS:
+- ASSUNTOS traz assuntos de um edital de concurso (A1, A2...), cada um com sua disciplina.
+- ARQUIVOS traz PDFs de estudo do candidato (F1, F2...): o nome de cada um e, quando há, os títulos de suas partes com a página em que começam. Sem títulos, vêm as primeiras linhas do arquivo.
+- Para cada arquivo, diga quais assuntos ele ensina, pelo nome e pelos títulos:
+  - "bem": o arquivo tem uma parte dedicada ao assunto, ou o assunto é o tema central dele.
+  - "parcial": o assunto aparece só como um pedaço de outro tema, ou parece tratado de passagem.
+- Não ligue um assunto só porque uma palavra coincide: o sentido tem que ser o mesmo ("Gestão de Ativos" de TI não é "ativos de informação" de segurança). Lista de questões, simulado ou índice sem teoria não ensina.
+- Um arquivo pode ensinar vários assuntos, e um assunto pode estar em vários arquivos. Um arquivo que não ensina nenhum dos assuntos fica com a lista vazia.
+- "pagina" é a página onde começa a parte que ensina o assunto; 0 quando não dá para dizer.
+- Use só os números recebidos.

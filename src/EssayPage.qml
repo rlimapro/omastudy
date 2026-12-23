@@ -155,7 +155,7 @@ Item {
                 color: roles.card
                 border.width: area.activeFocus && page.writing ? 1 : 0
                 border.color: roles.accent
-                radius: theme.radius
+                radius: Ui.radius
                 Flickable {
                     id: sheet
                     anchors.fill: parent

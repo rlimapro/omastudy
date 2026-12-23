@@ -2,34 +2,71 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// The course materials: what was read in the folder, how much of the syllabus
-// it covers, and what is left without material or to check.
+// Your own folders, one for each subject or one for the whole plan, and how
+// well what is in them covers the syllabus, as Claude sees it. The PDFs are
+// only read, never changed.
 Item {
     id: page
     property var app
-    readonly property var view: library.view
-    readonly property bool working: library.busy === "reading" || library.busy === "linking" || library.busy === "checking"
-    // The topics to go through, gaps first: Up and Down, Enter shows them.
-    readonly property var rows: (view.gaps || []).map(r => Object.assign({ gap: true }, r)).concat(view.doubts || [])
+    readonly property var view: shelf.view
+    readonly property bool working: shelf.busy !== ""
+    property var open: ({})       // subjects shown with their topics
     property int at: 0
-    function move(by) { at = Math.max(0, Math.min(rows.length - 1, at + by)) }
-    function enter() { const row = rows[at]; if (row) app.openMaterials(row.topic, row.name) }
-    function run() { working ? library.pause() : library.start() }
-    // Claude judges the links left to check, from the pages they point to.
-    readonly property bool canCheck: backend.hasPlan && (view.doubts || []).length > 0 && library.busy === ""
-    function check() { library.check() }
-    // Space reads what changed in the folder, then links what is left to
-    // link: its name says which of the two is the point now.
-    readonly property bool toLink: backend.hasPlan && view.files > 0 && !view.looked && (view.topics || 0) > 0
-    readonly property string action: { translator.language
-        return working ? qsTr("Pause") : library.busy === "paused" ? qsTr("Go on") : !view.files ? qsTr("Read the folder")
-             : toLink ? qsTr("Link to the topics") : qsTr("Look for new PDFs") }
-    function editFolder() { folderField.forceActiveFocus(); folderField.selectAll() }
-    // When the folder was last read, as a day and an hour.
-    function when(secs) {
-        translator.language
-        const at = new Date(secs * 1000)
-        return at.toLocaleDateString(Qt.locale(), Locale.ShortFormat) + " " + at.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+    function move(by) { scroll.flick(0, -by * 600) }
+    function run() { working ? shelf.cancel() : shelf.check() }
+    function toggle(id) {
+        const next = Object.assign({}, open)
+        next[id] = !next[id]
+        open = next
+    }
+    function share(n) { return (view.topics || 0) > 0 ? n / view.topics : 0 }
+    readonly property int covered: (view.good || 0) + (view.linked || 0)
+    readonly property color good: roles.success
+    readonly property color partial: roles.warning
+    readonly property color none: roles.danger
+
+    component Chip: Rectangle {
+        id: chip
+        property string coverage
+        readonly property var info: ({
+            good: [qsTr("Well covered"), page.good],
+            linked: [qsTr("Linked by you"), roles.accent],
+            partial: [qsTr("Partly"), page.partial],
+            none: [qsTr("Not covered"), page.none],
+            unknown: [qsTr("To check"), roles.textMuted],
+            nofolder: [qsTr("No folder"), roles.textMuted]
+        })[coverage] || ["", roles.textMuted]
+        implicitWidth: label.implicitWidth + Ui.px(20)
+        implicitHeight: label.implicitHeight + Ui.px(8)
+        radius: height / 2
+        color: Qt.alpha(info[1], .14)
+        AppText { id: label; anchors.centerIn: parent; text: chip.info[0]; color: chip.info[1]; font.pixelSize: Ui.caption; font.weight: Font.DemiBold }
+    }
+
+    // How the topics are covered, as one bar.
+    component Spread: Item {
+        id: spread
+        property int good
+        property int linked
+        property int partial
+        property int none
+        property int total
+        implicitHeight: Ui.px(8)
+        Rectangle { anchors.fill: parent; radius: height / 2; color: Qt.alpha(roles.text, .08) }
+        Row {
+            anchors.fill: parent
+            Repeater {
+                model: [[spread.good, page.good], [spread.linked, roles.accent], [spread.partial, page.partial], [spread.none, page.none]]
+                Rectangle {
+                    required property var modelData
+                    width: spread.total > 0 ? spread.width * modelData[0] / spread.total : 0
+                    height: spread.height
+                    color: modelData[1]
+                    visible: width > 0
+                }
+            }
+        }
+        clip: true
     }
 
     Flickable {
@@ -37,7 +74,7 @@ Item {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
-        anchors.rightMargin: Ui.margin - gutter  // the scroll bar stays out of the column
+        anchors.rightMargin: Ui.margin - gutter
         readonly property int gutter: Ui.px(12)
         contentHeight: column.implicitHeight + Ui.margin
         boundsBehavior: Flickable.StopAtBounds
@@ -48,205 +85,223 @@ Item {
             id: column
             objectName: "materialsColumn"
             width: scroll.width - scroll.gutter
-            spacing: Ui.px(22)
+            spacing: Ui.px(18)
+
             PageHead {
+                eyebrow: qsTr("Your PDFs")
                 title: qsTr("Materials")
-                subtitle: qsTr("The PDFs of your courses, linked to each topic. The files are only read, never changed.")
+                subtitle: qsTr("Choose a folder for each subject, or one for the whole plan. Claude can then tell how well they cover the syllabus.")
                 AppButton {
-                    primary: !page.working
-                    key: "Space"
                     objectName: "materialsRun"
-                    text: page.action
+                    visible: backend.hasPlan && page.view.any
+                    primary: !page.working
+                    glyph: page.working ? G.close : G.ai
+                    enabled: page.working || (page.view.unchecked || 0) > 0
+                    text: page.working ? qsTr("Stop") : (page.view.unchecked || 0) > 0 ? qsTr("Check %Ln new PDFs", "", page.view.unchecked) : qsTr("All checked")
                     onClicked: page.run()
                 }
             }
 
-            // Where the PDFs are read from, changed here or in Settings.
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: Ui.px(6)
-                FormRow {
-                    label: qsTr("Folder")
-                    AppField {
-                        id: folderField
-                        objectName: "materialsFolder"
+            // No plan: the folders go by its subjects.
+            Card {
+                visible: !backend.hasPlan
+                AppText { text: qsTr("Import a notice first"); font.weight: Font.DemiBold; font.pixelSize: Ui.heading }
+                AppText { Layout.fillWidth: true; text: qsTr("Folders are chosen subject by subject, so they come once the plan has its syllabus."); muted: true; wrapMode: Text.Wrap }
+                AppButton { primary: true; text: qsTr("Import the notice"); onClicked: page.app.push("import") }
+            }
+
+            // At work: reading, then Claude.
+            Card {
+                visible: page.working
+                accented: true
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Ui.px(12)
+                    BusyIndicator { running: page.working; implicitWidth: Ui.px(26); implicitHeight: Ui.px(26) }
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        text: library.folder
-                        Accessible.name: qsTr("Folder of materials")
-                        Keys.onEscapePressed: { text = Qt.binding(() => library.folder); page.app.rest() }
-                        onEditingFinished: {
-                            if (text.trim() === "" || !library.setFolder(text))
-                                library.setFolder("")
-                            text = Qt.binding(() => library.folder)
+                        spacing: Ui.px(2)
+                        AppText { Layout.fillWidth: true; font.weight: Font.DemiBold
+                            text: shelf.busy === "reading" ? qsTr("Reading the PDFs' contents") : qsTr("Claude is checking what they cover") }
+                        AppText { Layout.fillWidth: true; muted: true; small: true
+                            text: shelf.busy === "reading" ? qsTr("%1 of %2 files, on this computer").arg(shelf.done).arg(shelf.total)
+                                                           : qsTr("%1 of %2 parts answered. You can keep studying meanwhile.").arg(shelf.done).arg(shelf.total) }
+                    }
+                }
+                Meter { drawn: true; share: shelf.total > 0 ? shelf.done / shelf.total : 0 }
+            }
+
+            AppText {
+                visible: shelf.problem !== ""
+                Layout.fillWidth: true
+                text: shelf.problem
+                color: roles.warning
+                wrapMode: Text.Wrap
+            }
+
+            // The whole picture.
+            Card {
+                visible: backend.hasPlan && page.view.any
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Ui.px(24)
+                    ColumnLayout {
+                        spacing: 0
+                        AppText {
+                            text: Math.round(100 * page.share(page.covered)) + "%"
+                            font.family: Ui.displayFamily
+                            font.pixelSize: Ui.display
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: -1
+                        }
+                        AppText { text: qsTr("of the topics well covered"); muted: true; small: true }
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: Ui.narrow ? 2 : 4
+                        columnSpacing: Ui.px(20)
+                        rowSpacing: Ui.px(10)
+                        Repeater {
+                            model: [[page.view.good || 0, qsTr("well covered"), page.good], [page.view.linked || 0, qsTr("linked by you"), roles.accent],
+                                    [page.view.partial || 0, qsTr("partly"), page.partial], [page.view.none || 0, qsTr("not covered"), page.none]]
+                            ColumnLayout {
+                                required property var modelData
+                                spacing: Ui.px(2)
+                                RowLayout {
+                                    spacing: Ui.px(6)
+                                    Rectangle { width: Ui.px(8); height: width; radius: width / 2; color: modelData[2] }
+                                    AppText { text: modelData[0]; font.weight: Font.Bold; font.pixelSize: Ui.heading }
+                                }
+                                AppText { text: modelData[1]; muted: true; small: true }
+                            }
                         }
                     }
-                    AppButton { text: qsTr("Change"); key: "E"; onClicked: page.editFolder() }
+                }
+                Spread {
+                    Layout.fillWidth: true
+                    good: page.view.good || 0; linked: page.view.linked || 0; partial: page.view.partial || 0; none: page.view.none || 0; total: page.view.topics || 0
                 }
                 AppText {
                     Layout.fillWidth: true
-                    wrapMode: Text.Wrap
                     muted: true
                     small: true
-                    text: page.view.checked ? qsTr("Last read %1. New or changed PDFs are read on their own, about half a minute after they arrive; Space looks for them now.").arg(page.when(page.view.checked))
-                                            : qsTr("Not read yet. One folder for each course, with its PDFs; a blank field goes back to the standard folder.")
-                }
-            }
-
-            AppText { visible: library.problem !== ""; Layout.fillWidth: true; text: library.problem; color: roles.warning; wrapMode: Text.Wrap }
-            AppText {
-                visible: !backend.hasPlan && page.view.files > 0 && !page.working
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: qsTr("The PDFs are read and kept. Once there is a plan, come back and press Space: Claude then links them to its topics.")
-            }
-            AppText {
-                visible: page.toLink && !page.working && library.problem === ""
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: qsTr("The PDFs are read, but not linked to this plan yet. Space links them to its topics, with Claude: a few minutes, while you use the app. After that, new PDFs are linked on their own.")
-            }
-
-            ColumnLayout {
-                visible: library.busy !== ""
-                Layout.fillWidth: true
-                spacing: Ui.px(6)
-                Loading {
-                    objectName: "materialsLoading"
-                    running: page.working
-                    paused: library.busy === "paused"
-                    name: library.busy === "reading" ? qsTr("Reading the PDFs") : library.busy === "linking" ? qsTr("Linking topics, with Claude")
-                        : library.busy === "checking" ? qsTr("Checking links, with Claude") : qsTr("Paused")
-                    done: library.done
-                    total: library.total
-                    secondsLeft: library.left
-                }
-                AppText { Layout.fillWidth: true; visible: library.current !== ""; text: library.current; muted: true; small: true; elide: Text.ElideMiddle }
-                AppText { Layout.fillWidth: true; visible: library.busy !== "checking"; text: qsTr("It is slow the first time, and runs while you use the app. Next times only new or changed files are read."); muted: true; small: true; wrapMode: Text.Wrap }
-            }
-
-            AppText {
-                visible: !page.view.files && library.busy === "" && library.problem === ""
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: qsTr("Put a folder for each course in the folder above, with its PDFs, and read it. Claude then links each topic to the chapters that teach it; you can change any link.")
-            }
-
-            // In numbers
-            ColumnLayout {
-                visible: page.view.files > 0
-                Layout.fillWidth: true
-                spacing: Ui.px(8)
-                AppText {
-                    Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: qsTr("%Ln PDFs read,", "", page.view.files || 0) + " " + qsTr("%Ln chapters and parts in them.", "", page.view.sections || 0)
-                          + (page.view.copies ? " " + qsTr("%Ln copies, marked or short, go with their book.", "", page.view.copies) : "")
-                }
-                AppText {
-                    visible: page.view.asked > 0
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: qsTr("%1 of %2 topics have material.").arg(page.view.linked || 0).arg(page.view.topics || 0)
-                          + (page.view.complemented ? " " + qsTr("%Ln use another course too.", "", page.view.complemented) : "")
-                }
-                FormRow {
-                    visible: (page.view.packages || []).length > 1
-                    label: qsTr("Main course")
-                    Choice {
-                        Layout.fillWidth: true
-                        label: qsTr("Main course")
-                        options: (page.view.packages || []).map(p => ({ value: p.name, text: p.name }))
-                        value: page.view.main
-                        onPicked: v => library.setMain(v)
-                    }
-                }
-                AppText { visible: (page.view.packages || []).length > 1; Layout.fillWidth: true; text: qsTr("Its PDFs come first. The others complement it, and say so."); muted: true; small: true; wrapMode: Text.Wrap }
-            }
-
-            RowLayout {
-                visible: page.view.essays > 0
-                Layout.fillWidth: true
-                spacing: Ui.px(12)
-                AppText { Layout.fillWidth: true; text: qsTr("%Ln PDFs for the essays: in the essay task of the day, and in Essays (L).", "", page.view.essays || 0); wrapMode: Text.Wrap }
-                AppButton { text: qsTr("See them"); onClicked: page.app.openMaterials(0, "") }
-            }
-
-            ColumnLayout {
-                visible: (page.view.subjects || []).length > 0 && page.view.asked > 0
-                Layout.fillWidth: true
-                spacing: Ui.px(10)
-                SectionHead { title: qsTr("By subject") }
-                Repeater {
-                    model: page.view.asked > 0 ? page.view.subjects : []
-                    delegate: Meter {
-                        required property var modelData
-                        name: modelData.name
-                        detail: qsTr("%1 of %2").arg(modelData.linked).arg(modelData.topics) + (modelData.complemented ? " · " + qsTr("%Ln complemented", "", modelData.complemented) : "")
-                        share: modelData.topics ? modelData.linked / modelData.topics : 0
-                        ink: share >= .999 ? roles.success : share >= .6 ? roles.accent : roles.warning
-                    }
+                    text: (page.view.unchecked || 0) > 0
+                          ? qsTr("%Ln PDFs not checked yet. Checking them takes about %1 min; the ones already checked are never read again.", "", page.view.unchecked).arg(page.view.minutes || 1)
+                          : qsTr("%Ln PDFs, all checked. Add a PDF to a folder and only it is checked.", "", page.view.files || 0)
                 }
             }
 
-            ColumnLayout {
-                visible: page.rows.length > 0
-                Layout.fillWidth: true
-                spacing: 0
-                SectionHead {
-                    Layout.bottomMargin: Ui.px(8)
-                    title: qsTr("To look at")
-                    detail: [(page.view.gaps || []).length ? qsTr("%Ln without material", "", page.view.gaps.length) : "",
-                             (page.view.doubts || []).length ? qsTr("%Ln to check", "", page.view.doubts.length) : ""].filter(t => t).join(" · ")
-                }
+            // One folder for everything.
+            Card {
+                visible: backend.hasPlan
                 RowLayout {
-                    visible: page.canCheck
                     Layout.fillWidth: true
-                    Layout.bottomMargin: Ui.px(10)
-                    spacing: Ui.px(12)
-                    AppText {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        muted: true
-                        small: true
-                        text: qsTr("Claude can check them for you: it reads the linked pages around the topic's words, then keeps, marks as partial or takes off each link. Ctrl+Z undoes it.")
+                    spacing: Ui.px(14)
+                    Rectangle {
+                        width: Ui.px(40); height: width; radius: Ui.corner + 2
+                        color: Qt.alpha(roles.accent, .14)
+                        Icon { anchors.centerIn: parent; glyph: G.folder; color: roles.accent }
                     }
-                    AppButton { objectName: "materialsCheck"; text: qsTr("Check with Claude"); key: "C"; onClicked: page.check() }
-                }
-                Repeater {
-                    model: page.rows
-                    delegate: Item {
-                        id: line
-                        required property var modelData
-                        required property int index
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        implicitHeight: Ui.px(32)
-                        RowGround { cursor: line.index === page.at; onClicked: { page.at = line.index; page.enter() } }
-                        AppText { anchors.left: parent.left; anchors.leftMargin: Ui.px(8); anchors.verticalCenter: parent.verticalCenter; width: parent.width - aside.width - Ui.px(26); text: line.modelData.name; elide: Text.ElideRight }
+                        spacing: Ui.px(2)
+                        AppText { Layout.fillWidth: true; text: qsTr("The whole plan"); font.weight: Font.DemiBold }
                         AppText {
-                            id: aside
-                            anchors.right: parent.right; anchors.rightMargin: Ui.px(8); anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, line.width * .45)
-                            elide: Text.ElideRight
-                            text: (line.modelData.gap ? qsTr("no material") : qsTr("check")) + " · " + line.modelData.subject
-                            color: line.modelData.gap ? roles.warning : roles.textMuted
-                            small: true
+                            Layout.fillWidth: true
+                            text: page.view.general ? qsTr("%1 · %Ln PDFs", "", page.view.generalFiles || 0).arg(page.view.general) : qsTr("Optional: one folder with everything, checked against every subject")
+                            muted: true; small: true; elide: Text.ElideMiddle
                         }
                     }
+                    AppButton { visible: !!page.view.general; quiet: true; glyph: G.open; onClicked: shelf.openFolder(0); Accessible.name: qsTr("Open the folder") }
+                    AppButton { visible: !!page.view.general; quiet: true; glyph: G.close; onClicked: shelf.clearFolder(0); Accessible.name: qsTr("Remove the folder") }
+                    AppButton { objectName: "generalFolder"; glyph: G.folderPlus; text: page.view.general ? qsTr("Change") : qsTr("Choose"); onClicked: shelf.chooseFolder(0) }
                 }
             }
 
-            ColumnLayout {
-                visible: (page.view.unrelated || []).length > 0 || (page.view.troubled || []).length > 0
-                Layout.fillWidth: true
-                spacing: Ui.px(6)
-                SectionHead { title: qsTr("Left out") }
-                Repeater {
-                    model: page.view.unrelated || []
-                    delegate: AppText { required property var modelData; Layout.fillWidth: true; text: qsTr("%1: nothing of this syllabus").arg(modelData); muted: true; small: true; elide: Text.ElideMiddle }
-                }
-                Repeater {
-                    model: page.view.troubled || []
-                    delegate: AppText { required property var modelData; Layout.fillWidth: true; text: modelData.path + ": " + modelData.why; muted: true; small: true; elide: Text.ElideMiddle }
+            SectionHead {
+                visible: backend.hasPlan
+                Layout.topMargin: Ui.px(8)
+                title: qsTr("By subject")
+                detail: qsTr("A folder of its own, or the plan's")
+            }
+
+            Repeater {
+                model: backend.hasPlan ? (page.view.subjects || []) : []
+                delegate: Card {
+                    id: subject
+                    required property var modelData
+                    readonly property bool expanded: !!page.open[modelData.id]
+                    padding: Ui.px(18)
+                    spacing: Ui.px(12)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(14)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Ui.px(3)
+                            AppText { Layout.fillWidth: true; text: subject.modelData.label; font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                            AppText {
+                                Layout.fillWidth: true
+                                muted: true; small: true; elide: Text.ElideMiddle
+                                text: subject.modelData.folder ? qsTr("%1 · %Ln PDFs", "", subject.modelData.own).arg(subject.modelData.folder)
+                                    : page.view.general ? qsTr("Uses the plan's folder") : qsTr("No folder yet")
+                            }
+                        }
+                        AppText {
+                            visible: subject.modelData.files > 0
+                            text: qsTr("%1 of %2").arg(subject.modelData.good + subject.modelData.linked).arg(subject.modelData.topics)
+                            muted: true; small: true
+                        }
+                        AppButton { visible: !!subject.modelData.folder; quiet: true; glyph: G.open; onClicked: shelf.openFolder(subject.modelData.id); Accessible.name: qsTr("Open the folder") }
+                        AppButton { visible: !!subject.modelData.folder; quiet: true; glyph: G.close; onClicked: shelf.clearFolder(subject.modelData.id); Accessible.name: qsTr("Remove the folder") }
+                        AppButton { glyph: G.folderPlus; text: subject.modelData.folder ? qsTr("Change") : qsTr("Choose"); onClicked: shelf.chooseFolder(subject.modelData.id) }
+                        AppButton { quiet: true; glyph: G.chevronRight; rotation: subject.expanded ? 90 : 0; onClicked: page.toggle(subject.modelData.id); Accessible.name: qsTr("Topics")
+                            Behavior on rotation { NumberAnimation { duration: Ui.fast } } }
+                    }
+                    Spread {
+                        Layout.fillWidth: true
+                        good: subject.modelData.good; linked: subject.modelData.linked; partial: subject.modelData.partial; none: subject.modelData.none; total: subject.modelData.topics
+                    }
+                    ColumnLayout {
+                        visible: subject.expanded
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Repeater {
+                            model: subject.expanded ? (page.view, shelf.topicsOf(subject.modelData.id)) : []
+                            delegate: Item {
+                                id: topicRow
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: Ui.px(42)
+                                RowGround { lined: true; onClicked: page.app.openMaterials(topicRow.modelData.topic, topicRow.modelData.name) }
+                                AppText {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Ui.px(10)
+                                    anchors.right: files.left
+                                    anchors.rightMargin: Ui.px(10)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: topicRow.modelData.name
+                                }
+                                AppText {
+                                    id: files
+                                    anchors.right: chip.left
+                                    anchors.rightMargin: Ui.px(10)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: topicRow.modelData.files > 0
+                                    text: qsTr("%Ln PDFs", "", topicRow.modelData.files)
+                                    muted: true; small: true
+                                }
+                                Chip {
+                                    id: chip
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: Ui.px(10)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    coverage: topicRow.modelData.coverage
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -10,14 +10,14 @@
 #include "demo.h"
 #include "essays.h"
 #include "importer.h"
-#include "library.h"
+#include "shelf.h"
 #include "notebook.h"
 #include "languagechoice.h"
 #include "roles.h"
 #include "theme.h"
 #include "translator.h"
 #include "backups.h"
-struct NoPicker : FilePicker { int asked = 0; void openPdf() override { ++asked; } };
+struct NoPicker : FilePicker { int asked = 0; void openPdf() override { ++asked; } void openFolder(const QString &) override {} };
 QString text() { QFile f(QFINDTESTDATA("data/import/edital.txt")); if (!f.open(QIODevice::ReadOnly)) return {}; return QString::fromUtf8(f.readAll()); }
 QQuickItem *item(QQuickItem *from, const QString &name) { for (auto *c : from->childItems()) { if (c->objectName() == name) return c; if (auto *f = item(c, name)) return f; } return nullptr; }
 struct Win {
@@ -36,7 +36,7 @@ struct Win {
     ScriptedAgent helper{QFINDTESTDATA("data/import")};
     std::unique_ptr<Notebook> notebook;
     ScriptedAgent librarian{QFINDTESTDATA("data/import")};
-    std::unique_ptr<Library> library;
+    std::unique_ptr<Shelf> shelf;
     QQmlApplicationEngine engine;
     QStringList warnings;
     QQuickWindow *window = nullptr;
@@ -46,12 +46,12 @@ struct Win {
         importer = std::make_unique<Importer>(&backend, &agent, &picker, dir.path() + "/data", &clock);
         essays = std::make_unique<Essays>(&backend, &examiner, &clock);
         notebook = std::make_unique<Notebook>(&backend, &helper, &clock);
-        library = std::make_unique<Library>(&backend, &librarian, &clock);
+        shelf = std::make_unique<Shelf>(&backend, QList<Agent *>{&librarian}, &picker, &clock);
         if (prepare) prepare(*this);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &e) { for (auto &x : e) warnings << x.toString(); });
         QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         QObject::connect(&translator, &Translator::changed, &backend, &Backend::refresh);
-        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}, {"notebook", notebook.get()}, {"library", library.get()}}) engine.rootContext()->setContextProperty(n, o);
+        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}, {"notebook", notebook.get()}, {"shelf", shelf.get()}}) engine.rootContext()->setContextProperty(n, o);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -422,25 +422,9 @@ private slots:
         }
         // Keys of the plan's screens do nothing here.
         w.type("dartxh"); QTest::qWait(30); QCOMPARE(w.openPanels(), QString());
-        // Materials, with its folder to change in place.
+        // Materials, which wait for a plan.
         w.type("6"); QCOMPARE(w.screen(), QString("materials"));
-        QCOMPARE(w.it("materialsFolder")->property("text").toString(), w.library->folder());
         if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("sem-plano-materiais");
-        const QString other = w.dir.path() + "/outra";
-        w.type("e"); QTRY_VERIFY(w.it("materialsFolder")->property("activeFocus").toBool());
-        w.type(other); w.key(Qt::Key_Return);
-        QCOMPARE(w.library->folder(), other);
-        w.key(Qt::Key_Escape);
-        QVERIFY(!w.it("materialsFolder")->property("activeFocus").toBool());
-        // The loading bar, as it is while the PDFs are read.
-        QObject *loading = w.it("materialsLoading");
-        loading->setProperty("total", 40); loading->setProperty("done", 12); loading->setProperty("secondsLeft", 95); loading->setProperty("running", true);
-        qobject_cast<QQuickItem *>(loading)->parentItem()->setVisible(true);
-        QVERIFY(loading->property("visible").toBool());
-        QCOMPARE(loading->property("remaining").toInt(), 95);
-        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("carregando");
-        loading->setProperty("running", false);
-        qobject_cast<QQuickItem *>(loading)->parentItem()->setVisible(false);
         w.type("7"); QCOMPARE(w.screen(), QString("settings"));
         w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("materials"));
         w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("today"));
@@ -488,110 +472,6 @@ private slots:
         QCOMPARE(w.backend.plan()["exam"].toString(), QString("2027-10-10"));
         QTRY_VERIFY(!w.it("noticeLink")->property("visible").toBool());
         CLEAN(w);
-    }
-    // PDFs read before the plan: linking them is asked once, and "not now"
-    // leaves it for whenever the user likes.
-    void linkingIsOfferedOnce() {
-        Win w([&](Win &w) {
-            w.plan();
-            QDir(w.dir.path()).mkpath("pdfs/BACEN/Redes");
-            QVERIFY(w.library->setFolder(w.dir.path() + "/pdfs"));
-            Database *db = w.backend.database();
-            db->insert("material_files", {{"path", "BACEN/Redes/a.pdf"}, {"package", "BACEN"}, {"folder", "BACEN/Redes"}, {"title", "Aula 1"}, {"kind", "book"}, {"pages", 9}, {"size", 0}, {"modified", 0}, {"read_at", 1}});
-            db->run("INSERT INTO app_state(key, value) VALUES('materials_checked', '1')");
-            w.library->refresh();
-        });
-        QTRY_VERIFY(w.open("linkOfferPanel"));
-        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("ligar-pdfs");
-        w.key(Qt::Key_Escape); QTRY_VERIFY(!w.open("linkOfferPanel"));
-        QVERIFY(!w.library->view()["offer"].toBool());
-        QTest::qWait(100);
-        QVERIFY(!w.open("linkOfferPanel"));
-        QVERIFY(w.library->busy().isEmpty());
-        // M on a focus says why there is nothing, and links from there.
-        w.type("m"); QTRY_VERIFY(w.open("materialsPanel"));
-        QTRY_VERIFY(w.it("linkNow")->property("visible").toBool());
-        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("ligar-pdfs-assunto");
-        w.key(Qt::Key_Escape); QTRY_VERIFY(!w.open("materialsPanel"));
-        // In Materials, Space says it links, not that it reads again.
-        w.type("6"); QTRY_COMPARE(w.screen(), QString("materials"));
-        QTRY_COMPARE(w.it("materialsRun")->property("text").toString(), QString("Link to the topics"));
-        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais-ligar-assuntos");
-        CLEAN(w);
-    }
-    void materialsFromTheKeyboard() {
-        QList<int> pages;
-        Win w([&](Win &w) {
-            w.plan();
-            QDir(w.dir.path()).mkpath("pdfs/BACEN/Redes");
-            QFile pdf(w.dir.path() + "/pdfs/BACEN/Redes/a.pdf"); QVERIFY(pdf.open(QIODevice::WriteOnly)); pdf.close();
-            QVERIFY(w.library->setFolder(w.dir.path() + "/pdfs"));
-            w.library->setOpener([&](const QString &, int page) { pages << page; return true; });
-            Database *db = w.backend.database();
-            const int file = db->insert("material_files", {{"path", "BACEN/Redes/a.pdf"}, {"package", "BACEN"}, {"folder", "BACEN/Redes"}, {"title", "Aula 1 - Protocolos"}, {"kind", "book"}, {"pages", 9}, {"size", 0}, {"modified", 0}, {"read_at", 1}});
-            db->insert("material_sections", {{"file_id", file}, {"position", 1}, {"title", "DNS e seus registros"}, {"page_start", 2}, {"page_end", 5}, {"kind", "theory"}});
-            const int dns = db->value("SELECT id FROM topics WHERE name = 'DNS'").toInt(), tcp = db->value("SELECT id FROM topics WHERE name = 'TCP'").toInt();
-            db->run("INSERT INTO material_links(topic_id, path, section, page_start, page_end, role, doubt, origin) VALUES(?, 'BACEN/Redes/a.pdf', 'DNS e seus registros', 2, 5, 'study', 1, 'agent')", {dns});
-            for (const int t : {dns, tcp}) db->run("INSERT INTO material_checks(topic_id, asked_at) VALUES(?, 1)", {t});
-            QDir(w.dir.path()).mkpath("pdfs/BACEN/Discursivas");
-            QFile essay(w.dir.path() + "/pdfs/BACEN/Discursivas/b.pdf"); QVERIFY(essay.open(QIODevice::WriteOnly)); essay.close();
-            db->insert("material_files", {{"path", "BACEN/Discursivas/b.pdf"}, {"package", "BACEN"}, {"folder", "BACEN/Discursivas"}, {"title", "Rodada de temas"}, {"kind", "book"}, {"pages", 30}, {"size", 0}, {"modified", 0}, {"read_at", 1}});
-            db->run("INSERT INTO material_folders(plan_id, folder, subjects, essay, asked_at) VALUES(?, 'BACEN/Discursivas', '[]', 1, 1)", {w.backend.planId()});
-            w.library->refresh();
-        });
-        w.type("3m"); QCOMPARE(w.screen(), QString("materials"));
-        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais");
-        // Short enough to scroll: the bar stays out of the text.
-        {
-            const QSize was = w.window->size();
-            w.window->resize(1120, 330);
-            auto *column = w.window->findChild<QQuickItem *>("materialsColumn");
-            QVERIFY(column);
-            auto *scroll = column->parentItem()->parentItem();  // the Flickable, through its content
-            QQuickItem *bar = nullptr;
-            QTRY_VERIFY((bar = [&]() -> QQuickItem * {
-                for (QQuickItem *child : scroll->childItems())
-                    if (child->inherits("QQuickScrollBar") && child->isVisible())
-                        return child;
-                return nullptr;
-            }()));
-            QVERIFY2(column->width() <= bar->x(), qPrintable(QString("%1 > %2").arg(column->width()).arg(bar->x())));
-            if (!qEnvironmentVariable("SHOTS").isEmpty())
-                w.shot("materiais-rolagem");
-            w.window->resize(was);
-            QTest::qWait(50);
-        }
-        // Gaps first: TCP has nothing; Enter shows it, N links one by hand.
-        w.key(Qt::Key_Return); QTRY_VERIFY(w.open("materialsPanel"));
-        QCOMPARE(w.panel("materialsPanel")->property("links").toList().size(), 0);
-        w.type("n"); QVERIFY(w.panel("materialsPanel")->property("adding").toBool());
-        w.type("registros"); QTRY_COMPARE(w.panel("materialsPanel")->property("found").toList().size(), 1);
-        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais-ligar");
-        w.key(Qt::Key_Return); QTRY_VERIFY(!w.panel("materialsPanel")->property("adding").toBool());
-        QCOMPARE(w.panel("materialsPanel")->property("links").toList().size(), 1);
-        w.key(Qt::Key_Return); QCOMPARE(pages, QList<int>{2});
-        w.type("e"); QTRY_COMPARE(w.panel("materialsPanel")->property("links").toList()[0].toMap()["role"].toString(), QString("review"));
-        w.key(Qt::Key_Delete); QTRY_COMPARE(w.panel("materialsPanel")->property("links").toList().size(), 0);
-        w.key(Qt::Key_Escape); QTRY_VERIFY(!w.open("materialsPanel"));
-        QCOMPARE(w.screen(), QString("materials"));
-        // The doubt on DNS, then confirmed.
-        w.key(Qt::Key_Down); w.key(Qt::Key_Return); QTRY_VERIFY(w.open("materialsPanel"));
-        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais-assunto");
-        w.type("c"); QTRY_COMPARE(w.panel("materialsPanel")->property("links").toList()[0].toMap()["doubt"].toBool(), false);
-        w.key(Qt::Key_Escape); QTRY_VERIFY(!w.open("materialsPanel"));
-        w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("syllabus"));
-        // From the topic and from Today.
-        w.type("1m"); QTest::qWait(30);
-        QVERIFY(w.open("materialsPanel") || !w.said().isEmpty());
-        w.closeAll();
-        // The essays' material, from Essays.
-        w.type("4d"); QCOMPARE(w.screen(), QString("essays"));
-        w.type("l"); QTRY_VERIFY(w.open("materialsPanel"));
-        QCOMPARE(w.panel("materialsPanel")->property("links").toList().size(), 1);
-        if (!qEnvironmentVariable("SHOTS").isEmpty()) w.shot("materiais-discursiva");
-        w.type("n"); QVERIFY(!w.panel("materialsPanel")->property("adding").toBool());
-        w.key(Qt::Key_Return); QCOMPARE(pages.last(), 0);
-        w.closeAll(); CLEAN(w);
     }
     void toastUnderPanel() { Win w([](Win &w) { w.plan(); w.draft(); w.backend.startTask(w.backend.todayRows()->at(0)["task"].toInt()); }); w.type("i"); w.key(Qt::Key_Return, Qt::ControlModifier); w.key(Qt::Key_Return, Qt::ControlModifier); QTRY_VERIFY(w.open("importPlanPanel")); w.key(Qt::Key_Tab); w.key(Qt::Key_Return); QTest::qWait(60); qInfo() << w.openPanels() << w.said(); w.shot("criar-com-sessao"); CLEAN(w); }
 };

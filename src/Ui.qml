@@ -7,23 +7,42 @@ QtObject {
     property real windowHeight: 700
 
     readonly property int unit: theme.textSize      // what everything grows with
-    readonly property int base: unit + 1
+    readonly property int base: unit + 2
     readonly property int small: Math.max(11, unit)
-    readonly property int title: Math.round(unit * 1.85)
-    readonly property int corner: Math.min(4, theme.radius)
+    readonly property int caption: Math.max(10, unit - 1)
+    readonly property int heading: Math.round(unit * 1.35)
+    readonly property int title: Math.round(unit * 2.1)
+    readonly property int display: Math.round(unit * 3.6)
+
+    // A refined, web-like look (the user's wish, over Omarchy's square
+    // corners): soft corners, cards that lift a little off the page, and a
+    // sans-serif face. The colours still come from the theme.
+    readonly property string family: "Inter"
+    readonly property string displayFamily: "Inter Display"
+    readonly property string icons: "JetBrainsMono Nerd Font"
+    readonly property int corner: px(8)              // controls and rows
+    readonly property int radius: px(14)             // cards
+    readonly property int panelRadius: px(18)
+    readonly property color line: Qt.alpha(roles.text, .08)
+    readonly property color lineStrong: Qt.alpha(roles.text, .14)
+    readonly property color hover: Qt.alpha(roles.text, .05)
+    readonly property color raised: Qt.tint(roles.background, Qt.alpha(roles.text, .045))
+    readonly property color sunken: Qt.tint(roles.background, Qt.alpha("#000000", .18))
+    readonly property int fast: 120
+    readonly property int calm: 220
 
     // The menu on the side: with names, or only numbers when room is short.
     readonly property bool named: windowWidth >= px(1000)
-    readonly property int menu: named ? px(196) : px(windowWidth < px(600) ? 42 : 54)
+    readonly property int menu: named ? px(232) : px(windowWidth < px(600) ? 56 : 68)
     readonly property real pane: windowWidth - menu
     // Every page is the same column, in the middle of what the menu leaves.
-    readonly property int measure: Math.min(pane, px(1000))
+    readonly property int measure: Math.min(pane, px(1080))
 
     readonly property bool wide: pane >= px(790)     // two things fit side by side
     readonly property bool narrow: pane < px(580)
     readonly property bool low: windowHeight < px(560)
-    readonly property int margin: narrow ? px(16) : wide ? px(36) : px(26)
-    readonly property int inset: px(12)              // of a row, whose words stand in line with the title
+    readonly property int margin: narrow ? px(18) : wide ? px(44) : px(30)
+    readonly property int inset: px(14)              // of a row, whose words stand in line with the title
 
     function px(value) { return Math.round(value * unit / 12) }
     // "25 min", "4h30", "4:30" or plain minutes; -1 for anything else.

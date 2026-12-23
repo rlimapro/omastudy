@@ -6,28 +6,49 @@ Item {
     id: menu
     property var app
     readonly property bool named: Ui.named
-    readonly property int inset: named ? Ui.px(24) : 0
+    readonly property int inset: named ? Ui.px(22) : 0
 
-    AppText {
+    Rectangle { anchors.fill: parent; color: roles.surface }
+
+    Row {
         id: brand
-        visible: menu.named
         anchors.left: parent.left
-        anchors.leftMargin: menu.inset
-        y: Ui.margin + Ui.px(4)
-        text: "omastudy"
-        font.bold: true
+        anchors.leftMargin: menu.named ? Ui.px(22) : Math.round((parent.width - mark.width) / 2)
+        y: Ui.px(26)
+        spacing: Ui.px(10)
+        Rectangle {
+            id: mark
+            width: Ui.px(30)
+            height: width
+            radius: Ui.px(9)
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.lighter(roles.accent, 1.15) }
+                GradientStop { position: 1; color: Qt.darker(roles.accent, 1.15) }
+            }
+            AppText { anchors.centerIn: parent; text: "o"; color: roles.onAccent; font.family: Ui.displayFamily; font.weight: Font.Bold; font.pixelSize: Ui.heading }
+        }
+        AppText {
+            visible: menu.named
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Omastudy"
+            font.family: Ui.displayFamily
+            font.weight: Font.DemiBold
+            font.pixelSize: Ui.heading
+            font.letterSpacing: -0.3
+        }
     }
+
     Column {
         id: places
         visible: menu.app.ready
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: menu.named ? Ui.px(12) : Ui.px(6)
-        anchors.rightMargin: menu.named ? Ui.px(12) : Ui.px(6)
-        y: menu.named ? brand.y + brand.height + Ui.px(26) : Ui.margin
-        spacing: Ui.px(2)
+        anchors.leftMargin: menu.named ? Ui.px(14) : Ui.px(8)
+        anchors.rightMargin: menu.named ? Ui.px(14) : Ui.px(8)
+        y: brand.y + brand.height + Ui.px(30)
+        spacing: Ui.px(3)
         Repeater {
-            model: [{ page: "today", name: qsTr("Today") }, { page: "trail", name: qsTr("Schedule") }, { page: "syllabus", name: qsTr("Syllabus") }, { page: "progress", name: qsTr("Progress") }, { page: "notebook", name: qsTr("Notebook") }, { page: "materials", name: qsTr("Materials") }, { page: "settings", name: qsTr("Settings") }]
+            model: [{ page: "today", name: qsTr("Today"), glyph: G.today }, { page: "trail", name: qsTr("Schedule"), glyph: G.schedule }, { page: "syllabus", name: qsTr("Syllabus"), glyph: G.syllabus }, { page: "progress", name: qsTr("Progress"), glyph: G.progress }, { page: "notebook", name: qsTr("Notebook"), glyph: G.notebook }, { page: "materials", name: qsTr("Materials"), glyph: G.materials }, { page: "settings", name: qsTr("Settings"), glyph: G.settings }]
             delegate: Rectangle {
                 id: place
                 required property var modelData
@@ -36,34 +57,35 @@ Item {
                 readonly property bool over: modelData.page === "settings" || modelData.page === "materials"
                 readonly property bool on: over ? menu.app.screen_ === modelData.page : menu.app.page === modelData.page && menu.app.screen_ !== "settings" && menu.app.screen_ !== "materials"
                 width: places.width
-                height: Ui.px(32)
-                radius: Ui.corner
-                color: on || area.containsMouse ? roles.card : "transparent"
+                height: Ui.px(40)
+                radius: Ui.corner + 2
+                color: on ? Qt.alpha(roles.accent, .14) : area.containsMouse ? Ui.hover : "transparent"
+                Behavior on color { ColorAnimation { duration: Ui.fast } }
                 Accessible.role: Accessible.PageTab
                 Accessible.name: modelData.name
-                Rectangle { visible: place.on; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; width: Ui.px(2); height: Ui.px(16); color: roles.accent }
-                AppText {
+                Icon {
                     id: number
                     // One anchor that stays: switching to a centre anchor and
                     // back left the name with no width after a resize.
                     anchors.left: parent.left
                     anchors.leftMargin: menu.named ? Ui.px(12) : Math.round((parent.width - width) / 2)
                     anchors.verticalCenter: parent.verticalCenter
-                    text: place.index + 1
-                    color: place.on ? roles.accent : roles.textMuted
-                    small: menu.named
-                    font.bold: place.on
+                    width: Ui.px(22)
+                    glyph: place.modelData.glyph
+                    size: Ui.base + 4
+                    color: place.on ? roles.accent : area.containsMouse ? roles.text : roles.textMuted
                 }
                 AppText {
                     visible: menu.named
                     anchors.left: number.right
-                    anchors.leftMargin: Ui.px(14)
+                    anchors.leftMargin: Ui.px(12)
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: place.modelData.name
-                    muted: !place.on && !area.containsMouse
+                    color: place.on ? roles.text : area.containsMouse ? roles.text : roles.textMuted
+                    font.weight: place.on ? Font.DemiBold : Font.Medium
                 }
-                MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; onClicked: place.modelData.page === "settings" ? menu.app.openSettings() : place.modelData.page === "materials" ? menu.app.openMaterialsPage() : menu.app.go(place.modelData.page) }
+                MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: place.modelData.page === "settings" ? menu.app.openSettings() : place.modelData.page === "materials" ? menu.app.openMaterialsPage() : menu.app.go(place.modelData.page) }
             }
         }
     }
@@ -73,10 +95,10 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.leftMargin: menu.inset
-        anchors.rightMargin: menu.named ? Ui.px(16) : 0
-        anchors.bottomMargin: Ui.px(20)
-        spacing: Ui.px(18)
+        anchors.leftMargin: menu.named ? Ui.px(14) : Ui.px(8)
+        anchors.rightMargin: menu.named ? Ui.px(14) : Ui.px(8)
+        anchors.bottomMargin: Ui.px(18)
+        spacing: Ui.px(12)
         // On a short window the foot gives way, the least needed first: the
         // way to the notice, then the plan's name; the session always stays.
         readonly property real room: menu.height - places.y - places.height - anchors.bottomMargin - Ui.px(12)
@@ -84,6 +106,13 @@ Item {
         readonly property bool planFits: room >= sessionTakes + planFoot.implicitHeight
         readonly property bool noticeFits: room >= sessionTakes + planFoot.implicitHeight + spacing + noticeLink.implicitHeight
 
+        // The streak, always in sight, as Duolingo keeps it.
+        StreakChip {
+            visible: menu.app.ready && menu.app.planned
+            width: parent.width
+            compact: !menu.named
+            onClicked: menu.app.go("progress")
+        }
         // Away from Today, the session stays in sight.
         Column {
             id: session
@@ -113,6 +142,7 @@ Item {
             visible: menu.named && menu.app.planned && foot.planFits
             width: parent.width
             spacing: Ui.px(3)
+            leftPadding: Ui.px(8)
             AppText { width: parent.width; text: backend.plan.name || ""; small: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
             AppText { width: parent.width; text: backend.plan.when || ""; muted: true; small: true }
             TapHandler { onTapped: menu.app.openPlans() }
@@ -123,6 +153,7 @@ Item {
             objectName: "noticeLink"
             visible: menu.named && menu.app.ready && menu.app.planned && !backend.plan.notice && foot.noticeFits
             width: parent.width
+            leftPadding: Ui.px(8)
             text: qsTr("Is the notice out?")
             color: noticeArea.containsMouse ? roles.text : roles.accent
             small: true
@@ -137,5 +168,5 @@ Item {
             TapHandler { onTapped: menu.app.push("import") }
         }
     }
-    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: roles.border }
+    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Ui.line }
 }

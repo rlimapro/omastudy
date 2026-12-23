@@ -6,35 +6,36 @@ T.CheckBox {
     focusPolicy: Qt.TabFocus
     implicitWidth: contentItem.implicitWidth + leftPadding
     implicitHeight: Math.max(contentItem.implicitHeight, Ui.px(22))
-    leftPadding: Ui.px(24)
+    leftPadding: Ui.px(46)
     Accessible.name: text
     Keys.onReturnPressed: event => event.accepted = false
 
+    // A switch, as settings are drawn on the web.
     indicator: Rectangle {
-        width: Ui.px(14)
-        height: width
+        width: Ui.px(34)
+        height: Ui.px(20)
         x: box.mirrored ? box.width - width : 0
         anchors.verticalCenter: parent.verticalCenter
-        color: box.checked ? roles.accent : "transparent"
-        border.width: box.checked ? 0 : 1
-        border.color: roles.control
-        radius: Ui.corner
-        AppText {
-            anchors.centerIn: parent
-            visible: box.checked
-            text: "✓"
-            color: roles.onAccent
-            font.bold: true
-            small: true
+        radius: height / 2
+        color: box.checked ? roles.accent : Qt.alpha(roles.text, .16)
+        Behavior on color { ColorAnimation { duration: Ui.fast } }
+        Rectangle {
+            width: parent.height - Ui.px(4)
+            height: width
+            radius: width / 2
+            y: Ui.px(2)
+            x: box.checked ? parent.width - width - Ui.px(2) : Ui.px(2)
+            color: box.checked ? roles.onAccent : roles.text
+            Behavior on x { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
         }
         Rectangle {
             visible: box.visualFocus
             anchors.fill: parent
-            anchors.margins: -4
+            anchors.margins: -3
             color: "transparent"
             border.width: 2
-            border.color: roles.text
-            radius: Ui.corner
+            border.color: Qt.alpha(roles.accent, .7)
+            radius: height / 2
         }
     }
     contentItem: AppText {

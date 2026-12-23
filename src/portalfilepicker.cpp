@@ -71,7 +71,11 @@ void PortalFilePicker::closePending() {
         QDBusConnection::sessionBus().send(QDBusMessage::createMethodCall(Portal, m_pendingPath, Request, "Close"));
 }
 
-void PortalFilePicker::openPdf() {
+void PortalFilePicker::openPdf() { request(tr("Choose the syllabus"), false); }
+
+void PortalFilePicker::openFolder(const QString &title) { request(title, true); }
+
+void PortalFilePicker::request(const QString &title, bool folder) {
     // A dialog whose answer never came must not block every later one.
     closePending();
     clearPending();
@@ -79,10 +83,15 @@ void PortalFilePicker::openPdf() {
     QDBusConnection bus = QDBusConnection::sessionBus();
     const QString token = QString("omastudy_%1").arg(QRandomGenerator::global()->generate());
     const QString downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    QByteArray folder = (QDir(downloads).exists() ? downloads : QDir::homePath()).toUtf8();
-    folder.append('\0');
-    const QVariantMap options{{"handle_token", token}, {"modal", true}, {"multiple", false}, {"current_folder", folder},
-                              {"filters", QVariant::fromValue(QList<FileFilter>{{"PDF", {{1, "application/pdf"}, {0, "*.pdf"}}}})}};
+    const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QByteArray start = (QDir(folder ? documents : downloads).exists() ? (folder ? documents : downloads) : QDir::homePath()).toUtf8();
+    start.append('\0');
+    QVariantMap options{{"handle_token", token}, {"modal", true}, {"multiple", false}, {"current_folder", start}};
+    if (folder)
+        options["directory"] = true;
+    else
+        options["filters"] = QVariant::fromValue(QList<FileFilter>{{"PDF", {{1, "application/pdf"}, {0, "*.pdf"}}}});
+    m_folder = folder;
 
     // Subscribed at the path the portal will derive from the token before the
     // call is made, so an answer can't slip past.
@@ -95,7 +104,7 @@ void PortalFilePicker::openPdf() {
     }
     const int generation = ++m_generation;
     QDBusMessage call = QDBusMessage::createMethodCall(Portal, "/org/freedesktop/portal/desktop", "org.freedesktop.portal.FileChooser", "OpenFile");
-    call << QString() << tr("Choose the syllabus") << options;
+    call << QString() << title << options;
     m_watcher = new QDBusPendingCallWatcher(bus.asyncCall(call), this);
     connect(m_watcher, &QDBusPendingCallWatcher::finished, this, [this, generation](QDBusPendingCallWatcher *watcher) {
         const QDBusPendingReply<QDBusObjectPath> reply = *watcher;
@@ -119,7 +128,10 @@ void PortalFilePicker::handleResponse(uint response, const QVariantMap &results)
     clearPending();
     const QStringList uris = results.value("uris").toStringList();
     if (response == 0 && !uris.isEmpty())
-        emit selected(QUrl(uris.first()).toLocalFile());
+    {
+        const QString path = QUrl(uris.first()).toLocalFile();
+        m_folder ? emit folderSelected(path) : emit selected(path);
+    }
 }
 
 void PortalFilePicker::clearPending() {

@@ -19,10 +19,10 @@ T.Popup {
     parent: T.Overlay.overlay
     x: Math.round((parent.width - width) / 2)
     y: Math.round((parent.height - height) / 2)
-    width: Math.min(Ui.px(520), parent.width - 32)
+    width: Math.min(Ui.px(560), parent.width - 32)
     height: Math.min(implicitHeight, parent.height - 32)
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
-    padding: Ui.px(26)
+    padding: Ui.px(28)
     modal: true
     focus: true
     closePolicy: T.Popup.CloseOnEscape
@@ -31,11 +31,16 @@ T.Popup {
     readonly property Item focused: opened ? content.Window.activeFocusItem : null
     readonly property bool onButton: focused instanceof T.AbstractButton && !(focused instanceof T.CheckBox)
 
-    T.Overlay.modal: Rectangle { color: Qt.alpha(roles.background, .78) }
+    T.Overlay.modal: Rectangle { color: Qt.alpha(Ui.sunken, .72) }
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.fast + 60; easing.type: Easing.OutCubic }
+        NumberAnimation { property: "scale"; from: .97; to: 1; duration: Ui.fast + 60; easing.type: Easing.OutCubic }
+    }
+    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fast; easing.type: Easing.OutCubic } }
     background: Rectangle {
-        color: roles.surface
-        border.color: roles.border
-        radius: theme.radius
+        color: Qt.tint(roles.background, Qt.alpha(roles.text, .06))
+        border.color: Ui.lineStrong
+        radius: Ui.panelRadius
     }
     contentItem: FocusScope {
         id: content
@@ -52,7 +57,7 @@ T.Popup {
             id: head
             width: parent.width
             spacing: Ui.px(3)
-            AppText { width: parent.width; text: panel.title; font.bold: true; font.pixelSize: Math.round(Ui.base * 1.25); wrapMode: Text.Wrap }
+            AppText { width: parent.width; text: panel.title; font.family: Ui.displayFamily; font.weight: Font.DemiBold; font.pixelSize: Ui.heading + 2; wrapMode: Text.Wrap }
             AppText { width: parent.width; visible: text !== ""; text: panel.subtitle; muted: true; wrapMode: Text.Wrap }
         }
         Flickable {

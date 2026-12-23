@@ -787,7 +787,12 @@ void Library::lookInTerms(int topic, int subject) {
     // for in headings, and a word is never found inside a longer one.
     QStringList keys;
     QSet<QString> phrases;
-    for (const QString &key : outline::keysOf(db()->value("SELECT name FROM topics WHERE id = ?", {topic}).toString())) {
+    const QString name = db()->value("SELECT name FROM topics WHERE id = ?", {topic}).toString();
+    // The whole name, as the notice says it; a heading that says a part of it
+    // ("Engenharia Reversa", in "Técnicas de engenharia reversa para criação
+    // e atualização de modelos de dados") is about it too.
+    const QString whole = outline::folded(QString(name).remove(QRegularExpression(R"(\([^)]*\))")));
+    for (const QString &key : outline::keysOf(name)) {
         const QString folded = outline::folded(key);
         if (folded.isEmpty() || keys.contains(folded))
             continue;
@@ -821,10 +826,25 @@ void Library::lookInTerms(int topic, int subject) {
         const auto same = [](const QString &term, const QString &key) {
             return term == key || (key.size() >= 4 && term.startsWith(key)) || (term.size() >= 4 && key.startsWith(term));
         };
+        // The heading's own words, after the chapter's ("Governança de Dados -
+        // Modelagem e Design"), at least two that say something.
+        bool inName = false;
+        if (heading) {
+            static const QStringList vague{"conceitos", "basicos", "basicas", "introducao", "teoria", "resumo", "questoes", "comentadas", "apresentacao",
+                                           "aspectos", "gerais", "nocoes", "fundamentos", "principais", "parte", "mapa", "mental", "exemplos", "outros", "tipos"};
+            const QString own = row["key"].toString().mid(1).section(" - ", -1);
+            int telling = 0;
+            for (const QString &word : own.split(QRegularExpression("[^\\w]+"), Qt::SkipEmptyParts))
+                if (const QString one = outline::folded(word); one.size() >= 4 && !vague.contains(one))
+                    ++telling;
+            const QString said = outline::folded(own);
+            inName = telling >= 2 && said.size() >= 10 && whole.contains(said);
+        }
         for (const QString &key : std::as_const(keys)) {
-            const bool hit = phrases.contains(key) ? heading && term.contains(key)
-                           : heading ? std::any_of(words.cbegin(), words.cend(), [&](const QString &word) { return same(word, key); })
-                                     : same(term, key);
+            const bool hit = (inName && key == whole)
+                          || (phrases.contains(key) ? heading && term.contains(key)
+                              : heading             ? std::any_of(words.cbegin(), words.cend(), [&](const QString &word) { return same(word, key); })
+                                                    : same(term, key));
             if (!hit)
                 continue;
             Place &place = places[row["path"].toString() + '|' + row["section_id"].toString()];

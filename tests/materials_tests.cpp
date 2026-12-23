@@ -657,9 +657,10 @@ private slots:
                  {{"Aula 09 - Segurança", "Sumário", "1. Autenticação e Seus Mecanismos ........ 2"},
                   body("Autenticação e Seus Mecanismos"),
                   QStringList{"Kerberos usa tickets e o Kerberos é antigo.", "", "SAML - Security Assertion Markup Language", "", "O SAML troca asserções. SAML usa XML e o SAML federa."} + body("Federação"),
-                  body("Infraestrutura como Código", 12)});
+                  body("Infraestrutura como Código", 12),
+                  body("Engenharia Reversa", 12)});
         app->setVisiting(true);
-        QVERIFY(app->paste("# Redes\nSingle Sign-On (SSO) e SAML\nInfraestrutura como código (IaC)\n", {}));
+        QVERIFY(app->paste("# Redes\nSingle Sign-On (SSO) e SAML\nInfraestrutura como código (IaC)\nTécnicas de engenharia reversa para criação e atualização de modelos de dados\n", {}));
         app->setVisiting(false);
         QVERIFY(finish());
         // As it was before: no terms, and the topic with nothing looked for.
@@ -703,6 +704,11 @@ private slots:
         const QVariantList iacLinks = again.linksOf(iac);
         QCOMPARE(iacLinks.size(), 1);
         QCOMPARE(iacLinks[0].toMap()["doubt"].toBool(), false);
+        // The notice's long name holds the heading: "Engenharia Reversa" is it.
+        const int reverse = topic("Técnicas de engenharia reversa para criação e atualização de modelos de dados");
+        QVERIFY(reverse);
+        QCOMPARE(again.linksOf(reverse).size(), 1);
+        QCOMPARE(db()->value("SELECT page_start FROM material_links WHERE topic_id = ?", {reverse}).toInt(), 5);
         // Once: the next run asks nothing again.
         const int after = agent->asked.size();
         again.start();

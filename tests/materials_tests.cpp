@@ -378,6 +378,21 @@ private slots:
     // The real Claude checks the links left to check, on a copy of a real
     // database: what each became, with what was sent about it, to judge by
     // hand. OMASTUDY_REAL_CHECK=<folder with omastudy.db>, OUT=<file>.
+    // What the rules say of real names: one per line in OMASTUDY_REAL_NAMES,
+    // "file|name" or "section|title"; written to OUT as kind<TAB>line.
+    void theRealNames() {
+        const QString in = qEnvironmentVariable("OMASTUDY_REAL_NAMES");
+        if (in.isEmpty())
+            QSKIP("By hand only");
+        QFile file(in), out(qEnvironmentVariable("OUT"));
+        QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text) && out.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream text(&out);
+        for (const QString &line : QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts)) {
+            const QString what = line.section('|', 0, 0), name = line.section('|', 1);
+            text << (what == "file" ? outline::kindOf(name) + "/" + outline::variantOf(name) : outline::kindOfSection(name)) << '\t' << line << '\n';
+        }
+    }
+
     void theRealCheck() {
         const QString data = qEnvironmentVariable("OMASTUDY_REAL_CHECK"), materials = qEnvironmentVariable("OMASTUDY_REAL_MATERIALS");
         if (data.isEmpty() || materials.isEmpty())
@@ -754,6 +769,22 @@ private slots:
         QCOMPARE(outline::baseOf("Aula 05_Apostila_Simplificada.pdf"), QString("Aula 05_Apostila.pdf"));
         QCOMPARE(outline::kindOf("Aula 03_007_Slide.pdf"), QString("slides"));
         QCOMPARE(outline::kindOf("6. HTTP, SMTP, POP3 e IMAP.pdf"), QString("book"));
+        QCOMPARE(outline::kindOf("8. Aula 07 - JavaScript. XML-HttpRequest.pdf"), QString("book"));
+        // Words that hold another: none of these is a list of questions or a summary.
+        QCOMPARE(outline::kindOf("18. Manutenção de Sistemas - Questões práticas de compreensão.pdf"), QString("book"));
+        QCOMPARE(outline::kindOf("5. Microsserviços - orquestração de serviços e API gateway.pdf"), QString("book"));
+        QCOMPARE(outline::kindOf("8. Mecanismos de Segurança - Resumo de Mensagem, Cifragem de Dados.pdf"), QString("book"));
+        QCOMPARE(outline::kindOf("Simuladores de rede.pdf"), QString("other"));
+        // And these are.
+        QCOMPARE(outline::kindOf("Aula 03_Questões_Comentadas.pdf"), QString("questions"));
+        QCOMPARE(outline::kindOf("17. DADM - Questionário de Revisão.pdf"), QString("questions"));
+        QCOMPARE(outline::kindOf("10. [PE] Simulado Passo Estratégico.pdf"), QString("questions"));
+        QCOMPARE(outline::kindOf("12. Questões Comentadas - FGV.pdf"), QString("questions"));
+        QCOMPARE(outline::kindOf("Aula 01_001_Resumo.pdf"), QString("summary"));
+        QCOMPARE(outline::kindOfSection("Mecanismos de Segurança: Resumo de Mensagem, Cifragem"), QString("theory"));
+        QCOMPARE(outline::kindOfSection("Manutenção de Sistemas: Questões práticas de compreensão"), QString("theory"));
+        QCOMPARE(outline::kindOfSection("Manutenção de Software - Questões Comentadas"), QString("questions"));
+        QCOMPARE(outline::kindOfSection("Projeto de Interface - Resumo"), QString("summary"));
         QCOMPARE(outline::kindOf("Aula 07_002_Mapa Mental.pdf"), QString("map"));
         QCOMPARE(outline::titleOf("6. HTTP, SMTP, POP3 e IMAP.pdf", ""), QString("6. HTTP, SMTP, POP3 e IMAP"));
         QCOMPARE(outline::titleOf("Aula 09_013_Slide.pdf", "WEBSOCKET\nProf. Raphael Lacerda\n"), QString("WEBSOCKET · Prof. Raphael Lacerda"));

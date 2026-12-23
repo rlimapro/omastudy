@@ -10,7 +10,7 @@ Código: `src/library.{h,cpp}` (leitura, ligação, telas), `src/outline.{h,cpp}
 
 **M2. Só leitura, só PDF.** Os arquivos nunca são copiados, movidos ou alterados. O texto sai do `pdftotext` (poppler), no computador, sem custo: as 6 primeiras páginas com layout (para o sumário) e o texto inteiro (para achar as páginas). Vídeos e outros arquivos são ignorados por enquanto. PDF sem texto (só imagem) ou ilegível fica de fora e aparece em "Deixados de fora".
 
-**M3. O tipo pelo nome.** Livro ("apostila", ou o padrão `N. Título` dos pacotes novos), slides, mapa mental, resumo, questões, outro. Na ordem de um assunto, o livro vem antes de resumo, mapa e slides. O título é o nome do arquivo; quando o nome só diz a posição no curso ("Aula 03_007_Slide"), são as primeiras linhas da capa, até o sumário.
+**M3. O tipo pelo nome.** Só palavras inteiras (23/12/2026): "orquestração" e "XML-HttpRequest" não são questões, e "Resumo de Mensagem" (o hash) não é resumo; num capítulo dos pacotes novos (`N. Título`, o título do edital), "questões" só conta como lista quando diz "Questões Comentadas", "Lista de questões", questionário ou simulado, porque "Questões práticas de..." é assunto. O mesmo vale para os títulos das partes. Livro ("apostila", ou o padrão `N. Título` dos pacotes novos), slides, mapa mental, resumo, questões, outro. Na ordem de um assunto, o livro vem antes de resumo, mapa e slides. O título é o nome do arquivo; quando o nome só diz a posição no curso ("Aula 03_007_Slide"), são as primeiras linhas da capa, até o sumário.
 
 **M4. Cópias.** "Grifada" e "Simplificada" são a mesma aula do livro e vão com ele (o painel diz "também grifada"); arquivos com o mesmo texto contam uma vez. Cópias não são enviadas ao Claude.
 

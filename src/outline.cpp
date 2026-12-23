@@ -107,9 +107,18 @@ QString kindOf(const QString &fileName) {
         return "slides";
     if (name.contains("mapa mental") || name.contains("mapa_mental"))
         return "map";
-    if (name.contains("resumo"))
+    // "Resumo", but not the hash ("Resumo de Mensagem").
+    static const QRegularExpression summary(R"((^|[^\p{L}])resumos?(?!\p{L})(?! de mensage)(?! criptogr))");
+    if (summary.match(name).hasMatch())
         return "summary";
-    if (name.contains("simulado") || name.contains("quest"))
+    // Whole words only: "orquestração" and "XML-HttpRequest" aren't questions.
+    // A chapter of the newer packages ("18. Manutenção de Sistemas: Questões
+    // práticas...") is named after the syllabus, where "questões" means
+    // matters: it is a list only when it says so.
+    static const QRegularExpression numbered(R"(^\d+\.\s)");
+    static const QRegularExpression list(R"((^|[^\p{L}])(simulados?(?!\p{L})|quest(ões|oes|ão|ao)\s+(comentad|estrat|de prova|in[eé]dit)|lista de quest|caderno de quest|question[aá]rios?(?!\p{L})))");
+    static const QRegularExpression questions(R"((^|[^\p{L}])(simulados?|quest(ões|oes|ão|ao)|question[aá]rios?)(?!\p{L}))");
+    if ((numbered.match(name).hasMatch() ? list : questions).match(name).hasMatch())
         return "questions";
     // A course's own chapter, as the newer packages name them: "6. HTTP".
     static const QRegularExpression chapter(R"(^\d+\.\s+\p{L})");
@@ -135,8 +144,9 @@ QString baseOf(const QString &fileName) {
 }
 
 QString kindOfSection(const QString &title) {
-    static const QRegularExpression questions(R"(quest(ão|ões|oes)|lista de|gabarito|simulado|exerc[ií]cio)", QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression summary(R"(resumo|mapa mental|roteiro de revisão|flashcard)", QRegularExpression::CaseInsensitiveOption);
+    // "Questões práticas" are matters, and "Resumo de Mensagem" is a hash.
+    static const QRegularExpression questions(R"(quest(ão|ões|oes)(?!\s+pr[aá]tic)|lista de|gabarito|simulado|exerc[ií]cio)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression summary(R"(resumo(?! de mensage)(?! criptogr)|mapa mental|roteiro de revisão|flashcard)", QRegularExpression::CaseInsensitiveOption);
     if (questions.match(title).hasMatch())
         return "questions";
     if (summary.match(title).hasMatch())

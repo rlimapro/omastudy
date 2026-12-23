@@ -8,13 +8,16 @@ Item {
     id: page
     property var app
     readonly property var view: library.view
-    readonly property bool working: library.busy === "reading" || library.busy === "linking"
+    readonly property bool working: library.busy === "reading" || library.busy === "linking" || library.busy === "checking"
     // The topics to go through, gaps first: Up and Down, Enter shows them.
     readonly property var rows: (view.gaps || []).map(r => Object.assign({ gap: true }, r)).concat(view.doubts || [])
     property int at: 0
     function move(by) { at = Math.max(0, Math.min(rows.length - 1, at + by)) }
     function enter() { const row = rows[at]; if (row) app.openMaterials(row.topic, row.name) }
     function run() { working ? library.pause() : library.start() }
+    // Claude judges the links left to check, from the pages they point to.
+    readonly property bool canCheck: backend.hasPlan && (view.doubts || []).length > 0 && library.busy === ""
+    function check() { library.check() }
     // Space reads what changed in the folder, then links what is left to
     // link: its name says which of the two is the point now.
     readonly property bool toLink: backend.hasPlan && view.files > 0 && !view.looked && (view.topics || 0) > 0
@@ -111,13 +114,14 @@ Item {
                     objectName: "materialsLoading"
                     running: page.working
                     paused: library.busy === "paused"
-                    name: library.busy === "reading" ? qsTr("Reading the PDFs") : library.busy === "linking" ? qsTr("Linking topics, with Claude") : qsTr("Paused")
+                    name: library.busy === "reading" ? qsTr("Reading the PDFs") : library.busy === "linking" ? qsTr("Linking topics, with Claude")
+                        : library.busy === "checking" ? qsTr("Checking links, with Claude") : qsTr("Paused")
                     done: library.done
                     total: library.total
                     secondsLeft: library.left
                 }
                 AppText { Layout.fillWidth: true; visible: library.current !== ""; text: library.current; muted: true; small: true; elide: Text.ElideMiddle }
-                AppText { Layout.fillWidth: true; text: qsTr("It is slow the first time, and runs while you use the app. Next times only new or changed files are read."); muted: true; small: true; wrapMode: Text.Wrap }
+                AppText { Layout.fillWidth: true; visible: library.busy !== "checking"; text: qsTr("It is slow the first time, and runs while you use the app. Next times only new or changed files are read."); muted: true; small: true; wrapMode: Text.Wrap }
             }
 
             AppText {
@@ -193,6 +197,20 @@ Item {
                     title: qsTr("To look at")
                     detail: [(page.view.gaps || []).length ? qsTr("%Ln without material", "", page.view.gaps.length) : "",
                              (page.view.doubts || []).length ? qsTr("%Ln to check", "", page.view.doubts.length) : ""].filter(t => t).join(" · ")
+                }
+                RowLayout {
+                    visible: page.canCheck
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: Ui.px(10)
+                    spacing: Ui.px(12)
+                    AppText {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        muted: true
+                        small: true
+                        text: qsTr("Claude can check them for you: it reads the linked pages around the topic's words, then keeps, marks as partial or takes off each link. Ctrl+Z undoes it.")
+                    }
+                    AppButton { objectName: "materialsCheck"; text: qsTr("Check with Claude"); key: "C"; onClicked: page.check() }
                 }
                 Repeater {
                     model: page.rows

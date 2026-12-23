@@ -94,6 +94,8 @@
         <file>ai/syllabus.json</file>
         <file>ai/material_folders.json</file>
         <file>ai/material_folders.txt</file>
+        <file>ai/material_check.json</file>
+        <file>ai/material_check.txt</file>
         <file>ai/materials.json</file>
         <file>ai/materials.txt</file>
         <file>ai/syllabus.txt</file>

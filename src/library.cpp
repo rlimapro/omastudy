@@ -172,6 +172,8 @@ void Library::watch() {
 }
 
 Library::~Library() {
+    if (m_checkProcess)
+        m_checkProcess->kill();
     for (Job *job : std::as_const(m_running))
         if (job->process)
             job->process->kill();
@@ -248,6 +250,8 @@ void Library::stop(const QString &problem) {
 void Library::pause() {
     if (m_busy.isEmpty())
         return;
+    if (m_busy == "checking")
+        return settleChecks();
     for (Job *job : std::as_const(m_running))
         if (job->process)
             job->process->kill();
@@ -304,7 +308,7 @@ void Library::spanStoredHeadings() {
 }
 
 void Library::begin(bool automatic) {
-    if (!db() || m_busy == "reading" || m_busy == "linking")
+    if (!db() || m_busy == "reading" || m_busy == "linking" || m_busy == "checking")
         return;
     m_automatic = automatic;
     m_problem.clear();
@@ -925,6 +929,8 @@ QString Library::termsOfPart(int section, int file, int pages, const QString &pa
 }
 
 void Library::answered(const QJsonObject &answer) {
+    if (m_busy == "checking" && db())
+        return judged(answer);
     if (m_busy != "linking" || !db())
         return;
     const int plan = m_backend->planId();
@@ -1004,9 +1010,177 @@ void Library::answered(const QJsonObject &answer) {
 
 void Library::failed(const QString &code, qint64 resumeAt, const QString &detail) {
     Q_UNUSED(detail)
+    if (m_busy == "checking")
+        return settleChecks(Agent::trouble(code, resumeAt));
     if (m_busy != "linking")
         return;
     stop(Agent::trouble(code, resumeAt));
+}
+
+// --- checking the doubtful links (M22)
+
+void Library::check() {
+    const int plan = m_backend->planId();
+    if (!db() || !plan || !m_busy.isEmpty())
+        return;
+    m_toGather.clear();
+    for (const Row &row : db()->rows("SELECT DISTINCT l.id FROM material_links l JOIN syllabus_item_topics st ON st.topic_id = l.topic_id "
+                                     "JOIN syllabus_items si ON si.id = st.item_id JOIN plan_subjects ps ON ps.id = si.plan_subject_id "
+                                     "WHERE ps.plan_id = ? AND si.removed_at IS NULL AND l.removed_at IS NULL AND l.doubt = 1 ORDER BY l.topic_id, l.id", {plan}))
+        m_toGather << row["id"].toInt();
+    if (m_toGather.isEmpty())
+        return emit toast(tr("No link is left to check."));
+    if (QStandardPaths::findExecutable("pdftotext").isEmpty()) {
+        m_problem = "tool";
+        return refresh();
+    }
+    m_gathered.clear();
+    m_verdicts.clear();
+    m_checkSent.clear();
+    m_problem.clear();
+    m_busy = "checking";
+    m_done = 0;
+    m_total = m_toGather.size();
+    m_current = tr("Reading the linked pages");
+    emit changed();
+    progress();
+    gatherNext();
+}
+
+// The pages of each link, read on this computer, cut down to what they say
+// of the topic: only that goes to Claude.
+void Library::gatherNext() {
+    if (m_busy != "checking")
+        return;
+    if (m_toGather.isEmpty()) {
+        m_done = 0;
+        return askChecks();
+    }
+    const int link = m_toGather.takeFirst();
+    const Row row = db()->row("SELECT l.path, l.page_start, l.page_end, t.name FROM material_links l JOIN topics t ON t.id = l.topic_id WHERE l.id = ?", {link});
+    const QString file = absolute(row["path"].toString());
+    if (row.isEmpty() || !QFileInfo::exists(file)) {
+        ++m_done;
+        progress();
+        return gatherNext();  // nothing to read: it stays to check
+    }
+    const int first = row["page_start"].isNull() ? 1 : std::max(1, row["page_start"].toInt());
+    const int last = row["page_end"].isNull() ? first + MostCheckPages - 1 : std::min(row["page_end"].toInt(), first + MostCheckPages - 1);
+    m_checkProcess = new QProcess(this);
+    QProcess *process = m_checkProcess;
+    connect(process, &QProcess::finished, this, [this, process, link, first, name = row["name"].toString()](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        if (m_checkProcess != process)
+            return;
+        m_checkProcess = nullptr;
+        const QStringList pages = status == QProcess::NormalExit && code == 0 ? pagesOf(process->readAllStandardOutput()) : QStringList();
+        if (!pages.isEmpty()) {
+            const outline::Evidence evidence = outline::evidenceOf(pages, first, name);
+            m_gathered << Gathered{link, QString("palavras: %1\n%2").arg(evidence.counts.join(", "), evidence.text)};
+        }
+        ++m_done;
+        progress();
+        gatherNext();
+    });
+    connect(process, &QProcess::errorOccurred, this, [process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            emit process->finished(-1, QProcess::CrashExit);
+    });
+    process->start("pdftotext", {"-f", QString::number(first), "-l", QString::number(last), file, "-"});
+}
+
+// As many links as fit in one question; the rest go in the next.
+void Library::askChecks() {
+    if (m_gathered.isEmpty())
+        return settleChecks();
+    QStringList lines;
+    int size = 0;
+    m_checkSent.clear();
+    while (!m_gathered.isEmpty()) {
+        const Gathered &next = m_gathered.first();
+        const Row row = db()->row("SELECT l.topic_id, l.path, l.section, l.page_start, l.page_end, t.name, f.package, f.folder, f.title AS file FROM material_links l "
+                                  "JOIN topics t ON t.id = l.topic_id LEFT JOIN material_files f ON f.path = l.path WHERE l.id = ?", {next.link});
+        QStringList items;
+        for (const Row &item : db()->rows("SELECT si.number_label, si.text FROM syllabus_items si JOIN syllabus_item_topics st ON st.item_id = si.id "
+                                          "WHERE st.topic_id = ? AND si.removed_at IS NULL LIMIT 2", {row["topic_id"]}))
+            items << (item["number_label"].toString() + ' ' + item["text"].toString()).trimmed();
+        items.removeAll(row["name"].toString());
+        const QString pages = row["page_start"].isNull() ? QString("arquivo inteiro") : QString("p. %1-%2").arg(row["page_start"].toInt()).arg(row["page_end"].toInt());
+        const QString one = QString("L%1: assunto: %2%3\nmaterial: %4 · %5 · %6 · %7 · %8\n%9\n")
+                                .arg(m_checkSent.size() + 1)
+                                .arg(row["name"].toString(), items.isEmpty() ? QString() : " (no edital: " + items.join("; ").left(300) + ")",
+                                     row["package"].toString(), row["folder"].toString().section('/', 1), row["file"].toString(), row["section"].toString(), pages, next.text);
+        if (size + one.size() > MostCharacters && !m_checkSent.isEmpty())
+            break;
+        size += one.size();
+        lines << one;
+        m_checkSent << next.link;
+        m_gathered.removeFirst();
+    }
+    m_asked = "check";
+    m_current = tr("Checking with Claude");
+    progress();
+    m_agent->ask({"sonnet", "medium", resource("system.txt"),
+                  "TAREFA: material_check, versão 1\n" + resource("material_check.txt") + fenced("LIGACOES", lines.join('\n')),
+                  resource("material_check.json"), 10});
+}
+
+void Library::judged(const QJsonObject &answer) {
+    static const QStringList known{"ensina", "parcial", "nao_ensina"};
+    for (const QJsonValue &value : answer["ligacoes"].toArray()) {
+        const QJsonObject one = value.toObject();
+        const int link = m_checkSent.value(one["numero"].toInt() - 1);
+        const QString verdict = one["veredito"].toString();
+        if (link && known.contains(verdict))
+            m_verdicts[link] = verdict;
+    }
+    m_done += m_checkSent.size();
+    m_checkSent.clear();
+    progress();
+    if (!m_gathered.isEmpty())
+        return askChecks();
+    settleChecks();
+}
+
+// What Claude said is kept, all of it as one change: Ctrl+Z puts the links
+// back as they were. A pause or a failure keeps what was said before it.
+void Library::settleChecks(const QString &problem) {
+    if (m_checkProcess) {
+        QProcess *process = m_checkProcess;
+        m_checkProcess = nullptr;
+        process->kill();
+    }
+    if (!m_checkSent.isEmpty())
+        m_agent->cancel();
+    const int asked = m_total;
+    int right = 0, partial = 0, wrong = 0;
+    if (!m_verdicts.isEmpty())
+        attempt(tr("check by Claude"), [&] {
+            for (auto it = m_verdicts.cbegin(); it != m_verdicts.cend(); ++it) {
+                if (it.value() == "nao_ensina") {
+                    db()->update("material_links", it.key(), {{"removed_at", m_clock->secs()}});
+                    ++wrong;
+                } else {
+                    db()->update("material_links", it.key(), it.value() == "parcial" ? QVariantMap{{"doubt", 0}, {"partial", 1}} : QVariantMap{{"doubt", 0}});
+                    ++(it.value() == "parcial" ? partial : right);
+                }
+            }
+        });
+    m_toGather.clear();
+    m_gathered.clear();
+    m_checkSent.clear();
+    m_verdicts.clear();
+    m_busy.clear();
+    m_current.clear();
+    m_problem = problem;
+    refresh();
+    progress();
+    const int still = asked - right - partial - wrong;
+    if (right + partial + wrong)
+        emit toast(tr("Claude checked the links: %1 right, %2 partial, %3 taken off, %4 still to check. Ctrl+Z undoes it.")
+                       .arg(right).arg(partial).arg(wrong).arg(still));
+    else if (problem.isEmpty())
+        emit toast(tr("Claude couldn't tell any of them: they are still to check."));
 }
 
 // --- what the screens show

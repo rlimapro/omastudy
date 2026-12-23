@@ -19,7 +19,7 @@
 class Library : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString folder READ folder NOTIFY changed)
-    // "", "reading", "linking" or "paused"
+    // "", "reading", "linking", "checking" or "paused"
     Q_PROPERTY(QString busy READ busy NOTIFY changed)
     Q_PROPERTY(int done READ done NOTIFY progressed)
     Q_PROPERTY(int total READ total NOTIFY progressed)
@@ -52,6 +52,10 @@ public:
     // keeps it from being offered again, and Space in Materials still links.
     Q_INVOKABLE void notNow();
     Q_INVOKABLE bool setMain(const QString &package);
+    // The links left to check are judged by Claude from the pages they point
+    // to: right, partial, wrong (taken off) or still unsure. Space pauses it,
+    // and Ctrl+Z undoes what it changed.
+    Q_INVOKABLE void check();
 
     // Where to study a topic, best first.
     Q_INVOKABLE QVariantList linksOf(int topic) const;
@@ -108,6 +112,10 @@ private:
     void askSubject(int subject, const QList<int> &topics, const QList<int> &sections, qint64 since);
     void answered(const QJsonObject &answer);
     void failed(const QString &code, qint64 resumeAt, const QString &detail);
+    void gatherNext();
+    void askChecks();
+    void judged(const QJsonObject &answer);
+    void settleChecks(const QString &problem = {});
     void stop(const QString &problem = {});
     QString mainPackage() const;
     QString absolute(const QString &relative) const;
@@ -149,6 +157,15 @@ private:
     QHash<QString, int> m_spread; // in how many files each term is, for a run
     int m_spreadFiles = 0;
     Opener m_opener;
+    // Checking: the links to read, what was read of each, what was sent, and
+    // what Claude said of each so far.
+    struct Gathered { int link; QString text; };
+    QList<int> m_toGather;
+    QList<Gathered> m_gathered;
+    QList<int> m_checkSent;
+    QHash<int, QString> m_verdicts;
+    QProcess *m_checkProcess = nullptr;
+    static constexpr int MostCheckPages = 60;  // of one link, read to judge it
 
     friend class MaterialsTests;
 };

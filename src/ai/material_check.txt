@@ -1,0 +1,10 @@
+REGRAS:
+- LIGACOES traz ligações (L1, L2...) entre um assunto de edital e um trecho de material de cursinho que ficaram em dúvida. Cada uma diz o assunto (com o texto do edital entre parênteses), o material (curso · pasta · arquivo · parte · páginas), quantas vezes cada palavra do assunto aparece nessas páginas, o começo da parte e os trechos em volta dessas palavras, cada um com a página.
+- Para cada ligação, julgue só pelo que está escrito ali se o trecho serve para o candidato estudar aquele assunto:
+  - "ensina": explica o conteúdo do assunto (definição, funcionamento, características), mesmo que dentro de um tema maior.
+  - "parcial": explica só um pedaço do assunto, ou o trata de passagem, com pouco conteúdo.
+  - "nao_ensina": não trata do assunto; só cita a palavra, usa outro sentido dela (sigla igual com outro significado), ou é índice, bibliografia, apresentação ou lista de questões sem explicação.
+  - "incerto": os trechos não bastam para decidir.
+- Julgue pelo conteúdo dos trechos. A contagem de palavras é só uma pista: ela procura palavras do nome do assunto e não vê sinônimos, fórmulas nem explicações com outras palavras. Ignore apresentações pessoais e sumários no começo da parte.
+- Use "nao_ensina" só quando os trechos mostram que o tema é outro. Se algum trecho explica uma parte do assunto, o veredito é "parcial", não "nao_ensina".
+- Responda todas as ligações, só com os números recebidos.

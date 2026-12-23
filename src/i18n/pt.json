@@ -1247,5 +1247,14 @@
   "“%1” is the active plan now.": "“%1” agora é o plano ativo.",
   "“%1” is the same topic already in %2": "“%1” é o mesmo assunto que já está em %2",
   "“%1” studies by the last notice, with no exam date.": "“%1” estuda pelo edital anterior, sem data de prova.",
-  "“%1” wasn't found in this syllabus.": "“%1” não foi encontrado neste edital."
+  "“%1” wasn't found in this syllabus.": "“%1” não foi encontrado neste edital.",
+  "No link is left to check.": "Não há ligação para conferir.",
+  "Reading the linked pages": "Lendo as páginas ligadas",
+  "Checking with Claude": "Conferindo com o Claude",
+  "check by Claude": "conferência do Claude",
+  "Claude checked the links: %1 right, %2 partial, %3 taken off, %4 still to check. Ctrl+Z undoes it.": "O Claude conferiu as ligações: %1 certas, %2 parciais, %3 retiradas, %4 ainda para conferir. Ctrl+Z desfaz.",
+  "Claude couldn't tell any of them: they are still to check.": "O Claude não conseguiu decidir nenhuma: continuam para conferir.",
+  "Checking links, with Claude": "Conferindo as ligações, com o Claude",
+  "Claude can check them for you: it reads the linked pages around the topic's words, then keeps, marks as partial or takes off each link. Ctrl+Z undoes it.": "O Claude pode conferir por você: ele lê as páginas ligadas em volta das palavras do assunto e mantém, marca como parcial ou retira cada ligação. Ctrl+Z desfaz.",
+  "Check with Claude": "Conferir com o Claude"
 }

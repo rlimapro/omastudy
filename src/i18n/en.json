@@ -1186,5 +1186,14 @@
   "“%1” is the active plan now.": "“%1” is the active plan now.",
   "“%1” is the same topic already in %2": "“%1” is the same topic already in %2",
   "“%1” studies by the last notice, with no exam date.": "“%1” studies by the last notice, with no exam date.",
-  "“%1” wasn't found in this syllabus.": "“%1” wasn't found in this syllabus."
+  "“%1” wasn't found in this syllabus.": "“%1” wasn't found in this syllabus.",
+  "No link is left to check.": "No link is left to check.",
+  "Reading the linked pages": "Reading the linked pages",
+  "Checking with Claude": "Checking with Claude",
+  "check by Claude": "check by Claude",
+  "Claude checked the links: %1 right, %2 partial, %3 taken off, %4 still to check. Ctrl+Z undoes it.": "Claude checked the links: %1 right, %2 partial, %3 taken off, %4 still to check. Ctrl+Z undoes it.",
+  "Claude couldn't tell any of them: they are still to check.": "Claude couldn't tell any of them: they are still to check.",
+  "Checking links, with Claude": "Checking links, with Claude",
+  "Claude can check them for you: it reads the linked pages around the topic's words, then keeps, marks as partial or takes off each link. Ctrl+Z undoes it.": "Claude can check them for you: it reads the linked pages around the topic's words, then keeps, marks as partial or takes off each link. Ctrl+Z undoes it.",
+  "Check with Claude": "Check with Claude"
 }

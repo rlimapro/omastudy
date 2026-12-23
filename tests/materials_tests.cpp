@@ -168,6 +168,89 @@ private slots:
         app.reset();
     }
 
+    // What goes to Claude about a link: the words counted, the opening of
+    // the part and the passages around the words, under their pages.
+    void evidenceShowsWhereTheTopicIs() {
+        QStringList pages{"Autenticação e Seus Mecanismos. Kerberos usa tickets.", QString("Texto longo. ").repeated(120) + "O SAML troca asserções em XML. Com SAML, o SSO federa identidades."};
+        const outline::Evidence saml = outline::evidenceOf(pages, 80, "Single Sign-On (SSO) e SAML");
+        QVERIFY2(saml.counts.contains("saml 2"), qPrintable(saml.counts.join(", ")));
+        QVERIFY(saml.counts.contains("sso 1"));
+        QVERIFY(saml.text.startsWith("[início, p. 80] Autenticação"));
+        QVERIFY2(saml.text.contains("[p. 81] …") && saml.text.contains("O SAML troca"), qPrintable(saml.text));
+        // A longer word may end it; a short one is never the start of another.
+        QCOMPARE(outline::evidenceOf({"Os contêineres e o contêiner isolam processos."}, 1, "Contêiner").hits, 2);
+        QCOMPARE(outline::evidenceOf({"A adm pública e o administrador."}, 1, "AD").hits, 0);
+        // Another ending of a long word counts: the topic says "funções", the page "função".
+        const outline::Evidence plural = outline::evidenceOf({"A função de distribuição acumulada F(x) de uma variável aleatória."}, 1, "Variáveis aleatórias e funções de distribuição");
+        QVERIFY2(plural.counts.contains("funcoes 1") && plural.counts.contains("variaveis 1") && plural.counts.contains("aleatorias 1"), qPrintable(plural.counts.join(", ")));
+        // Nothing found: a longer opening is what there is to judge by.
+        const outline::Evidence none = outline::evidenceOf({QString("Contratos e obrigações. ").repeated(200)}, 5, "GraphQL");
+        QCOMPARE(none.hits, 0);
+        QVERIFY(none.text.size() > 2000 && none.text.size() < 2600);
+    }
+
+    // The links left to check go to Claude with what their pages say; each
+    // verdict is kept, and Ctrl+Z puts them all back.
+    void claudeChecksTheDoubtfulLinks() {
+        lay();
+        QVERIFY(finish());
+        const int tcp = topic("TCP"), dns = topic("DNS");
+        QVERIFY(count(QString("SELECT COUNT(*) FROM material_links WHERE doubt = 1 AND removed_at IS NULL AND topic_id = %1").arg(tcp)) > 0);
+        db()->run("INSERT INTO material_links(topic_id, path, section, page_start, page_end, role, partial, doubt, origin) "
+                  "VALUES(?, 'DATAPREV/Direito Civil/Aula 00.pdf', 'Contratos', 1, 1, 'study', 0, 1, 'agent')", {dns});
+        const int wrong = db()->value("SELECT MAX(id) FROM material_links").toInt();
+        library->refresh();
+        QCOMPARE(library->view()["doubts"].toList().size(), 2);
+        const int doubtful = count("SELECT COUNT(*) FROM material_links WHERE doubt = 1 AND removed_at IS NULL");
+        agent->asked.clear();
+        agent->answer = [](const Agent::Request &r) {
+            QJsonArray out;
+            int n = 0;
+            for (const QString &line : r.prompt.split('\n'))
+                if (line.startsWith("material: "))
+                    out << QJsonObject{{"numero", ++n}, {"veredito", line.contains("Direito Civil") ? "nao_ensina" : "parcial"}};
+            return QJsonObject{{"ligacoes", out}};
+        };
+        QSignalSpy toasts(library.get(), &Library::toast);
+        library->check();
+        QCOMPARE(library->busy(), QString("checking"));
+        QVERIFY(QTest::qWaitFor([&] { return library->busy().isEmpty(); }, 20000));
+        QCOMPARE(agent->asked.size(), 1);
+        const QString prompt = agent->asked[0].prompt;
+        QVERIFY(prompt.contains("TAREFA: material_check"));
+        QVERIFY2(prompt.contains("palavras: tcp") && prompt.contains("[início, p. "), qPrintable(prompt.left(1500)));
+        QVERIFY(prompt.contains("Texto de estudo sobre tcp e udp"));
+        QCOMPARE(count("SELECT COUNT(*) FROM material_links WHERE doubt = 1 AND removed_at IS NULL"), 0);
+        QVERIFY(!db()->value("SELECT removed_at FROM material_links WHERE id = ?", {wrong}).isNull());
+        QCOMPARE(count(QString("SELECT COUNT(*) FROM material_links WHERE topic_id = %1 AND removed_at IS NULL AND partial = 1").arg(tcp)), doubtful - 1);
+        QCOMPARE(library->view()["doubts"].toList().size(), 0);
+        QVERIFY(!toasts.isEmpty() && toasts.last().at(0).toString().contains("1 taken off"));
+        app->undo();
+        library->refresh();
+        QCOMPARE(count("SELECT COUNT(*) FROM material_links WHERE doubt = 1 AND removed_at IS NULL"), doubtful);
+        QVERIFY(db()->value("SELECT removed_at FROM material_links WHERE id = ?", {wrong}).isNull());
+    }
+
+    // Claude out of reach: nothing changes, and the page says why.
+    void aCheckClaudeCantAnswerChangesNothing() {
+        lay();
+        QVERIFY(finish());
+        const int doubtful = count("SELECT COUNT(*) FROM material_links WHERE doubt = 1 AND removed_at IS NULL");
+        QVERIFY(doubtful > 0);
+        agent->trouble = "limit";
+        library->check();
+        QVERIFY(QTest::qWaitFor([&] { return library->busy().isEmpty(); }, 20000));
+        QVERIFY(!library->problem().isEmpty());
+        QCOMPARE(count("SELECT COUNT(*) FROM material_links WHERE doubt = 1 AND removed_at IS NULL"), doubtful);
+        // And with nothing to check, it only says so.
+        agent->trouble.clear();
+        db()->run("UPDATE material_links SET doubt = 0");
+        QSignalSpy toasts(library.get(), &Library::toast);
+        library->check();
+        QVERIFY(library->busy().isEmpty());
+        QCOMPARE(toasts.size(), 1);
+    }
+
     void aFolderOfNoUseIsSaid() {
         QVERIFY(finish());
         QCOMPARE(library->property("problem").toString().contains("empty"), true);
@@ -292,6 +375,58 @@ private slots:
         for (const Row &row : backend.database()->rows("SELECT t.name, l.path, l.section, l.page_start FROM material_links l JOIN topics t ON t.id = l.topic_id WHERE l.doubt = 1 AND l.partial = 1 AND l.removed_at IS NULL ORDER BY t.name"))
             qInfo().noquote() << row["name"].toString() << "->" << row["path"].toString() << "·" << row["section"].toString() << "p." << row["page_start"].toInt();
     }
+    // The real Claude checks the links left to check, on a copy of a real
+    // database: what each became, with what was sent about it, to judge by
+    // hand. OMASTUDY_REAL_CHECK=<folder with omastudy.db>, OUT=<file>.
+    void theRealCheck() {
+        const QString data = qEnvironmentVariable("OMASTUDY_REAL_CHECK"), materials = qEnvironmentVariable("OMASTUDY_REAL_MATERIALS");
+        if (data.isEmpty() || materials.isEmpty())
+            QSKIP("By hand only");
+        SystemClock real;
+        Backend backend(data, &real);
+        backend.open();
+        struct Kept : Agent {
+            QStringList prompts;
+            void ask(const Request &request) override { prompts << request.prompt; Agent::ask(request); }
+        } claude;
+        Library library(&backend, &claude, &real);
+        QVERIFY(library.setFolder(materials));
+        QElapsedTimer took;
+        took.start();
+        if (!qEnvironmentVariableIsSet("NO_START")) {
+            library.start();
+            QVERIFY(QTest::qWaitFor([&] { return library.busy().isEmpty() || library.busy() == "paused"; }, 3600 * 1000));
+            qInfo().noquote() << "read and linked in" << took.elapsed() / 1000 << "s; problem:" << library.problem();
+        }
+        Database *db = backend.database();
+        // What there was before the check, to check again from it (NO_START).
+        if (qEnvironmentVariableIsSet("SNAPSHOT"))
+            db->run("VACUUM INTO ?", {qEnvironmentVariable("SNAPSHOT")});
+        const Rows before = db->rows("SELECT l.id, t.name, l.path, l.section, l.page_start, l.page_end, l.partial FROM material_links l JOIN topics t ON t.id = l.topic_id "
+                                     "WHERE l.doubt = 1 AND l.removed_at IS NULL ORDER BY t.name");
+        qInfo() << "to check:" << before.size();
+        claude.prompts.clear();
+        took.restart();
+        library.check();
+        QVERIFY(QTest::qWaitFor([&] { return library.busy().isEmpty(); }, 3600 * 1000));
+        qInfo().noquote() << "checked in" << took.elapsed() / 1000 << "s;" << claude.prompts.size() << "questions; problem:" << library.problem();
+        QMap<QString, int> tally;
+        QFile file(qEnvironmentVariable("OUT", data + "/check.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream text(&file);
+        const QString sent = claude.prompts.join('\n');
+        for (const Row &b : before) {
+            const Row a = db->row("SELECT removed_at, doubt, partial FROM material_links WHERE id = ?", {b["id"]});
+            const QString became = !a["removed_at"].isNull() ? "nao_ensina" : a["doubt"].toInt() ? "incerto" : a["partial"].toInt() && !b["partial"].toInt() ? "parcial" : "ensina";
+            ++tally[became];
+            text << "\n### " << became << " · " << b["name"].toString() << " · " << b["path"].toString() << " · " << b["section"].toString()
+                 << " · p." << b["page_start"].toString() << "-" << b["page_end"].toString() << "\n";
+        }
+        text << "\n\n=== SENT ===\n" << sent;
+        for (auto it = tally.cbegin(); it != tally.cend(); ++it)
+            qInfo().noquote() << it.key() << it.value();
+    }
+
     void theRealLinking() {
         const QString data = qEnvironmentVariable("OMASTUDY_REAL_LINKING"), materials = qEnvironmentVariable("OMASTUDY_REAL_MATERIALS");
         if (data.isEmpty() || materials.isEmpty())

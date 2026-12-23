@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ligacoes"],
+  "properties": {
+    "ligacoes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["numero", "veredito"],
+        "properties": {
+          "numero": {"type": "integer"},
+          "veredito": {"type": "string", "enum": ["ensina", "parcial", "nao_ensina", "incerto"]}
+        }
+      }
+    }
+  }
+}

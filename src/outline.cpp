@@ -428,5 +428,133 @@ QStringList keysOf(const QString &name) {
     return keys;
 }
 
+namespace {
+
+// The text with every run of what isn't a letter or digit as one space, in
+// lower case and without accents, and where each of its characters came from.
+QString searchable(const QString &text, QList<int> *from) {
+    QString out;
+    bool space = true;
+    for (int i = 0; i < text.size(); ++i) {
+        const QString base = QString(text[i]).normalized(QString::NormalizationForm_D);
+        const QChar c = base.isEmpty() ? QChar() : base[0];
+        if (c.isLetterOrNumber()) {
+            out += c.toLower();
+            if (from)
+                *from << i;
+            space = false;
+        } else if (!space) {
+            out += ' ';
+            if (from)
+                *from << i;
+            space = true;
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+Evidence evidenceOf(const QStringList &pages, int firstPage, const QString &topic, int budget) {
+    Evidence out;
+    // The words: the topic's own keys (SAML, "by design", its name), and the
+    // words of its name that say something, so that "Balanceamento de carga"
+    // finds "balanceamento" alone.
+    QStringList keys;
+    auto add = [&](const QString &key) {
+        const QString k = searchable(key, nullptr).trimmed();
+        if (k.size() >= 2 && !keys.contains(k))
+            keys << k;
+    };
+    for (const QString &key : keysOf(topic))
+        add(key);
+    static const QRegularExpression word(R"([\p{L}\p{N}][\p{L}\p{N}-]*)");
+    for (auto it = word.globalMatch(QString(topic).remove(QRegularExpression(R"(\([^)]*\))"))); it.hasNext();) {
+        const QString w = it.next().captured(0);
+        if (w.size() >= 4 && !little(w))
+            add(w);
+    }
+
+    // The pages as one text, each under its number.
+    QString text;
+    QList<QPair<int, int>> starts;  // where each page starts, and its number
+    for (int i = 0; i < pages.size(); ++i) {
+        starts << qMakePair(int(text.size()), firstPage + i);
+        text += pages[i].simplified() + '\n';
+    }
+    auto pageAt = [&](int at) {
+        int page = firstPage;
+        for (const auto &[start, number] : starts)
+            if (start <= at)
+                page = number;
+        return page;
+    };
+    QList<int> from;
+    const QString hay = searchable(text, &from);
+
+    // Each word where it starts a word. A long word is looked for by its
+    // stem, so that its other endings count (funções, função; variáveis,
+    // variável; contêiner, contêineres); a short one, a sigla or a phrase,
+    // whole: "ad" is never the start of "adm".
+    QList<QPair<int, int>> hits;  // where in text, and which key
+    for (int k = 0; k < keys.size(); ++k) {
+        const bool whole = keys[k].size() < 5 || keys[k].contains(' ');
+        const QString stem = whole ? keys[k] : keys[k].left(std::max(4, int(keys[k].size()) - 3));
+        int count = 0;
+        for (int at = hay.indexOf(stem); at >= 0; at = hay.indexOf(stem, at + 1)) {
+            if (at > 0 && hay[at - 1] != ' ')
+                continue;
+            int end = at + stem.size();
+            while (end < hay.size() && hay[end] != ' ')
+                ++end;
+            if (end - at - stem.size() > (whole ? 0 : 6))
+                continue;
+            hits << qMakePair(from[at], k);
+            ++count;
+        }
+        out.counts << QString("%1 %2").arg(keys[k]).arg(count);
+        out.hits += count;
+    }
+
+    // The passages around the words, joined where they meet, the richest first.
+    struct Passage { int start, end; QSet<int> keys; int hits = 0; };
+    std::sort(hits.begin(), hits.end());
+    QList<Passage> passages;
+    for (const auto &[at, k] : hits) {
+        const int start = std::max(0, at - 350), end = std::min(int(text.size()), at + 550);
+        if (!passages.isEmpty() && start <= passages.last().end) {
+            passages.last().end = std::max(passages.last().end, end);
+        } else {
+            passages << Passage{start, end, {}, 0};
+        }
+        passages.last().keys << k;
+        ++passages.last().hits;
+    }
+    const int opening = out.hits ? 700 : 2400;
+    QString head = text.left(opening).simplified();
+    QList<Passage> chosen;
+    int used = head.size();
+    QList<Passage> ranked = passages;
+    std::stable_sort(ranked.begin(), ranked.end(), [](const Passage &a, const Passage &b) {
+        return a.keys.size() != b.keys.size() ? a.keys.size() > b.keys.size() : a.hits > b.hits;
+    });
+    for (Passage p : ranked) {
+        p.start = std::max(p.start, std::min(opening, int(text.size())));
+        if (p.end <= p.start)
+            continue;
+        const int size = std::min(p.end - p.start, 1600);
+        if (used + size > budget)
+            continue;
+        p.end = p.start + size;
+        chosen << p;
+        used += size;
+    }
+    std::sort(chosen.begin(), chosen.end(), [](const Passage &a, const Passage &b) { return a.start < b.start; });
+    out.text = QString("[início, p. %1] %2").arg(firstPage).arg(head);
+    for (const Passage &p : chosen)
+        out.text += QString("\n[p. %1] …%2…").arg(pageAt(p.start)).arg(text.mid(p.start, p.end - p.start).simplified());
+    return out;
+}
+
 } // namespace outline
 

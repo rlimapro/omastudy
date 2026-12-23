@@ -518,6 +518,7 @@ ApplicationWindow {
     TodayKey { sequence: "M"; onActivated: win.materialsHere() }
     SyllabusKey { sequence: "M"; onActivated: win.push("materials") }
     Key { sequence: "E"; enabled: win.ready && win.free && win.shown === "materials"; onActivated: materialsPage.editFolder() }
+    Key { sequence: "C"; enabled: win.ready && win.free && win.shown === "materials"; onActivated: materialsPage.check() }
     Key { sequence: "M"; enabled: win.ready && win.free && win.shown === "topic"; onActivated: win.materialsHere() }
     Key { sequence: "L"; enabled: win.ready && win.free && win.shown === "essays"; onActivated: win.materialsHere() }
     SyllabusKey { sequence: "/"; onActivated: { searchPanel.notes = false; searchPanel.open() } }
@@ -647,6 +648,7 @@ ApplicationWindow {
             { key: "Space", text: materialsPage.action, run: () => materialsPage.run() },
             { key: "Enter", text: qsTr("Open"), run: () => enter() },
             { key: "E", text: qsTr("Change the folder"), run: () => materialsPage.editFolder() },
+            { key: "C", text: qsTr("Check with Claude"), run: () => materialsPage.check() },
             { key: "Esc", text: qsTr("Back"), run: () => back() }
         ],
         noplan: [

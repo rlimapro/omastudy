@@ -65,4 +65,15 @@ QStringList keysOf(const QString &name);
 // Lower case, no accents, letters and digits only: what is compared.
 QString folded(const QString &text);
 
+// What a linked part says about a topic, for Claude to judge whether it
+// teaches it: how many times each of the topic's words is in the pages,
+// the opening of the part, and the passages around the words, best first
+// and then in their order, each under its page. Short enough to send.
+struct Evidence {
+    QString text;         // the opening and the passages, "[p. 81] ..."
+    QStringList counts;   // "saml 4", for each word looked for
+    int hits = 0;
+};
+Evidence evidenceOf(const QStringList &pages, int firstPage, const QString &topic, int budget = 4500);
+
 } // namespace outline

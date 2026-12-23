@@ -23,20 +23,6 @@ bool worthAsking(const QString &text) {
 }
 
 // Without the number of an item, which a space follows: ".NET" and "3DES" are names.
-QString cropped(QString name, bool numbered = true) {
-    static const QRegularExpression head(R"(^(?:\d+(?:\.\d+)*[.)\-–]?\s+|[-–•]\s+)+)");
-    name = name.simplified();
-    static const QRegularExpression listed(R"(^\d+(?:\.\d+)*[.)]\s+)");
-    name.remove(numbered ? head : listed);
-    while (name.endsWith('.') || name.endsWith(';') || name.endsWith(','))
-        name.chop(1);
-    const int most = numbered ? 60 : 160;  // a name cut short may become another's
-    if (name.size() <= most)
-        return name;
-    const int space = name.lastIndexOf(' ', most);
-    return name.left(space > 20 ? space : most);
-}
-
 bool same(const QString &a, const QString &b) { return Store::key(a) == Store::key(b); }
 
 } // namespace
@@ -172,7 +158,7 @@ Proposal Proposal::read(const QJsonObject &answer, const DocumentText &document)
             static const QRegularExpression tail(R"([.;]\s+[\dIVX][\dIVX.]*$)");
             gap.text.remove(tail);
             if (worthAsking(gap.text))
-                subject.items << Item{{}, gap.text, gap.page, gap.page, "left", {{cropped(gap.text), "normal"}}};
+                subject.items << Item{{}, gap.text, gap.page, gap.page, "left", {{Store::wholeName(gap.text), "normal"}}};
         };
         for (const QJsonValue &entry : from["itens"].toArray()) {
             const QJsonObject one = entry.toObject();
@@ -189,14 +175,24 @@ Proposal Proposal::read(const QJsonObject &answer, const DocumentText &document)
             item.status = place.found() ? "verified" : "missing";
             item.page = place.found() ? place.pageStart : one["pagina"].toInt();
             item.pageEnd = place.found() ? place.pageEnd : item.page;
+            // A name Claude made up, shorter or reworded, gives way to the
+            // item's own words.
+            QString size;
             for (const QJsonValue &topic : one["assuntos"].toArray()) {
-                const QString size = topic.toObject()["tamanho"].toString();
-                const QString named = cropped(topic.toObject()["nome"].toString(), false);
-                if (!Store::key(named).isEmpty())
+                const QString named = Store::wholeName(topic.toObject()["nome"].toString());
+                size = topic.toObject()["tamanho"].toString();
+                if (Store::inText(named, item.quote))
                     item.topics << Topic{named, size == "curto" ? "short" : size == "longo" ? "long" : "normal"};
             }
+            QStringList pieces;
+            for (Topic &topic : item.topics) {
+                pieces << topic.name;
+                topic.name[0] = topic.name[0].toUpper();  // "probabilidade", second of an item
+            }
+            if (!Store::covers(pieces, item.quote))
+                item.topics.clear();
             if (item.topics.isEmpty())
-                item.topics << Topic{cropped(item.quote), "normal"};
+                item.topics << Topic{Store::wholeName(item.quote), size == "curto" ? "short" : size == "longo" ? "long" : "normal"};
             if (Store::key(item.topics.first().name).isEmpty())
                 continue;  // only a number
             if (place.found() && !place.layout) {

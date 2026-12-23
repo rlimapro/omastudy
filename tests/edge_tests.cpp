@@ -118,10 +118,24 @@ private slots:
     }
     void namesThatStartWithADigitOrDot() {
         agent->syllabus = answer({part("P1", "objetiva", "50")},
-            {subj("TI", "P1", "objetiva", "20", {item("x1", {".NET Core"}), item("x2", {"5S e Kaizen"}), item("x3", {"802.11 (Wi-Fi)"}), item("x4", {"3DES"}), item("x5", {"2. Git"})})});
+            {subj("TI", "P1", "objetiva", "20", {item(".NET Core", {".NET Core"}), item("5S e Kaizen", {"5S e Kaizen"}), item("802.11 (Wi-Fi)", {"802.11 (Wi-Fi)"}), item("3DES", {"3DES"}), item("Git", {"2. Git"})})});
         toDraft(); settleAll();
         QStringList names; for (auto &r : importer->rows()->rows()) if (r["row"] == "topic") names << r["name"].toString();
+        // The test's notice holds other text before them, which comes up as left out.
+        names.removeIf([](const QString &name) { return name.size() > 40; });
         QCOMPARE(names, (QStringList{".NET Core", "5S e Kaizen", "802.11 (Wi-Fi)", "3DES", "Git"}));
+    }
+    // A name is the notice's own words; a split that leaves words out, or a
+    // name made up, gives way to the whole item.
+    void namesAreTheNoticesWords() {
+        agent->syllabus = answer({part("P1", "objetiva", "50")},
+            {subj("RLM", "P1", "objetiva", "20", {item("Princípios de contagem e probabilidade.", {"Princípios de contagem", "probabilidade"}),
+                                                  item("Raciocínio lógico envolvendo problemas aritméticos, geométricos e matriciais.", {"Raciocínio lógico envolvendo problemas aritméticos"}),
+                                                  item("Domínio da ortografia oficial.", {"Ortografia"})})});
+        toDraft(); settleAll();
+        QStringList names; for (auto &r : importer->rows()->rows()) if (r["row"] == "topic") names << r["name"].toString();
+        names.removeIf([](const QString &name) { return name.size() > 90; });
+        QCOMPARE(names, (QStringList{"Princípios de contagem", "Probabilidade", "Raciocínio lógico envolvendo problemas aritméticos, geométricos e matriciais", "Domínio da ortografia oficial"}));
     }
     void quoteWithoutWords() {
         agent->syllabus = answer({part("P1", "objetiva", "50")}, {subj("TI", "P1", "objetiva", "20", {item("2.1.3", {}), item("Git", {"Git"})})});

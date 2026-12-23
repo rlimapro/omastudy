@@ -102,7 +102,7 @@ QList<Amendment::Topic> merged(const QList<Amendment::Topic> &had, const QList<A
 
 Amendment::Topic topicFrom(const QJsonObject &from) {
     const QString size = from["tamanho"].toString();
-    return {from["nome"].toString().simplified().left(160), size == "curto" ? "short" : size == "longo" ? "long" : "normal"};
+    return {Store::wholeName(from["nome"].toString()), size == "curto" ? "short" : size == "longo" ? "long" : "normal"};
 }
 
 QString dateKind(const QString &event) {
@@ -225,15 +225,20 @@ Amendment Amendment::read(const QJsonObject &answer, const DocumentText &documen
                     change.parent = added.value(subject, known.contains(subject) && subject.startsWith('s') ? subject : QString());
                     change.after = from["valor_novo"].toString().simplified();
                     for (const QJsonValue &topic : from["assuntos"].toArray())
-                        if (const Topic one = topicFrom(topic.toObject()); !Store::key(one.name).isEmpty())
+                        if (const Topic one = topicFrom(topic.toObject()); Store::inText(one.name, change.after))
                             change.topics << one;
                     change.name = change.after;
                     if (change.parent.isEmpty() || Store::key(change.after).isEmpty()) {
                         lost();
                         continue;
                     }
+                    QStringList pieces;
+                    for (const Topic &topic : std::as_const(change.topics))
+                        pieces << topic.name;
+                    if (!Store::covers(pieces, change.after))
+                        change.topics.clear();
                     if (change.topics.isEmpty())
-                        change.topics << Topic{change.after.left(60)};
+                        change.topics << Topic{Store::wholeName(change.after)};
                 } else {
                     lost();
                     continue;
@@ -273,8 +278,13 @@ Amendment Amendment::read(const QJsonObject &answer, const DocumentText &documen
                 const Item item = itemFrom(was, change.parent);
                 QList<Topic> named;
                 for (const QJsonValue &topic : from["assuntos"].toArray())
-                    if (const Topic one = topicFrom(topic.toObject()); !Store::key(one.name).isEmpty())
+                    if (const Topic one = topicFrom(topic.toObject()); Store::inText(one.name, change.after))
                         named << one;
+                QStringList pieces;
+                for (const Topic &topic : std::as_const(named))
+                    pieces << topic.name;
+                if (!Store::covers(pieces, change.after))
+                    named = {Topic{Store::wholeName(change.after)}};
                 change.topics = merged(item.topics, named);
             }
             if (change.before == change.after)

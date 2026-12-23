@@ -158,7 +158,7 @@ private slots:
         for (int at = importer->nextPending(-1); at >= 0; at = importer->nextPending(-1))
             importer->settle(importer->rows()->at(at), true);
         importer->editTopic(2, "Git", "Controle de versão com Git", "normal");
-        importer->editTopic(0, "Crase", "Concordância verbal e nominal", "long");  // two become one
+        importer->editTopic(0, "Emprego do sinal indicativo de crase", "Concordância verbal e nominal", "long");  // two become one
         importer->addTopic(2, "Arquitetura limpa", "normal");
         QSignalSpy created(importer.get(), &Importer::created);
         app->setVisiting(true);
@@ -315,7 +315,7 @@ private slots:
         const QJsonArray changes{
             change({{"operacao", "alterar"}, {"alvo", "plano"}, {"alvo_id", "plano"}, {"campo", "data_prova"}, {"valor_novo", "2027-06-20"}, {"trecho", "A prova objetiva passa para 20/6/2027"}}),
             change({{"operacao", "alterar"}, {"alvo", "item"}, {"alvo_id", idOf("%Git%")}, {"campo", "texto"}, {"valor_novo", "Git, GitHub e GitLab."}, {"trecho", "Git, GitHub e GitLab."},
-                    {"assuntos", QJsonArray{QJsonObject{{"nome", "Git"}, {"tamanho", "normal"}}, QJsonObject{{"nome", "Plataformas de hospedagem"}, {"tamanho", "curto"}}}}}),
+                    {"assuntos", QJsonArray{QJsonObject{{"nome", "Git"}, {"tamanho", "normal"}}, QJsonObject{{"nome", "GitHub e GitLab"}, {"tamanho", "curto"}}}}}),
             change({{"operacao", "incluir"}, {"alvo", "item"}, {"disciplina_id", "nova1"}, {"valor_novo", "Código de ética."}, {"trecho", "1 Código de ética."}}),
             change({{"operacao", "incluir"}, {"alvo", "disciplina"}, {"alvo_id", "nova1"}, {"nome", "Ética no serviço público"}, {"valor_novo", "5"}, {"trecho", "Ética no serviço público, com 5 questões"}}),
             change({{"operacao", "incluir"}, {"alvo", "item"}, {"disciplina_id", ti}, {"valor_novo", "Contêineres com Docker."}, {"trecho", "Contêineres com Docker."}}),
@@ -476,13 +476,13 @@ private slots:
                     return line.section(" | ", 0, 0).toInt();
             return 0;
         };
-        QVERIFY(number("| Crase") && number("Uso da crase") && number("Scrum"));
+        QVERIFY(number("| Emprego do sinal indicativo de crase") && number("Uso da crase") && number("Scrum"));
         QVERIFY(!canned.asked.last().prompt.contains("2027-01-10"));
         importer->cancel();
         QVERIFY(!importer->busy());
         QCOMPARE(importer->step(), QString("draft"));
         auto pair = [](int fresh, int known, const char *degree) { return QJsonObject{{"novo", fresh}, {"conhecido", known}, {"grau", degree}}; };
-        canned.answers["equivalences"] = {QJsonObject{{"pares", QJsonArray{pair(number("| Crase"), number("Uso da crase"), "mesmo"), pair(number("| Concord"), number("Scrum"), "parecido"),
+        canned.answers["equivalences"] = {QJsonObject{{"pares", QJsonArray{pair(number("| Emprego do sinal indicativo de crase"), number("Uso da crase"), "mesmo"), pair(number("| Concord"), number("Scrum"), "parecido"),
                                                                            pair(9999, 1, "mesmo"), pair(1, 9999, "mesmo")}}}};
         importer->match();
         QTRY_VERIFY(!importer->matching());
@@ -579,6 +579,37 @@ private slots:
             qInfo() << qPrintable(row["row"].toString() + ": " + row["name"].toString() + " (" + row["detail"].toString() + ')');
         QCOMPARE(real.view()["options"].toInt(), 2);
         QCOMPARE(real.view()["pending"].toInt(), 0);
+    }
+
+    // A real notice, read from the start: OMASTUDY_REAL_NOTICE=<pdf>,
+    // OMASTUDY_REAL_ROLE=<role>; the draft goes to OUT, row by row.
+    void theRealNotice() {
+        if (!qEnvironmentVariableIsSet("OMASTUDY_REAL_NOTICE"))
+            QSKIP("By hand only");
+        Agent claude;
+        Importer real(app.get(), &claude, &picker, dir->path(), &clock);
+        real.openFile(qEnvironmentVariable("OMASTUDY_REAL_NOTICE"));
+        QTRY_VERIFY_WITH_TIMEOUT(!real.busy(), 600000);
+        if (real.step() == "consent") {
+            real.agree();
+            QTRY_VERIFY_WITH_TIMEOUT(!real.busy(), 600000);
+        }
+        if (real.step() == "role") {
+            for (const QVariant &role : real.roles())
+                qInfo().noquote() << "role:" << role.toMap()["name"].toString();
+            real.pickRole(qEnvironmentVariable("OMASTUDY_REAL_ROLE", real.roles().first().toMap()["name"].toString()));
+            QTRY_VERIFY_WITH_TIMEOUT(!real.busy(), 1500000);
+        }
+        QVERIFY2(real.step() == "draft", qPrintable(real.step() + real.view()["error"].toString()));
+        QFile out(qEnvironmentVariable("OUT"));
+        QVERIFY(out.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream text(&out);
+        for (const QVariantMap &row : real.rows()->rows()) {
+            QStringList quotes;
+            for (const QVariant &quote : row["quotes"].toList())
+                quotes << quote.toMap()["text"].toString();
+            text << row["row"].toString() << '\t' << row["name"].toString() << '\t' << quotes.join(" || ") << '\n';
+        }
     }
 
     // The real Claude on a table with a weight for each subject: OMASTUDY_REAL_WEIGHTS=1.

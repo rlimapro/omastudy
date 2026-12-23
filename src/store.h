@@ -53,6 +53,13 @@ public:
     Row nextEssayPart(int plan) const;  // empty when the exam has no essay
 
     static QString key(const QString &name);  // lower case, no accents, single spaces
+    // Topics are named in the notice's own words: a name is a run of whole
+    // words of the item's text, or else the whole text.
+    static bool inText(const QString &name, const QString &text);
+    static QString wholeName(const QString &text);
+    // Whether the pieces leave no word of the text out, but for "e", "de" and
+    // the like: a split that drops "geométricos e matriciais" loses them.
+    static bool covers(const QStringList &pieces, const QString &text);
 
     struct Pasted {
         QString subject;

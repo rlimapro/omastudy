@@ -215,9 +215,9 @@ Os dois abrem a Conferência em modo **antes e depois**, com as linhas já marca
 ### I20. Item e assunto
 - **Item:** menor unidade numerada. Número com subitens vira grupo, e só gera item pelo que os subitens não repetem. Sem numeração, a frase terminada por ponto ou ponto e vírgula.
 - **Assunto:** algo com nome próprio em um filtro de questões, com primeiro estudo de **1h a 2h30**. Acima disso, marcar "longo" (até 4h10) ou dividir.
-- **Padrão:** um item, um assunto. Dividir em até 4 quando o item enumera temas independentes: "2 Docker, Kubernetes" vira dois. Juntar vizinhos que sejam partes pequenas do mesmo tema.
+- **Padrão:** um item, um assunto. Dividir em até 4 quando o item enumera temas independentes: "2 Docker, Kubernetes" vira dois. Não se juntam vizinhos: cada item mantém o seu texto.
 - Exemplos e siglas entre parênteses não viram assunto.
-- **Nome:** até 60 caracteres, sem número do edital, com sigla entre parênteses.
+- **Nome (23/12/2026, a pedido do usuário):** as palavras do próprio edital, sem o número. Num item de um assunto só, o texto inteiro do item; ao dividir, cada nome é um pedaço contínuo do texto ("Padrões: SOAP, REST, JSON" vira "SOAP", "REST", "JSON"). O app garante: nome que não está, palavra por palavra, no texto do item (`Store::inText`, sem acentos, maiúsculas nem pontuação) é trocado pelo texto inteiro (`Store::wholeName`). Vale também nas retificações. Na Conferência, a lista segue a ordem do edital: o item a conferir fica no seu lugar, e cada assunto onde aparece primeiro.
 - **Tamanho:** curto, normal ou longo. A IA sugere, a Conferência mostra, e o padrão é normal. Não há relevância por assunto.
 - Separar (`S`) e juntar (`J`) existem só na Conferência, antes de haver histórico.
 

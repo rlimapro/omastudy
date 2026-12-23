@@ -130,7 +130,7 @@
      "pagina": 1,
      "assuntos": [
       {
-       "nome": "Crase",
+       "nome": "Emprego do sinal indicativo de crase",
        "tamanho": "curto"
       }
      ]
@@ -185,7 +185,7 @@
      "pagina": 2,
      "assuntos": [
       {
-       "nome": "Licitações e contratos",
+       "nome": "Licitações e contratos administrativos",
        "tamanho": "normal"
       }
      ]
@@ -216,11 +216,11 @@
      "pagina": 2,
      "assuntos": [
       {
-       "nome": "Contêineres com Docker",
+       "nome": "Docker",
        "tamanho": "normal"
       },
       {
-       "nome": "Orquestração com Kubernetes",
+       "nome": "Kubernetes",
        "tamanho": "longo"
       }
      ]

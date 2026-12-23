@@ -22,6 +22,41 @@ QString Store::key(const QString &name) {
     return out.simplified();
 }
 
+namespace {
+QString words(const QString &text) {
+    QString out;
+    for (const QChar c : Store::key(text))
+        out += c.isLetterOrNumber() ? c : QChar(' ');
+    return ' ' + out.simplified() + ' ';
+}
+}
+
+bool Store::inText(const QString &name, const QString &text) {
+    const QString piece = words(name);
+    return piece.trimmed().size() > 0 && words(text).contains(piece);
+}
+
+bool Store::covers(const QStringList &pieces, const QString &text) {
+    static const QStringList little{"e", "ou", "de", "da", "do", "das", "dos", "a", "o", "as", "os", "em", "na", "no", "nas", "nos", "com", "para", "por", "entre", "sobre", "seus", "suas", "sua", "seu"};
+    QStringList found;
+    for (const QString &piece : pieces)
+        found << words(piece).split(' ', Qt::SkipEmptyParts);
+    for (const QString &word : words(text).split(' ', Qt::SkipEmptyParts))
+        if (!little.contains(word) && !found.contains(word))
+            return false;
+    return true;
+}
+
+QString Store::wholeName(const QString &text) {
+    // The item's number, if one came with it: "2. Git", not "802.11 (Wi-Fi)".
+    static const QRegularExpression head(R"(^(?:\d+(?:\.\d+)*[.)]\s+|[-–•]\s+)+)");
+    QString name = text.simplified();
+    name.remove(head);
+    while (name.endsWith('.') || name.endsWith(';') || name.endsWith(',') || name.endsWith(':'))
+        name.chop(1);
+    return name.trimmed();
+}
+
 // "# Subject" opens a subject; every other line is an item, without the
 // bullet or the number in front of it.
 QList<Store::Pasted> Store::parse(const QString &text) {

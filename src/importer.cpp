@@ -904,22 +904,34 @@ void Importer::build() {
                             {"detail", subject.scope == "essay" ? tr("essay only")
                                        : asked(subject, shares[s])},
                             {"count", tr("%Ln topics", "", found.size())}, {"quotes", QVariantList()}};
+        // In the notice's order, so it can be read beside the PDF: an item to
+        // look at sits where it is, and a topic where it first appears.
+        QStringList shown;
         for (int i = 0; i < subject.items.size(); ++i) {
             const Proposal::Item &item = subject.items[i];
-            if (item.pending())
+            if (item.pending()) {
                 rows << QVariantMap{{"row", "item"}, {"key", QString("s%1i%2").arg(s).arg(i)}, {"subject", s}, {"item", i}, {"name", item.quote},
                                     {"left", item.status == "left"}, {"detail", item.status == "left" ? tr("left out") : tr("not in the text")},
                                     {"quotes", QVariantList{QVariantMap{{"text", item.quote}, {"page", item.page}}}}};
-        }
-        for (const Proposal::Topic &topic : found) {
-            QVariantList quotes;
-            for (const Proposal::Item &item : subject.items)
-                for (const Proposal::Topic &one : item.topics)
-                    if (item.status != "removed" && item.status != "left" && Store::key(one.name) == Store::key(topic.name))
-                        quotes << QVariantMap{{"text", (item.number.isEmpty() ? QString() : item.number + ' ') + item.quote}, {"page", item.page}};
-            rows << QVariantMap{{"row", "topic"}, {"key", QString("s%1t%2").arg(s).arg(Store::key(topic.name))}, {"subject", s}, {"name", topic.name},
-                                {"size", topic.size}, {"detail", topic.size == "short" ? tr("short") : topic.size == "long" ? tr("long") : QString()},
-                                {"quotes", quotes}};
+                continue;
+            }
+            if (item.status == "removed")
+                continue;
+            for (const Proposal::Topic &named : item.topics) {
+                const auto at = std::find_if(found.begin(), found.end(), [&](const Proposal::Topic &one) { return Store::key(one.name) == Store::key(named.name); });
+                if (at == found.end() || shown.contains(Store::key(named.name)))
+                    continue;
+                shown << Store::key(named.name);
+                const Proposal::Topic &topic = *at;
+                QVariantList quotes;
+                for (const Proposal::Item &other : subject.items)
+                    for (const Proposal::Topic &one : other.topics)
+                        if (other.status != "removed" && other.status != "left" && Store::key(one.name) == Store::key(topic.name))
+                            quotes << QVariantMap{{"text", (other.number.isEmpty() ? QString() : other.number + ' ') + other.quote}, {"page", other.page}};
+                rows << QVariantMap{{"row", "topic"}, {"key", QString("s%1t%2").arg(s).arg(Store::key(topic.name))}, {"subject", s}, {"name", topic.name},
+                                    {"size", topic.size}, {"detail", topic.size == "short" ? tr("short") : topic.size == "long" ? tr("long") : QString()},
+                                    {"quotes", quotes}};
+            }
         }
     }
     const int pending = m_proposal.pending();

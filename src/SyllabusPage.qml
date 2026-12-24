@@ -4,6 +4,8 @@ import QtQuick.Layouts
 
 Item {
     id: page
+    function stateInk(state) { return ({ mastered: roles.success, reviewing: roles.accent, studying: "#e0a458", new: roles.textMuted })[state] || roles.textMuted }
+    function stateName(state) { return ({ mastered: qsTr("mastered"), reviewing: qsTr("in review"), studying: qsTr("studying"), new: qsTr("new") })[state] || "" }
     property var app
     property bool inTopics: false
     readonly property var subject: subjects.count && subjects.currentIndex >= 0 && subjects.currentIndex < backend.subjectRows.count && backend.subjectRows.revision >= 0 ? backend.subjectRows.at(subjects.currentIndex) : null
@@ -243,23 +245,86 @@ Item {
             Layout.preferredWidth: 42
             AppText { text: backend.syllabus.subjectName || ""; font.family: Ui.displayFamily; font.pixelSize: Ui.heading; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
             AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(4); text: backend.syllabus.subjectText || ""; muted: true; small: true; wrapMode: Text.Wrap }
-            LevelStepper {
+            // The subject's level, and where its topics stand, as one bar.
+            RowLayout {
+                Layout.fillWidth: true
                 Layout.topMargin: Ui.px(16)
-                Layout.bottomMargin: Ui.px(16)
-                value: backend.syllabus.level || 0
-                onChanged: by => backend.changeSubjectLevel(backend.syllabus.subject, by)
+                spacing: Ui.px(12)
+                ColumnLayout {
+                    spacing: Ui.px(2)
+                    RowLayout {
+                        spacing: Ui.px(6)
+                        AppText { text: qsTr("Your level"); small: true; font.weight: Font.Medium }
+                        HelpTip { body: qsTr("How well you know this subject, from 0 to 5. A lower level gives it more theory and more turns in the cycle.") }
+                    }
+                    AppText { text: levelStep.words[levelStep.value] || ""; muted: true; font.pixelSize: Ui.caption }
+                }
+                Item { Layout.fillWidth: true }
+                LevelStepper { id: levelStep; label: ""; spoken: false; value: backend.syllabus.level || 0; onChanged: by => backend.changeSubjectLevel(backend.syllabus.subject, by) }
             }
-            Rectangle { Layout.fillWidth: true; Layout.bottomMargin: Ui.px(10); implicitHeight: 1; color: Ui.line }
+            ColumnLayout {
+                id: standing
+                visible: topics.count > 0
+                Layout.fillWidth: true
+                Layout.topMargin: Ui.px(14)
+                spacing: Ui.px(8)
+                property var counts: ({ mastered: 0, reviewing: 0, studying: 0, new: 0 })
+                function count() {
+                    const c = { mastered: 0, reviewing: 0, studying: 0, new: 0 }
+                    for (let i = 0; i < backend.topicRows.count; ++i) {
+                        const state = backend.topicRows.at(i).state
+                        if (c[state] !== undefined) ++c[state]
+                    }
+                    counts = c
+                }
+                Connections { target: backend.topicRows; function onRevisionChanged() { standing.count() } }
+                Component.onCompleted: count()
+                readonly property int all: counts.mastered + counts.reviewing + counts.studying + counts.new
+                Row {
+                    Layout.fillWidth: true
+                    height: Ui.px(8)
+                    spacing: 2
+                    Repeater {
+                        model: ["mastered", "reviewing", "studying", "new"]
+                        delegate: Rectangle {
+                            required property string modelData
+                            visible: standing.counts[modelData] > 0
+                            width: standing.all ? (standing.width - 6) * standing.counts[modelData] / standing.all : 0
+                            height: parent.height
+                            radius: height / 2
+                            color: page.stateInk(modelData)
+                        }
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Ui.px(14)
+                    Repeater {
+                        model: ["mastered", "reviewing", "studying", "new"]
+                        delegate: Row {
+                            required property string modelData
+                            visible: standing.counts[modelData] > 0
+                            spacing: Ui.px(6)
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: Ui.px(8); height: width; radius: width / 2; color: page.stateInk(parent.modelData) }
+                            AppText { anchors.verticalCenter: parent.verticalCenter; text: standing.counts[parent.modelData] + " " + page.stateName(parent.modelData); font.pixelSize: Ui.caption; muted: true }
+                        }
+                    }
+                }
+            }
+            Rectangle { Layout.fillWidth: true; Layout.topMargin: Ui.px(14); Layout.bottomMargin: Ui.px(10); implicitHeight: 1; color: Ui.line }
             // How new topics are chosen here, and the way to have it otherwise.
             RowLayout {
                 visible: topics.count > 1
                 Layout.fillWidth: true
-                Layout.bottomMargin: Ui.px(8)
-                spacing: Ui.px(12)
-                AppText { Layout.fillWidth: true; text: backend.syllabus.ordered ? qsTr("In the order to learn") : qsTr("The heavier in the exam first"); muted: true; font.pixelSize: Ui.caption; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                Loading { Layout.fillWidth: false; Layout.preferredWidth: Ui.px(260); running: notebook.busy === "order"; kind: "order"; guess: 60; failed: notebook.error !== ""; name: qsTr("Looking for an order") }
+                Layout.bottomMargin: Ui.px(6)
+                spacing: Ui.px(8)
+                Icon { glyph: G.numbered; size: Ui.base; color: roles.textMuted }
+                AppText { text: backend.syllabus.ordered ? qsTr("In the order to learn") : qsTr("The heavier in the exam first"); font.weight: Font.DemiBold; small: true; elide: Text.ElideRight; Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: implicitWidth; Layout.maximumWidth: implicitWidth }
+                HelpTip { body: qsTr("New topics of this subject come in this order. Move one with the arrows beside it, or Shift+↑/↓; Claude can also suggest an order to learn them in.") }
+                Item { Layout.fillWidth: true }
+                Loading { visible: running; Layout.fillWidth: false; Layout.preferredWidth: Ui.px(160); running: notebook.busy === "order"; kind: "order"; guess: 60; failed: notebook.error !== ""; name: qsTr("Looking for an order") }
                 AppButton { visible: notebook.orders.length > 0; primary: true; text: qsTr("Check the order"); key: "O"; onClicked: page.app.checkOrder() }
-                AppButton { visible: !notebook.orders.length && notebook.busy !== "order"; bare: true; glyph: G.sparkle; text: qsTr("Suggest an order"); key: "O"; onClicked: page.app.checkOrder() }
+                AppButton { visible: !notebook.orders.length && notebook.busy !== "order"; quiet: true; glyph: G.sparkle; Accessible.name: qsTr("Suggest an order"); onClicked: page.app.checkOrder() }
             }
             ColumnLayout {
                 visible: topics.count === 0
@@ -288,47 +353,62 @@ Item {
                     required property var row
                     required property int index
                     width: ListView.view.width
-                    height: Ui.px(36)
+                    height: Ui.px(42)
                     Accessible.role: Accessible.ListItem
                     Accessible.name: row.name + ", " + row.status
-                    RowGround {
-                        cursor: line.ListView.isCurrentItem && page.inTopics
-                        onClicked: { page.inTopics = true; topics.currentIndex = line.index }
-                        onDoubleClicked: page.app.enter()
-                    }
                     readonly property bool on: ListView.isCurrentItem && page.inTopics
-                    AppText { id: place; visible: line.row.place > 0; anchors.left: parent.left; anchors.leftMargin: Ui.inset; anchors.verticalCenter: parent.verticalCenter; width: Ui.px(22); text: line.row.place; muted: true; font.pixelSize: Ui.caption }
-                    AppText { anchors.left: parent.left; anchors.leftMargin: Ui.inset + (place.visible ? Ui.px(24) : 0); anchors.right: arrows.visible ? arrows.left : status.left; anchors.rightMargin: Ui.px(12); anchors.verticalCenter: parent.verticalCenter; text: line.row.name; elide: Text.ElideRight }
+                    readonly property color ink: page.stateInk(row.state)
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: Ui.inset - Ui.px(8)
+                        anchors.rightMargin: Ui.inset - Ui.px(8)
+                        radius: Ui.radius - 4
+                        color: line.on ? Qt.alpha(roles.accent, .12) : lineHover.hovered ? Ui.hover : "transparent"
+                        border.color: line.on ? Qt.alpha(roles.accent, .4) : "transparent"
+                    }
+                    HoverHandler { id: lineHover }
+                    TapHandler { onTapped: { page.inTopics = true; topics.currentIndex = line.index } onDoubleTapped: page.app.enter() }
+                    // Its place in the order, in the colour of how it stands.
+                    Rectangle {
+                        id: place
+                        anchors.left: parent.left
+                        anchors.leftMargin: Ui.inset
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Ui.px(24); height: width; radius: width / 2
+                        color: Qt.alpha(line.ink, line.row.state === "new" ? .1 : .2)
+                        border.color: Qt.alpha(line.ink, .5)
+                        AppText { anchors.centerIn: parent; text: line.row.place > 0 ? line.row.place : line.index + 1; font.pixelSize: Ui.caption; font.weight: Font.DemiBold; color: line.row.state === "new" ? roles.textMuted : line.ink }
+                    }
+                    AppText { anchors.left: place.right; anchors.leftMargin: Ui.px(12); anchors.right: arrows.visible ? arrows.left : status.left; anchors.rightMargin: Ui.px(10); anchors.verticalCenter: parent.verticalCenter; text: line.row.name; elide: Text.ElideRight; font.weight: line.on ? Font.Medium : Font.Normal }
                     Row {
                         id: arrows
-                        visible: line.on && topics.count > 1
+                        visible: (line.on || lineHover.hovered) && topics.count > 1
                         anchors.right: status.left
-                        anchors.rightMargin: Ui.px(10)
+                        anchors.rightMargin: Ui.px(6)
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: Ui.px(8)
-                        AppButton { bare: true; enabled: line.index > 0; text: "↑"; Accessible.name: qsTr("Earlier"); onClicked: page.shift(-1) }
-                        AppButton { bare: true; enabled: line.index < topics.count - 1; text: "↓"; Accessible.name: qsTr("Later"); onClicked: page.shift(1) }
+                        spacing: Ui.px(2)
+                        AppButton { quiet: true; enabled: line.index > 0; glyph: G.up; Accessible.name: qsTr("Earlier"); onClicked: { page.inTopics = true; topics.currentIndex = line.index; page.shift(-1) } }
+                        AppButton { quiet: true; enabled: line.index < topics.count - 1; glyph: G.down; Accessible.name: qsTr("Later"); onClicked: { page.inTopics = true; topics.currentIndex = line.index; page.shift(1) } }
                     }
-                    // The state of a topic, as a small pill.
+                    // The state of a topic, as a small pill in its colour.
                     Rectangle {
                         id: status
                         anchors.right: parent.right
                         anchors.rightMargin: Ui.inset
                         anchors.verticalCenter: parent.verticalCenter
-                        readonly property color ink: line.on ? roles.text : roles.textMuted
-                        width: Math.min(statusText.implicitWidth + Ui.px(18), line.width * .55)
-                        height: statusText.implicitHeight + Ui.px(6)
+                        width: Math.min(statusText.implicitWidth + Ui.px(18), line.width * .45)
+                        height: Ui.px(22)
                         radius: height / 2
-                        color: Qt.alpha(roles.text, line.on ? .1 : .06)
+                        color: Qt.alpha(line.ink, .14)
                         AppText {
                             id: statusText
                             anchors.centerIn: parent
                             width: Math.min(implicitWidth, parent.width - Ui.px(18))
                             elide: Text.ElideRight
                             text: line.row.status + (line.row.ownLevel ? " · " + line.row.level : "")
-                            color: status.ink
+                            color: line.row.state === "new" ? roles.textMuted : line.ink
                             font.pixelSize: Ui.caption
-                            font.weight: Font.Medium
+                            font.weight: Font.DemiBold
                         }
                     }
                 }

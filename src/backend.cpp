@@ -1457,7 +1457,7 @@ bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, 
             m_db->run("UPDATE plans SET is_active = 0 WHERE is_active = 1");
         }
         m_plan = m_db->insert("plans", {{"name", name}, {"role_name", text(proposal.role)}, {"organization_name", text(proposal.organization)},
-                                        {"board_name", text(proposal.board)}, {"start_on", start.toString(Qt::ISODate)},
+                                        {"board_name", text(values.contains("board") ? values["board"].toString() : proposal.board)}, {"start_on", start.toString(Qt::ISODate)},
                                         {"exam_on", exam.isValid() ? QVariant(exam.toString(Qt::ISODate)) : QVariant()},
                                         {"exam_is_tentative", exam.isValid() && proposal.tentative},
                                         {"notice_out", values["notice"].toBool()},
@@ -1547,6 +1547,13 @@ bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, 
     return true;
 }
 
+void Backend::setBoard(const QString &board) {
+    if (!m_plan)
+        return;
+    perform(tr("plan"), [&] { m_db->update("plans", m_plan, {{"board_name", board.trimmed().isEmpty() ? QVariant() : QVariant(board.trimmed())}}); });
+    refresh();
+}
+
 bool Backend::updatePlan(const QVariantMap &values) {
     const QDate start = QDate::fromString(values["start"].toString(), Qt::ISODate), exam = QDate::fromString(values["exam"].toString(), Qt::ISODate);
     const int options = values["options"].toInt();
@@ -1563,6 +1570,8 @@ bool Backend::updatePlan(const QVariantMap &values) {
             updateEssays(values["essays"].toList());
         m_db->update("plans", m_plan, {{"name", values["name"].toString().trimmed()}, {"start_on", start.toString(Qt::ISODate)}, {"exam_on", examText},
                                        {"notice_out", values.value("notice", before["notice_out"]).toBool()}});
+        if (values.contains("board"))
+            m_db->update("plans", m_plan, {{"board_name", values["board"].toString().trimmed().isEmpty() ? QVariant() : QVariant(values["board"].toString().trimmed())}});
         m_db->run("UPDATE exam_parts SET option_count = ? WHERE plan_id = ? AND kind = 'objective'", {options, m_plan});
         if (values.contains("minutes"))
             m_db->update("plans", m_plan, {{"exam_minutes", values["minutes"].toInt() > 0 ? QVariant(qMin(values["minutes"].toInt(), 900)) : QVariant()}});

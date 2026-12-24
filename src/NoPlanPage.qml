@@ -70,7 +70,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(8)
                 spacing: Ui.px(10)
-                AppButton { objectName: "importNotice"; primary: true; glyph: G.pdf; key: "Enter"; text: qsTr("Import the notice"); onClicked: page.enter() }
+                AppButton { objectName: "importNotice"; primary: true; glyph: G.pdf; key: "Enter"; text: page.app.reading ? qsTr("See the notice being read") : qsTr("Import the notice"); onClicked: page.enter() }
                 AppButton { objectName: "writePlan"; glyph: G.edit; text: qsTr("Write the plan"); onClicked: page.app.makePlan() }
                 AppButton { objectName: "readMaterials"; quiet: true; glyph: G.materials; text: qsTr("Read the materials"); key: "6"; onClicked: page.app.openMaterialsPage() }
             }

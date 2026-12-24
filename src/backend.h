@@ -160,6 +160,7 @@ public:
     bool amendPlan(const Amendment &amendment, int plan, int document, int import);
     bool importPlan(const Proposal &proposal, const QJsonObject &overview, const QVariantMap &values, int document, int import);
     Q_INVOKABLE bool updatePlan(const QVariantMap &values);
+    Q_INVOKABLE void setBoard(const QString &board);  // of the plan at hand; empty for none
     Q_INVOKABLE bool activatePlan(int plan);
     Q_INVOKABLE bool archivePlan(int plan, bool archived);
     Q_INVOKABLE bool removePlan(int plan);

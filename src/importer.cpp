@@ -60,7 +60,11 @@ Importer::Importer(Backend *backend, Agent *agent, FilePicker *picker, const QSt
     connect(m_agent, &Agent::answered, this, &Importer::answered);
     connect(m_agent, &Agent::note, this, &Importer::toast);
     connect(m_agent, &Agent::failed, this, [this](const QString &code, qint64 resumeAt, const QString &) { failed(code, resumeAt); });
-    connect(m_picker, &FilePicker::selected, this, &Importer::openFile);
+    // The dialog is shared: only a file this asked for is its own.
+    connect(m_picker, &FilePicker::selected, this, [this](const QString &path) {
+        if (std::exchange(m_choosing, false))
+            openFile(path);
+    });
     connect(m_picker, &FilePicker::failed, this, &Importer::toast);
     // Undoing the plan it became brings the draft back, and a restored backup
     // may have another.
@@ -170,7 +174,10 @@ void Importer::setAmending(bool on) {
     build();
 }
 
-void Importer::choose() { m_picker->openPdf(); }
+void Importer::choose() {
+    m_choosing = true;
+    m_picker->openPdf();
+}
 
 void Importer::openFile(const QString &path) {
     if (m_step != "idle" && m_step != "failed")
@@ -935,12 +942,27 @@ void Importer::build() {
         }
     }
     const int pending = m_proposal.pending();
+    // One line per subject, for the list the review is walked by.
+    QVariantList subjectList;
+    for (const QVariantMap &row : std::as_const(rows))
+        if (row["row"] == "subject")
+            subjectList << QVariantMap{{"subject", row["subject"]}, {"name", row["name"]}, {"detail", row["detail"]}, {"count", row["count"]}, {"pending", 0}};
+    for (const QVariantMap &row : std::as_const(rows))
+        if (row["row"] == "item")
+            for (QVariant &one : subjectList)
+                if (one.toMap()["subject"] == row["subject"]) {
+                    QVariantMap map = one.toMap();
+                    map["pending"] = map["pending"].toInt() + 1;
+                    one = map;
+                }
     QStringList facts;
     for (const QString &fact : {organization, m_proposal.board.isEmpty() ? said("banca") : m_proposal.board, m_role})
         if (!fact.isEmpty())
             facts << fact;
-    QStringList warnings = m_proposal.warnings;
-    if (!m_proposal.oddDate.isEmpty())
+    // An old notice's dates, fees and deadlines are over: only what is about
+    // the exam itself is worth knowing.
+    QStringList warnings = past ? QStringList() : m_proposal.warnings;
+    if (!past && !m_proposal.oddDate.isEmpty())
         warnings.prepend(tr("The exam's date couldn't be understood: “%1”. Set it when you create the plan.").arg(m_proposal.oddDate));
     for (const Proposal::Part &part : std::as_const(m_proposal.parts)) {
         int sum = 0;
@@ -953,7 +975,7 @@ void Importer::build() {
               {"document", m_document > 0 && m_id > 0}, {"hasPages", m_hasPages}, {"note", m_note}, {"role", m_role}, {"facts", facts.join(". ")},
               {"organization", organization}, {"pending", pending}, {"topics", tr("%Ln topics", "", topics)},
               {"subjects", tr("%Ln subjects", "", m_proposal.subjects.size())}, {"pendingText", tr("%Ln left to settle", "", pending)},
-              {"warnings", warnings}, {"options", m_proposal.options() ? QVariant(m_proposal.options()) : QVariant()},
+              {"board", m_proposal.board}, {"warnings", warnings}, {"subjectList", subjectList}, {"options", m_proposal.options() ? QVariant(m_proposal.options()) : QVariant()},
               {"name", QStringList{brief, who}.filter(QRegularExpression(".")).join(" · ")},
               {"exam", past ? QString() : m_proposal.exam}, {"tentative", m_proposal.tentative},
               {"notice", !past},

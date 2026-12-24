@@ -5,6 +5,7 @@ Column {
     id: stepper
     property int value: 0
     property string label: qsTr("Your level")
+    property bool spoken: true      // the meaning of the level beside it
     signal changed(int by)
     readonly property var words: [qsTr("never seen"), qsTr("heard of it"), qsTr("know a little"),
                                   qsTr("know the basics"), qsTr("know it well"), qsTr("mastered it")]
@@ -56,6 +57,6 @@ Column {
             }
         }
     }
-    AppText { text: stepper.words[stepper.value]; muted: true; small: true; anchors.verticalCenter: parent.verticalCenter }
+    AppText { visible: stepper.spoken; text: stepper.words[stepper.value]; muted: true; small: true; anchors.verticalCenter: parent.verticalCenter }
     }
 }

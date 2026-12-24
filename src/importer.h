@@ -144,4 +144,5 @@ private:
     int m_generation = 0;
     bool m_hasPages = false;
     QTemporaryDir m_images;
+    bool m_choosing = false;  // a file was asked of the dialog
 };

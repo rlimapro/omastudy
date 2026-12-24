@@ -5,12 +5,11 @@ Panel {
     id: panel
     property var app
     title: qsTr("New plan")
-    subtitle: qsTr("It becomes the active one. The others keep their progress, and what you know of a topic serves them all.")
     firstFocus: form.first
     onAboutToShow: form.load({})
     onAccepted: {
         form.asked = true
-        if (form.valid && backend.createPlan(form.values.name, form.values.options, form.values.start, form.values.exam, form.values.notice) > 0) {
+        if (form.valid && backend.createPlan(form.values.name, form.values.options, form.values.start, form.values.exam, form.values.notice) > 0 && (backend.setBoard(form.values.board), true)) {
             close()
             app.go("syllabus")
         }

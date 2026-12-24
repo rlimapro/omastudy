@@ -61,7 +61,17 @@ Item {
             visible: list.count > 0
             padding: Ui.px(20)
             spacing: Ui.px(12)
-            SectionHead { title: backend.cycle.title || ""; detail: ruler.hoveredText || backend.cycle.count || "" }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Ui.px(6)
+                AppText { text: backend.cycle.title || ""; font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                HelpTip {
+                    title: qsTr("The study cycle")
+                    body: qsTr("Each piece of the bar is one subject's turn in this round, as long as its focuses. Lit pieces are done, the tinted ones are today's, a struck one was skipped. Point at a piece to see its subject.")
+                }
+                Item { Layout.fillWidth: true }
+                AppText { text: ruler.hoveredText || backend.cycle.count || ""; muted: true; small: true }
+            }
             CycleRuler { id: ruler; Layout.fillWidth: true; segments: backend.cycle.segments || []; selected: page.turn ? page.turn.turn : 0 }
         }
         Card {

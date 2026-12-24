@@ -11,7 +11,7 @@ Item {
     function forward() {
         if (step === 3) {
             form.asked = true
-            if (form.valid && backend.createPlan(form.values.name, form.values.options, form.values.start, form.values.exam, form.values.notice) > 0)
+            if (form.valid && backend.createPlan(form.values.name, form.values.options, form.values.start, form.values.exam, form.values.notice) > 0 && (backend.setBoard(form.values.board), true))
                 app.go("syllabus")
             return
         }
@@ -44,16 +44,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Ui.px(10)
-                Rectangle {
-                    implicitWidth: Ui.px(34)
-                    implicitHeight: Ui.px(34)
-                    radius: Ui.corner + 2
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: Qt.lighter(roles.accent, 1.15) }
-                        GradientStop { position: 1; color: roles.accent }
-                    }
-                    Icon { anchors.centerIn: parent; glyph: G.sparkle; color: roles.onAccent; size: Ui.base + 2 }
-                }
+                Image { source: "qrc:/omastudy.svg"; sourceSize: Qt.size(Ui.px(72), Ui.px(72)); Layout.preferredWidth: Ui.px(36); Layout.preferredHeight: Ui.px(36) }
                 AppText { text: "Omastudy"; font.family: Ui.displayFamily; font.pixelSize: Ui.heading; font.weight: Font.DemiBold; Layout.fillWidth: true }
                 AppText { text: qsTr("Step %1 of 3").arg(page.step); muted: true; small: true }
             }

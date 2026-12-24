@@ -16,16 +16,13 @@ Item {
         anchors.leftMargin: menu.named ? Ui.px(22) : Math.round((parent.width - mark.width) / 2)
         y: Ui.px(26)
         spacing: Ui.px(10)
-        Rectangle {
+        Image {
             id: mark
-            width: Ui.px(30)
+            width: Ui.px(32)
             height: width
-            radius: Ui.px(9)
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.lighter(roles.accent, 1.15) }
-                GradientStop { position: 1; color: Qt.darker(roles.accent, 1.15) }
-            }
-            AppText { anchors.centerIn: parent; text: "o"; color: roles.onAccent; font.family: Ui.displayFamily; font.weight: Font.Bold; font.pixelSize: Ui.heading }
+            source: "qrc:/omastudy.svg"
+            sourceSize: Qt.size(width * 2, height * 2)
+            smooth: true
         }
         AppText {
             visible: menu.named
@@ -204,27 +201,84 @@ Item {
                 }
             }
         }
-        Column {
+        // The plan: its initials, its name, the days to the exam and how much
+        // of the way is behind. Clicked, it opens the plans.
+        Rectangle {
             id: planFoot
             visible: menu.named && menu.app.planned && foot.planFits
             width: parent.width
-            spacing: Ui.px(3)
-            leftPadding: Ui.px(8)
-            AppText { width: parent.width; text: backend.plan.name || ""; small: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
-            AppText { width: parent.width; text: backend.plan.when || ""; muted: true; small: true }
+            implicitHeight: planBody.implicitHeight + Ui.px(20)
+            radius: Ui.radius - 2
+            color: planHover.hovered ? Ui.hover : Qt.alpha(roles.text, .035)
+            border.color: Ui.line
+            Behavior on color { ColorAnimation { duration: Ui.fast } }
+            Accessible.role: Accessible.Button
+            Accessible.name: backend.plan.name || ""
+            HoverHandler { id: planHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: menu.app.openPlans() }
+            readonly property string initials: {
+                const words = String(backend.plan.name || "").split(/[^A-Za-zÀ-ÿ0-9]+/).filter(w => w.length > 1)
+                return words.slice(0, 2).map(w => w[0].toUpperCase()).join("") || "?"
+            }
+            Column {
+                id: planBody
+                x: Ui.px(10)
+                y: Ui.px(10)
+                width: parent.width - Ui.px(20)
+                spacing: Ui.px(9)
+                Row {
+                    width: parent.width
+                    spacing: Ui.px(10)
+                    Rectangle {
+                        id: badge
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Ui.px(34)
+                        height: width
+                        radius: Ui.px(10)
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: Qt.alpha(roles.accent, .32) }
+                            GradientStop { position: 1; color: Qt.alpha(roles.accent, .16) }
+                        }
+                        border.color: Qt.alpha(roles.accent, .35)
+                        AppText { anchors.centerIn: parent; text: planFoot.initials; font.weight: Font.Bold; font.pixelSize: Ui.caption + 1; color: roles.accent }
+                    }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - badge.width - unfold.width - 2 * parent.spacing
+                        spacing: Ui.px(1)
+                        AppText { width: parent.width; text: backend.plan.name || ""; font.weight: Font.DemiBold; font.pixelSize: Ui.small; elide: Text.ElideRight }
+                        AppText { width: parent.width; text: backend.plan.when || ""; muted: true; font.pixelSize: Ui.caption; elide: Text.ElideRight }
+                    }
+                    Icon { id: unfold; anchors.verticalCenter: parent.verticalCenter; glyph: G.chevronRight; size: Ui.small; color: roles.textMuted; opacity: planHover.hovered ? 1 : .5 }
+                }
+                // The way to the exam, as a line.
+                Rectangle {
+                    visible: backend.plan.hasExam === true
+                    width: parent.width
+                    height: Ui.px(3)
+                    radius: height / 2
+                    color: Qt.alpha(roles.text, .08)
+                    Rectangle { width: parent.width * (backend.plan.elapsed || 0); height: parent.height; radius: height / 2; color: roles.accent }
+                }
+            }
         }
         // Before the notice: the way to the new one, in sight.
-        AppText {
+        Row {
             id: noticeLink
             objectName: "noticeLink"
             visible: menu.named && menu.app.ready && menu.app.planned && !backend.plan.notice && foot.noticeFits
-            width: parent.width
-            leftPadding: Ui.px(8)
-            text: qsTr("Is the notice out?")
-            color: noticeArea.containsMouse ? roles.text : roles.accent
-            small: true
-            MouseArea { id: noticeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: menu.app.askNotice() }
+            leftPadding: Ui.px(10)
+            spacing: Ui.px(7)
+            Icon { anchors.verticalCenter: parent.verticalCenter; glyph: G.flag; size: Ui.small; color: noticeArea.containsMouse ? roles.text : roles.accent }
+            AppText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Is the notice out?")
+                color: noticeArea.containsMouse ? roles.text : roles.accent
+                font.pixelSize: Ui.caption + 1
+                font.weight: Font.Medium
+            }
+            HoverHandler { id: noticeArea; cursorShape: Qt.PointingHandCursor; readonly property bool containsMouse: hovered }
+            TapHandler { onTapped: menu.app.askNotice() }
         }
         Column {
             visible: menu.named && menu.app.ready && !menu.app.planned && foot.planFits

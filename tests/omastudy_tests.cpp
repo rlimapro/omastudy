@@ -21,6 +21,7 @@
 #include "shelf.h"
 #include "notebook.h"
 #include "languagechoice.h"
+#include "mockreader.h"
 #include "reminders.h"
 #include "roles.h"
 #include "theme.h"
@@ -522,6 +523,9 @@ private slots:
         engine.rootContext()->setContextProperty("essays", &essays);
         engine.rootContext()->setContextProperty("notebook", &notebook);
         engine.rootContext()->setContextProperty("shelf", &shelf);
+        ScriptedAgent reader(QFINDTESTDATA("data/import"));
+        MockReader mockReader(&reader, &picker);
+        engine.rootContext()->setContextProperty("mockReader", &mockReader);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -539,16 +543,11 @@ private slots:
         auto panel = [&](const char *name) { return window->findChild<QObject *>(name); };
         auto isOpen = [&](const char *name) { return panel(name)->property("opened").toBool(); };
 
-        // Language, routine, plan. The kind of questions has no default.
+        // Language, routine, plan. The board is optional, and so a name is enough.
         QCOMPARE(screen(), QString("welcome"));
         key(Qt::Key_Return, Qt::ControlModifier);
         key(Qt::Key_Return, Qt::ControlModifier);
         type("BACEN");
-        key(Qt::Key_Return, Qt::ControlModifier);
-        QCOMPARE(screen(), QString("welcome"));
-        key(Qt::Key_Tab);
-        key(Qt::Key_Right);
-        key(Qt::Key_Right);
         key(Qt::Key_Return, Qt::ControlModifier);
         QCOMPARE(screen(), QString("syllabus"));
         QCOMPARE(backend.plan()["options"].toInt(), 5);

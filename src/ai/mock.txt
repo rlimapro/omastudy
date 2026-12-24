@@ -1,0 +1,7 @@
+Abaixo está o texto do resultado de um simulado feito em outra plataforma (o boletim, o gabarito comentado ou o relatório de desempenho), e a lista das disciplinas e assuntos do plano de estudos.
+
+Para cada disciplina do plano que aparece no resultado, diga quantas questões a pessoa acertou, errou e deixou em branco. Use os números do resultado; quando ele só der a nota ou a porcentagem, calcule a partir do número de questões da disciplina no resultado. Uma disciplina do resultado com outro nome conta para a disciplina do plano que for a mesma matéria. Não invente disciplinas que não estão no resultado.
+
+Em "fracos", dê até três assuntos da disciplina, pelos números da lista (o número depois do ponto, em D2.5 é 5), onde a pessoa mais errou, quando o resultado disser o assunto das questões. Se não disser, deixe a lista vazia.
+
+"minutos" é o tempo gasto na prova, se o resultado disser; senão 0. Em "observacao", uma frase curta sobre o que o resultado mostra, em português.

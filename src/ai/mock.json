@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["disciplinas", "minutos", "observacao"],
+  "properties": {
+    "disciplinas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["numero", "certas", "erradas", "brancas", "fracos"],
+        "properties": {
+          "numero": { "type": "integer" },
+          "certas": { "type": "integer" },
+          "erradas": { "type": "integer" },
+          "brancas": { "type": "integer" },
+          "fracos": { "type": "array", "items": { "type": "integer" } }
+        }
+      }
+    },
+    "minutos": { "type": "integer" },
+    "observacao": { "type": "string" }
+  }
+}

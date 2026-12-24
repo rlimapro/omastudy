@@ -42,45 +42,75 @@ Item {
         checked: backend.settings[key]
         onToggled: { backend.set(key, checked); checked = Qt.binding(() => backend.settings[key]) }
     }
-    // A label and what it means on the left, a compact number on the right.
-    component Number_: GridLayout {
+    // A setting as a row: an icon, its name with the explanation behind a
+    // "?", and the number between a minus and a plus.
+    component Number_: RowLayout {
         id: row
         property string label
         property string key
         property string unit: qsTr("min")
-        property string note
+        property string help
+        property string glyph
+        property int step: 1
+        property int low: 0
+        property int high: 999
+        readonly property int value: backend.settings[key] || 0
         Layout.fillWidth: true
-        columns: Ui.narrow ? 1 : 2
-        columnSpacing: Ui.px(20)
-        rowSpacing: Ui.px(6)
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Ui.px(2)
-            AppText { Layout.fillWidth: true; text: row.label; font.weight: Font.Medium; wrapMode: Text.Wrap }
-            AppText { Layout.fillWidth: true; text: row.unit; muted: true; small: true; wrapMode: Text.Wrap }
+        spacing: Ui.px(12)
+        function put(v) { backend.set(key, Math.max(low, Math.min(high, v))) }
+        Rectangle {
+            visible: row.glyph !== ""
+            implicitWidth: Ui.px(32); implicitHeight: implicitWidth; radius: Ui.corner
+            color: Qt.alpha(roles.text, .06)
+            Icon { anchors.centerIn: parent; glyph: row.glyph; size: Ui.base; color: roles.textMuted }
         }
-        ColumnLayout {
-            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-            spacing: Ui.px(3)
-            AppField {
-                Layout.alignment: Qt.AlignRight
-                implicitWidth: Ui.px(72)
-                horizontalAlignment: TextInput.AlignHCenter
-                text: backend.settings[row.key]
-                validator: IntValidator { bottom: 0; top: 999 }
-                Accessible.name: row.label
-                onActiveFocusChanged: if (!activeFocus && !acceptableInput) text = Qt.binding(() => backend.settings[row.key])
-                onEditingFinished: { backend.set(row.key, Number(text)); text = Qt.binding(() => backend.settings[row.key]) }
+        AppText { text: row.label; font.weight: Font.Medium }
+        HelpTip { visible: row.help !== ""; title: row.label; body: row.help }
+        Item { Layout.fillWidth: true }
+        Rectangle {
+            implicitWidth: stepRow.implicitWidth + Ui.px(8)
+            implicitHeight: Ui.px(38)
+            radius: height / 2
+            color: Ui.sunken
+            border.color: field.activeFocus ? roles.accent : Ui.line
+            Row {
+                id: stepRow
+                anchors.centerIn: parent
+                spacing: 0
+                AppButton { quiet: true; glyph: G.minus; focusPolicy: Qt.NoFocus; enabled: row.value > row.low; Accessible.name: qsTr("Less"); onClicked: row.put(row.value - row.step); anchors.verticalCenter: parent.verticalCenter }
+                TextInput {
+                    id: field
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Ui.px(44)
+                    horizontalAlignment: TextInput.AlignHCenter
+                    text: row.value
+                    color: roles.text
+                    selectionColor: Qt.alpha(roles.accent, .4)
+                    font.family: Ui.family
+                    font.pixelSize: Ui.base + 1
+                    font.weight: Font.DemiBold
+                    font.features: { "tnum": 1 }
+                    validator: IntValidator { bottom: 0; top: 999 }
+                    selectByMouse: true
+                    activeFocusOnTab: true
+                    Accessible.name: row.label
+                    onActiveFocusChanged: { if (activeFocus) selectAll(); else if (!acceptableInput) text = Qt.binding(() => row.value) }
+                    onEditingFinished: { row.put(Number(text)); text = Qt.binding(() => row.value) }
+                }
+                AppText { anchors.verticalCenter: parent.verticalCenter; width: Ui.px(row.unit.length > 2 ? 62 : 24); text: row.unit; muted: true; font.pixelSize: Ui.caption; elide: Text.ElideRight }
+                AppButton { quiet: true; glyph: G.plus; focusPolicy: Qt.NoFocus; enabled: row.value < row.high; Accessible.name: qsTr("More"); onClicked: row.put(row.value + row.step); anchors.verticalCenter: parent.verticalCenter }
             }
-            AppText { visible: text !== ""; Layout.alignment: Qt.AlignRight; text: row.note; muted: true; font.pixelSize: Ui.caption }
         }
     }
     component Note_: AppText { Layout.fillWidth: true; Layout.leftMargin: Ui.px(46); Layout.topMargin: -Ui.px(10); muted: true; small: true; wrapMode: Text.Wrap }
 
     component Limited: Number_ {
         id: limited
+        property string about
         readonly property var limits: backend.settingLimits(key)
-        note: qsTr("%1 to %2, usually %3").arg(limits.low).arg(limits.high).arg(limits.standard)
+        low: limits.low || 0
+        high: limits.high || 999
+        help: about + "\n\n" + qsTr("%1 to %2, usually %3").arg(limits.low).arg(limits.high).arg(limits.standard)
     }
     readonly property bool adjusted: ["subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "baseMinutes", "baseCounts", "finalDays", "keepGoal"]
                                          .some(key => backend.settings[key] !== backend.settingLimits(key).standard)
@@ -141,25 +171,37 @@ Item {
             Part {
                 title: qsTr("Planning")
                 glyph: G.target
-                AppText { Layout.fillWidth: true; text: qsTr("The usual values are a good start. Change one at a time, after a week or so. The next days follow at once; for today, use Ctrl+R in Today."); muted: true; small: true; wrapMode: Text.Wrap }
-                Limited { label: qsTr("Subjects"); key: "subjectsPerDay"; unit: qsTr("a day, reviews aside") }
-                Limited { label: qsTr("Hard subject"); key: "weakFocuses"; unit: qsTr("focuses a day at most, if your level is up to 2") }
-                Limited { label: qsTr("Reviews"); key: "reviewPercent"; unit: qsTr("% of a normal day at most") }
-                Limited { label: qsTr("Theory"); key: "hardTheory"; unit: qsTr("min for a hard topic, half for a middling one") }
-                Limited { label: qsTr("Practice"); key: "practice"; unit: qsTr("min of questions before a topic's first review") }
-                Limited { label: qsTr("Recall"); key: "recallPercent"; unit: qsTr("% to remember at each review. More means more reviews") }
-                Limited { label: qsTr("Foundation"); key: "baseMinutes"; unit: qsTr("min of lessons a week, when you have a track") }
-                Switch_ { key: "baseCounts"; text: qsTr("Count the lessons as study of the syllabus"); Layout.fillWidth: true }
-                Note_ { text: qsTr("Off, they come on top of the hours of the day and stay out of the totals. Any study keeps the streak."); muted: true; small: true; wrapMode: Text.Wrap }
-                Limited { label: qsTr("Final stretch"); key: "finalDays"; unit: qsTr("days without new topics before the exam, at most a quarter of the plan") }
-                Switch_ { key: "keepGoal"; text: qsTr("While another exam has the focus, keep the reviews of the final goal"); Layout.fillWidth: true }
-                Note_ { text: qsTr("They take only the room the other reviews leave, one focus at most on a common day, and none in the final stretch."); muted: true; small: true; wrapMode: Text.Wrap }
-                AppButton { visible: page.adjusted; text: qsTr("Back to the usual values"); onClicked: backend.resetPlanning() }
+                about: qsTr("The usual values are a good start.")
+                Limited { label: qsTr("Subjects"); glyph: G.syllabus; key: "subjectsPerDay"; unit: qsTr("a day"); about: qsTr("How many subjects a day, reviews aside.") }
+                Limited { label: qsTr("Hard subject"); glyph: G.bolt; key: "weakFocuses"; unit: qsTr("focuses"); about: qsTr("Focuses a day at most for a subject whose level is up to 2.") }
+                Limited { label: qsTr("Reviews"); glyph: G.refresh; key: "reviewPercent"; unit: "%"; step: 5; about: qsTr("The most of a normal day reviews can take.") }
+                Limited { label: qsTr("Theory"); glyph: G.document; key: "hardTheory"; step: 5; about: qsTr("Minutes of theory for a hard topic; half for a middling one.") }
+                Limited { label: qsTr("Practice"); glyph: G.check; key: "practice"; step: 5; about: qsTr("Minutes of questions before a topic's first review.") }
+                Limited { label: qsTr("Recall"); glyph: G.bulb; key: "recallPercent"; unit: "%"; about: qsTr("How much to remember at each review. More means more reviews.") }
+                Limited { label: qsTr("Final stretch"); glyph: G.flag; key: "finalDays"; unit: qsTr("days"); about: qsTr("Days without new topics before the exam, at most a quarter of the plan.") }
+                Limited { label: qsTr("Foundation"); glyph: G.school; key: "baseMinutes"; step: 15; unit: qsTr("min/week"); about: qsTr("Minutes of lessons a week, when you have a track.") }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Ui.px(6)
+                    Switch_ { key: "baseCounts"; text: qsTr("Count the lessons as study of the syllabus") }
+                    HelpTip { body: qsTr("Off, they come on top of the hours of the day and stay out of the totals. Any study keeps the streak.") }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Ui.px(6)
+                    Switch_ { key: "keepGoal"; text: qsTr("Keep the final goal's reviews") }
+                    HelpTip { body: qsTr("While another exam has the focus, the reviews of the final goal take only the room the other reviews leave, one focus at most on a common day, and none in the final stretch.") }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    AppText { Layout.fillWidth: true; text: qsTr("Change one at a time, after a week or so. For today, use Plan today again."); muted: true; font.pixelSize: Ui.caption; wrapMode: Text.Wrap }
+                    AppButton { visible: page.adjusted; quiet: true; glyph: G.refresh; text: qsTr("Back to the usual values"); onClicked: backend.resetPlanning() }
+                }
             }
 
             Part {
                 title: qsTr("Pomodoro")
-                glyph: G.clock
+                glyph: G.timer
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Ui.px(20)
@@ -171,10 +213,64 @@ Item {
                         onPicked: v => backend.set("pomodoro", v)
                     }
                 }
-                Number_ { label: qsTr("Focus"); key: "focus" }
-                Number_ { label: qsTr("Break"); key: "break" }
-                Number_ { label: qsTr("Long break"); key: "longBreak" }
-                Number_ { label: qsTr("Long break every"); key: "longEvery"; unit: qsTr("focuses") }
+                // One round of focuses and breaks, to scale.
+                ColumnLayout {
+                    visible: backend.settings.pomodoro === true
+                    Layout.fillWidth: true
+                    spacing: Ui.px(8)
+                    readonly property int every: Math.max(1, backend.settings.longEvery || 4)
+                    readonly property var blocks: {
+                        const out = []
+                        for (let i = 0; i < every; ++i) {
+                            out.push({ kind: "focus", min: backend.settings.focus || 25 })
+                            out.push({ kind: i === every - 1 ? "long" : "break", min: i === every - 1 ? (backend.settings.longBreak || 15) : (backend.settings["break"] || 5) })
+                        }
+                        return out
+                    }
+                    readonly property int total: blocks.reduce((sum, b) => sum + b.min, 0)
+                    id: round
+                    Row {
+                        Layout.fillWidth: true
+                        height: Ui.px(30)
+                        spacing: Ui.px(3)
+                        Repeater {
+                            model: round.blocks
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: Math.max(Ui.px(6), (round.width - (round.blocks.length - 1) * Ui.px(3)) * modelData.min / round.total)
+                                height: parent.height
+                                radius: Ui.px(6)
+                                color: modelData.kind === "focus" ? Qt.alpha(roles.accent, .75) : modelData.kind === "long" ? Qt.alpha(roles.success, .55) : Qt.alpha(roles.success, .3)
+                                AppText { anchors.centerIn: parent; visible: parent.width > implicitWidth + Ui.px(8); text: parent.modelData.min; font.pixelSize: Ui.caption; font.weight: Font.DemiBold; color: parent.modelData.kind === "focus" ? roles.onAccent : roles.text }
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(14)
+                        Repeater {
+                            model: [[Qt.alpha(roles.accent, .75), qsTr("Focus")], [Qt.alpha(roles.success, .3), qsTr("Break")], [Qt.alpha(roles.success, .55), qsTr("Long break")]]
+                            delegate: Row {
+                                required property var modelData
+                                spacing: Ui.px(6)
+                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: Ui.px(10); height: width; radius: 3; color: parent.modelData[0] }
+                                AppText { anchors.verticalCenter: parent.verticalCenter; text: parent.modelData[1]; font.pixelSize: Ui.caption; muted: true }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                        AppText { text: qsTr("A round: %1 min").arg(round.total); font.pixelSize: Ui.caption; muted: true }
+                    }
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: Ui.narrow ? 1 : 2
+                    columnSpacing: Ui.px(28)
+                    rowSpacing: Ui.px(14)
+                    Number_ { label: qsTr("Focus"); glyph: G.target; key: "focus"; low: 5; high: 120; step: 5 }
+                    Number_ { label: qsTr("Break"); glyph: G.coffee; key: "break"; low: 1; high: 30 }
+                    Number_ { label: qsTr("Long break"); glyph: G.coffee; key: "longBreak"; low: 5; high: 60; step: 5 }
+                    Number_ { label: qsTr("Long break every"); glyph: G.refresh; key: "longEvery"; unit: qsTr("focuses"); low: 2; high: 8 }
+                }
                 Switch_ { key: "autoBreak"; text: qsTr("Breaks start by themselves"); Layout.fillWidth: true }
                 Switch_ { key: "autoFocus"; text: qsTr("Focuses start by themselves"); Layout.fillWidth: true }
             }

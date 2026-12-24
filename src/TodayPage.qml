@@ -255,13 +255,39 @@ Item {
                     spacing: Ui.px(10)
                     hoverable: true
                     onClicked: page.app.go("trail")
-                    SectionHead { title: backend.cycle.title || ""; detail: backend.cycle.count || "" }
-                    CycleRuler {
+                    RowLayout {
                         Layout.fillWidth: true
-                        segments: backend.cycle.segments || []
-                        onClicked: page.app.go("trail")
+                        spacing: Ui.px(6)
+                        AppText { text: backend.cycle.title || ""; font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                        HelpTip {
+                            title: qsTr("The study cycle")
+                            body: qsTr("A round goes once through every subject, giving more focuses to the heavier and harder ones. Each arc of the ring is one subject's turn, as long as its focuses; it fills as you study. When the ring closes, the next round begins.")
+                        }
+                        Item { Layout.fillWidth: true }
                     }
-                    AppText { Layout.fillWidth: true; text: backend.cycle.next || ""; visible: text !== ""; muted: true; small: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(16)
+                        CycleRing { segments: backend.cycle.segments || []; Layout.alignment: Qt.AlignTop }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: Ui.px(10)
+                            readonly property var todays: [...new Set((backend.cycle.segments || []).filter(s => s.state === "today").map(s => s.subject))]
+                            ColumnLayout {
+                                visible: parent.todays.length > 0
+                                spacing: Ui.px(2)
+                                AppText { text: qsTr("Today"); font.pixelSize: Ui.caption; font.weight: Font.DemiBold; color: roles.accent }
+                                AppText { Layout.fillWidth: true; text: parent.parent.todays.join(", "); small: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
+                            }
+                            ColumnLayout {
+                                visible: (backend.cycle.upcoming || "") !== ""
+                                spacing: Ui.px(2)
+                                AppText { text: qsTr("Then"); font.pixelSize: Ui.caption; font.weight: Font.DemiBold; muted: true }
+                                AppText { Layout.fillWidth: true; text: backend.cycle.upcoming || ""; small: true; muted: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
+                            }
+                        }
+                    }
                 }
                 Card {
                     width: parent.width

@@ -9,6 +9,17 @@ Item {
     property var form: ({})
     property var answers: ({})   // subject: { correct, wrong, blank, weak: [] }
     property bool asked: false
+    property string note        // what Claude said of an imported result
+    Connections {
+        target: mockReader
+        function onRead(found, minutes, note) {
+            page.answers = Object.assign({}, page.answers, found)
+            backend.setState("mockDraft", { task: page.form.task, date: backend.today.date, answers: page.answers })
+            if (minutes > 0)
+                time.text = minutes
+            page.note = note
+        }
+    }
     readonly property var subjects: form.subjects || []
     readonly property bool started: backend.timer.active && form.task > 0 && backend.timer.taskId === form.task
     readonly property var results: subjects.map(s => Object.assign({ subject: s.subject, topics: s.topics, correct: 0, wrong: 0, blank: 0, weak: [] }, answers[s.subject] || {}))
@@ -25,6 +36,7 @@ Item {
         const draft = backend.state("mockDraft") || {}
         answers = draft.task === task && draft.date === backend.today.date ? draft.answers || {} : {}
         form = fresh
+        note = ""
         time.text = fresh.minutes
         asked = false
         return true
@@ -97,6 +109,37 @@ Item {
                 AppButton { visible: page.started; glyph: backend.timer.paused ? G.play : G.pause; text: backend.timer.paused ? qsTr("Resume") : qsTr("Pause"); onClicked: backend.timer.toggle() }
                 AppButton { quiet: true; glyph: G.document; text: qsTr("Copy the list"); key: "Ctrl+C"; onClicked: page.copy() }
                 AppButton { visible: page.form.task > 0 && !backend.timer.active; primary: !page.answered; glyph: G.play; text: qsTr("Start the clock"); onClicked: backend.startTask(page.form.task) }
+            }
+
+            // A mock exam taken elsewhere: its result, read by Claude, fills
+            // the form below, to check before saving.
+            Card {
+                Layout.fillWidth: true
+                padding: Ui.px(18)
+                spacing: Ui.px(10)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Ui.px(14)
+                    Rectangle {
+                        implicitWidth: Ui.px(40); implicitHeight: implicitWidth; radius: Ui.corner + 2
+                        color: Qt.alpha(roles.accent, .12)
+                        Icon { anchors.centerIn: parent; glyph: G.upload; size: Ui.base + 2; color: roles.accent }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(2)
+                        RowLayout {
+                            spacing: Ui.px(6)
+                            AppText { text: qsTr("Took it on another site?"); font.weight: Font.DemiBold }
+                            HelpTip { body: qsTr("Choose the PDF of the result: the report, or the answer sheet with the topics. It is read here, and only its text goes to Claude, who fills in the right, wrong and blank of each subject and marks the topics that went worst, to be reviewed sooner. Check them before saving.") }
+                        }
+                        AppText { Layout.fillWidth: true; text: page.note || qsTr("Import its result and the form fills itself."); muted: page.note === ""; small: true; wrapMode: Text.Wrap }
+                    }
+                    AppButton { visible: !mockReader.busy; primary: !page.answered; glyph: G.pdf; text: qsTr("Import the result"); onClicked: mockReader.choose(page.subjects) }
+                    AppButton { visible: mockReader.busy; text: qsTr("Cancel"); onClicked: mockReader.cancel() }
+                }
+                Loading { Layout.fillWidth: true; visible: running; running: mockReader.busy; kind: "mock-read"; guess: 40; name: qsTr("Claude is reading the result") }
+                AppText { Layout.fillWidth: true; visible: mockReader.problem !== ""; text: mockReader.problem; color: roles.danger; small: true; wrapMode: Text.Wrap }
             }
 
             Repeater {

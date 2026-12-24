@@ -319,7 +319,7 @@ void Backend::buildCycle() {
     m_cycleView = {{"number", endNumber}, {"title", tr("Cycle %1").arg(endNumber)}, {"done", done}, {"total", total},
                    {"count", tr("%1 of %2 focuses").arg(done).arg(total)}, {"text", text}, {"because", because}, {"segments", segments},
                    {"finished", tr("%Ln turns done", "", finished)},
-                   {"next", next.isEmpty() ? QString() : tr("After today: %1").arg(next.join(", "))}};
+                   {"next", next.isEmpty() ? QString() : tr("After today: %1").arg(next.join(", "))}, {"upcoming", QLocale().createSeparatedList(next)}};
 
     // The days ahead: subjects for a week, then only what is certain.
     auto addDay = [&](Day day, DayKind kind, int focuses, const QString &count, const QStringList &subjects, int reviews, const QString &note) {
@@ -359,7 +359,7 @@ void Backend::buildCycle() {
     buildTrail();
 
     const Row plan = m_db->row("SELECT * FROM plans WHERE id = ?", {m_plan});
-    m_planView = {{"id", m_plan}, {"name", plan["name"]}, {"start", plan["start_on"]}, {"exam", plan["exam_on"].toString()}, {"hasExam", state.exam != NoDay}, {"notice", plan["notice_out"].toBool()}, {"minutes", plan["exam_minutes"].toInt()},
+    m_planView = {{"id", m_plan}, {"name", plan["name"]}, {"start", plan["start_on"]}, {"exam", plan["exam_on"].toString()}, {"hasExam", state.exam != NoDay}, {"notice", plan["notice_out"].toBool()}, {"board", plan["board_name"].toString()}, {"minutes", plan["exam_minutes"].toInt()},
                   {"penalty", -m_db->value("SELECT points_wrong FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toDouble()},
                   {"options", m_db->value("SELECT option_count FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toInt()}};
     QVariantList essays;
@@ -373,6 +373,8 @@ void Backend::buildCycle() {
     if (state.exam != NoDay) {
         const int left = state.exam - now;
         when = left > 0 ? tr("exam in %Ln days", "", left) : left == 0 ? tr("exam today") : tr("exam done");
+        m_planView["daysLeft"] = std::max(0, left);
+        m_planView["elapsed"] = state.exam > state.start ? std::clamp(double(now - state.start) / (state.exam - state.start), 0., 1.) : 0.;
         const Phase p = phase(state, now);
         fase = p == Phase::Final ? tr("final stretch") : p == Phase::Last || p == Phase::Eve ? tr("last week") : QString();
         const int stretch = std::min(state.config.finalDays, (state.exam - state.start) / 4);
@@ -593,6 +595,7 @@ void Backend::buildTopicRows() {
             else if (state.depth.value(t, Depth::Complete) == Depth::Out && !topic.memory)
                 marks = {tr("out until the exam")};
             rows << QVariantMap{{"key", "topic" + QString::number(topic.id)}, {"topic", topic.id}, {"name", m_loaded.topics[t].name}, {"status", marks.join(", ")}, {"place", topic.learn > 0 ? place : 0},
+                                {"state", topic.subject != subject ? "elsewhere" : QStringList{"new", "studying", "reviewing", "mastered"}[int(status(topic))]},
                                 {"level", m_loaded.topics[t].level}, {"ownLevel", m_loaded.topics[t].ownLevel}};
         }
         m_syllabusView["ordered"] = ordered;
@@ -721,7 +724,7 @@ void Backend::buildProgress() {
     // The score the exam would give today: each subject's questions at the
     // rate of the last 30 days, with the exam's points and penalty.
     double got = 0, ceiling = 0;
-    int counted = 0, all = 0;
+    int practised = 0, all = 0;
     QStringList missing;
     for (const Row &row : m_db->rows("SELECT ps.label, ps.subject_id, COALESCE(ps.question_count, 0) AS q, COALESCE(ps.points_right, e.points_right, 1) AS r, "
                                      "COALESCE(e.points_wrong, 0) AS w FROM plan_subjects ps LEFT JOIN exam_parts e ON e.id = ps.exam_part_id "
@@ -739,11 +742,11 @@ void Backend::buildProgress() {
         }
         const double p = rate["c"].toDouble() / rate["n"].toInt();
         got += q * (p * row["r"].toDouble() + (1 - p) * row["w"].toDouble());
-        counted += q;
+        practised += q;
     }
     QVariantMap estimate;
-    if (ceiling > 0 && counted * 2 >= all) {
-        got = qMax(0., got * all / counted);  // the subjects not practised yet, at the same rate
+    if (ceiling > 0 && practised * 2 >= all) {
+        got = qMax(0., got * all / practised);  // the subjects not practised yet, at the same rate
         estimate = {{"points", QLocale().toString(got, 'f', 1)}, {"most", QLocale().toString(ceiling, 'g', 4)}, {"share", got / ceiling},
                     {"text", missing.isEmpty() ? tr("At your rate of the last 30 days, with the exam's points and penalty.")
                                                : tr("At your rate of the last 30 days. Not practised enough yet: %1.").arg(QLocale().createSeparatedList(missing))}};
@@ -774,7 +777,66 @@ void Backend::buildProgress() {
     }
 
     const int questions = m_db->value("SELECT COALESCE(SUM(correct_count + wrong_count + blank_count), 0) FROM question_results").toInt();
-    m_progressView = {{"cells", cells}, {"months", months}, {"hours", hours < 60 ? duration(hours) : tr("%1h").arg(QLocale().toString(hours / 60))}, {"questions", QLocale().toString(questions)},
+
+    // The syllabus: how much of it has been seen, and when all of it will be
+    // at the pace of the last four weeks.
+    QVariantMap syllabus;
+    if (m_plan && !m_loaded.state.topics.isEmpty()) {
+        int counts[4] = {0, 0, 0, 0};
+        for (const Topic &topic : m_loaded.state.topics)
+            ++counts[int(planner::status(topic))];
+        const int total = int(m_loaded.state.topics.size()), fresh = counts[int(Status::New)];
+        const int recent = m_db->value("SELECT COUNT(*) FROM (SELECT topic_id, MIN(study_on) AS first FROM sessions WHERE topic_id IS NOT NULL GROUP BY topic_id) WHERE first > ?",
+                                       {today.addDays(-28).toString(Qt::ISODate)}).toInt();
+        QString pace;
+        if (fresh == 0)
+            pace = tr("Every topic has been seen.");
+        else if (recent > 0) {
+            const QDate done = today.addDays(qCeil(fresh * 28. / recent));
+            pace = tr("At %1 new topics a week, all of it seen by %2.").arg(QLocale().toString(recent / 4., 'f', recent % 4 ? 1 : 0), QLocale().toString(done, tr("MMMM d")));
+            if (m_loaded.state.exam != NoDay && done.toJulianDay() > m_loaded.state.exam)
+                pace += " " + tr("That is after the exam.");
+        } else
+            pace = tr("No new topic in the last four weeks.");
+        syllabus = {{"total", total}, {"seen", total - fresh}, {"mastered", counts[int(Status::Mastered)]}, {"reviewing", counts[int(Status::Reviewing)]},
+                    {"studying", counts[int(Status::Studying)]}, {"new", fresh}, {"share", double(total - fresh) / total}, {"pace", pace},
+                    {"late", m_loaded.state.exam != NoDay && recent > 0 && today.addDays(qCeil(fresh * 28. / recent)).toJulianDay() > m_loaded.state.exam}};
+    }
+
+    // Hours by week, the last eight, against what was planned.
+    QVariantList weeks;
+    double weekMost = 1;
+    const QDate monday = today.addDays(1 - today.dayOfWeek());
+    for (int w = 7; w >= 0; --w) {
+        const QDate from = monday.addDays(-7 * w), to = from.addDays(6);
+        const int done = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on BETWEEN ? AND ? AND " + counted(),
+                                     {from.toString(Qt::ISODate), to.toString(Qt::ISODate)}).toInt();
+        const int planned = m_db->value("SELECT COALESCE(SUM(planned_focus_count), 0) FROM study_days WHERE day_on BETWEEN ? AND ?",
+                                        {from.toString(Qt::ISODate), to.toString(Qt::ISODate)}).toInt() * m_settings.study.focusMin;
+        weekMost = std::max({weekMost, double(done), double(planned)});
+        weeks << QVariantMap{{"label", QLocale().toString(from, tr("d/M"))}, {"done", done}, {"planned", planned}, {"text", duration(done)}, {"current", w == 0}};
+    }
+    for (QVariant &value : weeks) {
+        QVariantMap one = value.toMap();
+        one["doneShare"] = one["done"].toDouble() / weekMost;
+        one["plannedShare"] = one["planned"].toDouble() / weekMost;
+        value = one;
+    }
+
+    // How much of what was planned in the last 30 days was done.
+    const int plannedMonth = m_db->value("SELECT COALESCE(SUM(planned_focus_count), 0) FROM study_days WHERE day_on >= ? AND day_on < ?",
+                                         {today.addDays(-30).toString(Qt::ISODate), today.toString(Qt::ISODate)}).toInt() * m_settings.study.focusMin;
+    const int doneMonth = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on >= ? AND study_on < ? AND " + counted(),
+                                      {today.addDays(-30).toString(Qt::ISODate), today.toString(Qt::ISODate)}).toInt();
+    const QVariantMap kept = plannedMonth > 0 ? QVariantMap{{"share", std::min(1., double(doneMonth) / plannedMonth)}, {"text", tr("%1 of %2 planned").arg(duration(doneMonth), duration(plannedMonth))}}
+                                              : QVariantMap();
+    // Reviews: what is due, and how the last 30 days of them went.
+    const int due = m_db->value("SELECT COUNT(*) FROM topic_memory WHERE due_on <= ?", {today.toString(Qt::ISODate)}).toInt();
+    const Row reviewed = m_db->row("SELECT COUNT(*) AS n, SUM(rating >= 3) AS good FROM reviews WHERE reviewed_on > ?", {today.addDays(-30).toString(Qt::ISODate)});
+    const QVariantMap reviews{{"due", due}, {"done", reviewed["n"].toInt()},
+                              {"recall", reviewed["n"].toInt() ? QVariant(qRound(100. * reviewed["good"].toInt() / reviewed["n"].toInt())) : QVariant()}};
+
+    m_progressView = {{"syllabus", syllabus}, {"weeks", weeks}, {"kept", kept}, {"reviews", reviews}, {"cells", cells}, {"months", months}, {"hours", hours < 60 ? duration(hours) : tr("%1h").arg(QLocale().toString(hours / 60))}, {"questions", QLocale().toString(questions)},
                       {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"bestDays", best},
                       {"freezes", freezes}, {"mostFreezes", MostFreezes}, {"week", week}, {"nextMilestone", next}, {"todayMinutes", todayMinutes},
                       {"streakGoal", StreakMinutes}, {"litToday", todayMinutes >= StreakMinutes}, {"estimate", estimate}, {"subjects", subjects}, {"empty", minutes.isEmpty()},

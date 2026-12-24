@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Templates as T
 import QtQuick.Controls.Basic
 
 ApplicationWindow {
@@ -436,6 +437,15 @@ ApplicationWindow {
     Key { sequence: "Left"; onActivated: win.sideways(Qt.application.layoutDirection === Qt.RightToLeft ? 1 : -1) }
     Key { sequence: "Right"; onActivated: win.sideways(Qt.application.layoutDirection === Qt.RightToLeft ? -1 : 1) }
     Key { sequence: "?"; onActivated: shortcutsPanel.open() }
+    // A notice being read, or read and waiting, is where the window goes back
+    // to: coming from its notification, the start screen would offer to import
+    // it again.
+    readonly property bool reading: importer.step !== "idle" && importer.step !== "consent"
+    onActiveChanged: if (active && ready && reading && !planned && shown !== "import") push("import")
+    Connections {
+        target: importer
+        function onChanged() { if (!win.active && win.ready && win.reading && !win.planned && win.shown !== "import") win.push("import") }
+    }
     Key { sequence: "I"; onActivated: win.push("import") }
     Key { sequence: "Ctrl+Z"; onActivated: win.shown === "import" ? importer.undo() : backend.undo() }
     Key { sequence: "Ctrl+Shift+Z"; onActivated: backend.redo() }
@@ -798,31 +808,109 @@ ApplicationWindow {
             }
         }
 
+        // The screen's actions, as a small floating dock: the first few with
+        // their icons, the rest behind "More".
         Item {
             id: footer
-            visible: win.ready && !Ui.low
+            visible: win.ready && !Ui.low && actions.length > 0
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: pane.horizontalCenter
             width: body.width
-            height: visible ? Ui.px(56) : 0
-            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.leftMargin: Ui.margin; anchors.rightMargin: Ui.margin; height: 1; color: Ui.line }
-            Row {
-                anchors.left: parent.left
-                anchors.leftMargin: Ui.margin - Ui.px(8)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.px(4)
-                Repeater {
-                    // Not what a button on the page already offers.
-                    model: (win.screenKeys[win.shown] || []).filter(k => !(win.offered[win.shown] || []).includes(k.key)).slice(0, Ui.wide ? 5 : Ui.narrow ? 2 : 4)
-                    delegate: AppButton {
-                        required property var modelData
-                        focusPolicy: Qt.NoFocus
-                        quiet: true
-                        key: modelData.key
-                        text: modelData.text
-                        onClicked: modelData.run()
+            height: win.ready && !Ui.low ? Ui.px(60) : 0
+            // Not what a button on the page already offers.
+            readonly property var actions: (win.screenKeys[win.shown] || []).filter(k => !(win.offered[win.shown] || []).includes(k.key))
+            readonly property int room: Ui.wide ? 4 : Ui.narrow ? 2 : 3
+            readonly property var first: actions.length > room + 1 ? actions.slice(0, room) : actions
+            readonly property var rest: actions.length > room + 1 ? actions.slice(room) : []
+            function glyphFor(key) {
+                return ({ "D": G.eye, "R": G.edit, "A": G.calendar, "T": G.swap, "X": G.skip, "H": G.clock, "M": G.materials, "F": G.flag,
+                          "Enter": G.chevronRight, "N": G.plus, "Shift+N": G.plus, "E": G.edit, "Del": G.remove, "O": G.open, "I": G.pdf, "S": G.flag,
+                          "U": G.alert, "Ctrl+Enter": G.check, "/": G.search, "Ctrl+R": G.refresh, "Ctrl+V": G.document, "B": G.school, "C": G.tune,
+                          "+ -": G.balance, "Shift+↑/↓": G.swap, "Shift+←/→": G.calendar, "←/→ ↑/↓": G.calendar, "Ctrl+C": G.document, "P": G.play,
+                          "Space": G.play, "L": G.link, "G": G.sparkle, "K": G.check, "Ctrl+Z": G.back })[key] || G.chevronRight
+            }
+            Rectangle {
+                id: dock
+                anchors.centerIn: parent
+                width: dockRow.implicitWidth + Ui.px(12)
+                height: Ui.px(44)
+                radius: height / 2
+                color: Qt.tint(roles.background, Qt.alpha(roles.text, .06))
+                border.color: Ui.lineStrong
+                Row {
+                    id: dockRow
+                    anchors.centerIn: parent
+                    spacing: Ui.px(2)
+                    Repeater {
+                        model: footer.first
+                        delegate: DockButton { required property var modelData; glyph: footer.glyphFor(modelData.key); text: modelData.text; onClicked: modelData.run() }
+                    }
+                    Rectangle { visible: footer.rest.length > 0; width: 1; height: Ui.px(22); anchors.verticalCenter: parent.verticalCenter; color: Ui.line }
+                    DockButton {
+                        id: moreButton
+                        visible: footer.rest.length > 0
+                        glyph: G.dots
+                        text: qsTr("More")
+                        onClicked: moreMenu.opened ? moreMenu.close() : moreMenu.open()
+                        T.Popup {
+                            id: moreMenu
+                            y: -height - Ui.px(10)
+                            x: Math.round(moreButton.width / 2 - width / 2)
+                            width: Ui.px(260)
+                            padding: Ui.px(6)
+                            implicitHeight: moreColumn.implicitHeight + topPadding + bottomPadding
+                            closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
+                            enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.fast; easing.type: Easing.OutCubic } }
+                            background: Rectangle { color: Qt.tint(roles.background, Qt.alpha(roles.text, .07)); border.color: Ui.lineStrong; radius: Ui.radius }
+                            contentItem: Column {
+                                id: moreColumn
+                                Repeater {
+                                    model: footer.rest
+                                    delegate: Rectangle {
+                                        id: entry
+                                        required property var modelData
+                                        width: moreColumn.width
+                                        height: Ui.px(36)
+                                        radius: Ui.radius - 6
+                                        color: entryHover.hovered ? Ui.hover : "transparent"
+                                        HoverHandler { id: entryHover; cursorShape: Qt.PointingHandCursor }
+                                        TapHandler { onTapped: { moreMenu.close(); entry.modelData.run() } }
+                                        Row {
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: Ui.px(10)
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            spacing: Ui.px(10)
+                                            Icon { anchors.verticalCenter: parent.verticalCenter; glyph: footer.glyphFor(entry.modelData.key); size: Ui.base; color: roles.textMuted }
+                                            AppText { anchors.verticalCenter: parent.verticalCenter; text: entry.modelData.text; small: true }
+                                        }
+                                        AppText { anchors.right: parent.right; anchors.rightMargin: Ui.px(10); anchors.verticalCenter: parent.verticalCenter; text: entry.modelData.key; muted: true; font.pixelSize: Ui.caption }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+            }
+        }
+    }
+
+    component DockButton: T.AbstractButton {
+        id: dockButton
+        property string glyph
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: true
+        implicitHeight: Ui.px(34)
+        implicitWidth: dockContent.implicitWidth + Ui.px(24)
+        scale: pressed ? .96 : 1
+        Behavior on scale { NumberAnimation { duration: Ui.fast } }
+        background: Rectangle { radius: height / 2; color: dockButton.hovered ? Ui.hover : "transparent"; Behavior on color { ColorAnimation { duration: Ui.fast } } }
+        contentItem: Item {
+            Row {
+                id: dockContent
+                anchors.centerIn: parent
+                spacing: Ui.px(7)
+                Icon { anchors.verticalCenter: parent.verticalCenter; glyph: dockButton.glyph; size: Ui.base; color: dockButton.hovered ? roles.text : roles.textMuted }
+                AppText { anchors.verticalCenter: parent.verticalCenter; text: dockButton.text; small: true; font.weight: Font.Medium; color: dockButton.hovered ? roles.text : roles.textMuted }
             }
         }
     }

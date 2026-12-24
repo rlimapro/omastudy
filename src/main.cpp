@@ -5,6 +5,7 @@
 #include <QDBusConnection>
 #include <QFont>
 #include <QGuiApplication>
+#include <QStyleHints>
 #include <QIcon>
 #include <QKeySequence>
 #include <QProcess>
@@ -24,6 +25,7 @@
 #include "notifier.h"
 #include "essays.h"
 #include "importer.h"
+#include "mockreader.h"
 #include "notebook.h"
 #include "portalfilepicker.h"
 #include "shelf.h"
@@ -95,6 +97,10 @@ int main(int argc, char *argv[]) {
     if (windowless)
         qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
+    // Qt moves 24 px a line and 3 lines a notch, which feels heavy next to a
+    // browser; 5 lines is about what a web page moves.
+    if (QGuiApplication::styleHints()->wheelScrollLines() < 5)
+        QGuiApplication::styleHints()->setWheelScrollLines(5);
     app.setApplicationName("omastudy");
     app.setApplicationVersion("0.1.0");
 
@@ -179,6 +185,10 @@ int main(int argc, char *argv[]) {
     Shelf shelf(&backend, shelfAgents, &picker, clock);
     QObject::connect(&translator, &Translator::changed, &shelf, &Shelf::refresh);
 
+    Agent mockAgent;
+    ScriptedAgent scriptedMock(scripted);
+    MockReader mockReader(look ? static_cast<Agent *>(&scriptedMock) : &mockAgent, &picker);
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
@@ -187,6 +197,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("language", &language);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("importer", &importer);
+    engine.rootContext()->setContextProperty("mockReader", &mockReader);
     engine.rootContext()->setContextProperty("essays", &essays);
     engine.rootContext()->setContextProperty("notebook", &notebook);
     engine.rootContext()->setContextProperty("shelf", &shelf);

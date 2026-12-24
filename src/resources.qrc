@@ -9,6 +9,11 @@
         <file>Icon.qml</file>
         <file>G.qml</file>
         <file>StreakChip.qml</file>
+        <file>HelpTip.qml</file>
+        <file>CycleRing.qml</file>
+        <file>Pill.qml</file>
+        <file>Select.qml</file>
+        <file>DatePicker.qml</file>
         <file>PlanPane.qml</file>
         <file>PlanEmpty.qml</file>
         <file>ProgressWeek.qml</file>
@@ -79,6 +84,8 @@
         <file>WelcomePage.qml</file>
         <file alias="omastudy.svg">../share/omastudy.svg</file>
         <file>ai/coverage.txt</file>
+        <file>ai/mock.txt</file>
+        <file>ai/mock.json</file>
         <file>ai/coverage.json</file>
         <file>ai/order.json</file>
         <file>ai/order.txt</file>

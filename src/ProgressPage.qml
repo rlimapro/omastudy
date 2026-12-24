@@ -129,8 +129,11 @@ Item {
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Ui.px(3)
-                            AppText { Layout.fillWidth: true; text: qsTr("%1 of %2 freezes").arg(streak.p.freezes || 0).arg(streak.p.mostFreezes || 2); font.weight: Font.DemiBold }
-                            AppText { Layout.fillWidth: true; text: qsTr("Every 7 days in a row earns a freeze, up to 2; a missed day spends one instead of your streak."); muted: true; small: true; wrapMode: Text.Wrap }
+                            RowLayout {
+                                spacing: Ui.px(6)
+                                AppText { text: qsTr("%1 of %2 freezes").arg(streak.p.freezes || 0).arg(streak.p.mostFreezes || 2); font.weight: Font.DemiBold }
+                                HelpTip { title: qsTr("Freezes"); body: qsTr("Every 7 days in a row earns a freeze, up to 2; a missed day spends one instead of your streak.") }
+                            }
                         }
                     }
                     RowLayout {
@@ -245,6 +248,143 @@ Item {
                 rowSpacing: Ui.px(18)
                 uniformCellWidths: Ui.wide
 
+                // The syllabus: what has been seen, and when all of it will be.
+                Card {
+                    id: covered
+                    readonly property var info: backend.progress.syllabus || ({})
+                    visible: (info.total || 0) > 0
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: Ui.px(12)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(6)
+                        AppText { text: qsTr("Syllabus seen"); font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                        HelpTip { body: qsTr("Topics studied at least once, out of all the topics of the plan, and the date all of them will have been, at the pace of new topics of the last four weeks.") }
+                        Item { Layout.fillWidth: true }
+                    }
+                    RowLayout {
+                        spacing: Ui.px(8)
+                        AppText { text: Math.round(100 * (covered.info.share || 0)) + "%"; font.family: Ui.displayFamily; font.pixelSize: Ui.display; font.weight: Font.Bold; font.letterSpacing: -1 }
+                        AppText { Layout.alignment: Qt.AlignBaseline; text: qsTr("%1 of %2 topics").arg(covered.info.seen || 0).arg(covered.info.total || 0); muted: true }
+                    }
+                    Row {
+                        Layout.fillWidth: true
+                        height: Ui.px(10)
+                        spacing: 2
+                        Repeater {
+                            model: [["mastered", roles.success], ["reviewing", roles.accent], ["studying", "#e0a458"], ["new", Qt.alpha(roles.text, .12)]]
+                            delegate: Rectangle {
+                                required property var modelData
+                                visible: (covered.info[modelData[0]] || 0) > 0
+                                width: covered.info.total ? (parent.width - 6) * (covered.info[modelData[0]] || 0) / covered.info.total : 0
+                                height: parent.height
+                                radius: height / 2
+                                color: modelData[1]
+                            }
+                        }
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(14)
+                        Repeater {
+                            model: [["mastered", roles.success, qsTr("mastered")], ["reviewing", roles.accent, qsTr("in review")], ["studying", "#e0a458", qsTr("studying")], ["new", Qt.alpha(roles.text, .25), qsTr("not seen")]]
+                            delegate: Row {
+                                required property var modelData
+                                spacing: Ui.px(6)
+                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: Ui.px(8); height: width; radius: width / 2; color: parent.modelData[1] }
+                                AppText { anchors.verticalCenter: parent.verticalCenter; text: (covered.info[parent.modelData[0]] || 0) + " " + parent.modelData[2]; font.pixelSize: Ui.caption; muted: true }
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(8)
+                        Icon { Layout.alignment: Qt.AlignTop; glyph: covered.info.late ? G.alert : G.calendar; size: Ui.base; color: covered.info.late ? roles.warning : roles.textMuted }
+                        AppText { Layout.fillWidth: true; text: covered.info.pace || ""; color: covered.info.late ? roles.warning : roles.textMuted; small: true; wrapMode: Text.Wrap }
+                    }
+                }
+                // Hours by week, against the plan, and how much of it was kept.
+                Card {
+                    id: weekly
+                    readonly property var weeks: backend.progress.weeks || []
+                    readonly property var kept: backend.progress.kept || ({})
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: Ui.px(12)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(6)
+                        AppText { text: qsTr("Hours by week"); font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                        HelpTip { body: qsTr("The filled bar is what you studied; the outline behind it, what the plan had for the week. Below, the share of the last 30 days' plan you kept.") }
+                        Item { Layout.fillWidth: true }
+                        AppText { visible: (weekly.kept.text || "") !== ""; text: Math.round(100 * (weekly.kept.share || 0)) + "% " + qsTr("kept"); font.weight: Font.DemiBold; color: (weekly.kept.share || 0) >= .8 ? roles.success : (weekly.kept.share || 0) >= .5 ? roles.accent : roles.warning }
+                    }
+                    RowLayout {
+                        id: bars
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Ui.px(110)
+                        spacing: Ui.px(8)
+                        Repeater {
+                            model: weekly.weeks
+                            delegate: Column {
+                                id: bar
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.preferredWidth: 1
+                                spacing: Ui.px(5)
+                                Item {
+                                    width: parent.width
+                                    height: bars.height - Ui.px(20)
+                                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Math.max(2, parent.height * bar.modelData.plannedShare); radius: Ui.px(5); color: "transparent"; border.color: Qt.alpha(roles.text, .18) }
+                                    Rectangle {
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width
+                                        height: Math.max(bar.modelData.done ? Ui.px(4) : 0, parent.height * bar.modelData.doneShare)
+                                        radius: Ui.px(5)
+                                        color: bar.modelData.current ? roles.accent : Qt.alpha(roles.accent, .55)
+                                        HoverHandler { id: barHover }
+                                    }
+                                    AppText { visible: barHover.hovered; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: parent.height * bar.modelData.doneShare + Ui.px(4); text: bar.modelData.text; font.pixelSize: Ui.caption; font.weight: Font.DemiBold }
+                                }
+                                AppText { anchors.horizontalCenter: parent.horizontalCenter; text: bar.modelData.label; font.pixelSize: Ui.caption; muted: !bar.modelData.current; font.weight: bar.modelData.current ? Font.DemiBold : Font.Normal }
+                            }
+                        }
+                    }
+                    AppText { Layout.fillWidth: true; visible: text !== ""; text: weekly.kept.text ? qsTr("Last 30 days: %1").arg(weekly.kept.text) : ""; muted: true; small: true }
+                }
+                // Reviews: what waits, and how well they went.
+                Card {
+                    readonly property var r: backend.progress.reviews || ({})
+                    id: reviewCard
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: Ui.px(12)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(6)
+                        AppText { text: qsTr("Reviews"); font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                        HelpTip { body: qsTr("Remembered: the share of reviews of the last 30 days you rated Good or Easy. Around 90% is the aim; much less means reviews come too late, and the Recall setting can bring them sooner.") }
+                        Item { Layout.fillWidth: true }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(24)
+                        Repeater {
+                            model: [[reviewCard.r.due || 0, qsTr("due now"), (reviewCard.r.due || 0) > 10 ? roles.warning : roles.text],
+                                    [reviewCard.r.done || 0, qsTr("done in 30 days"), roles.text],
+                                    [reviewCard.r.recall !== undefined && reviewCard.r.recall !== null ? reviewCard.r.recall + "%" : "–", qsTr("remembered"),
+                                     (reviewCard.r.recall || 0) >= 85 ? roles.success : reviewCard.r.recall ? roles.warning : roles.textMuted]]
+                            delegate: ColumnLayout {
+                                required property var modelData
+                                spacing: Ui.px(2)
+                                AppText { text: parent.modelData[0]; font.family: Ui.displayFamily; font.pixelSize: Ui.title; font.weight: Font.Bold; color: parent.modelData[2] }
+                                AppText { text: parent.modelData[1]; muted: true; font.pixelSize: Ui.caption }
+                            }
+                        }
+                    }
+                }
                 Card {
                     id: estimate
                     readonly property var e: backend.progress.estimate || ({})

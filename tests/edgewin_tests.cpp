@@ -10,6 +10,7 @@
 #include "demo.h"
 #include "essays.h"
 #include "importer.h"
+#include "mockreader.h"
 #include "shelf.h"
 #include "notebook.h"
 #include "languagechoice.h"
@@ -37,6 +38,7 @@ struct Win {
     std::unique_ptr<Notebook> notebook;
     ScriptedAgent librarian{QFINDTESTDATA("data/import")};
     std::unique_ptr<Shelf> shelf;
+    std::unique_ptr<MockReader> mockReader;
     QQmlApplicationEngine engine;
     QStringList warnings;
     QQuickWindow *window = nullptr;
@@ -47,11 +49,12 @@ struct Win {
         essays = std::make_unique<Essays>(&backend, &examiner, &clock);
         notebook = std::make_unique<Notebook>(&backend, &helper, &clock);
         shelf = std::make_unique<Shelf>(&backend, QList<Agent *>{&librarian}, &picker, &clock);
+        mockReader = std::make_unique<MockReader>(&librarian, &picker);
         if (prepare) prepare(*this);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &e) { for (auto &x : e) warnings << x.toString(); });
         QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         QObject::connect(&translator, &Translator::changed, &backend, &Backend::refresh);
-        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}, {"notebook", notebook.get()}, {"shelf", shelf.get()}}) engine.rootContext()->setContextProperty(n, o);
+        for (const auto &[n, o] : std::initializer_list<std::pair<const char *, QObject *>>{{"translator", &translator}, {"theme", &theme}, {"roles", &roles}, {"language", &language}, {"backend", &backend}, {"importer", importer.get()}, {"essays", essays.get()}, {"notebook", notebook.get()}, {"shelf", shelf.get()}, {"mockReader", mockReader.get()}}) engine.rootContext()->setContextProperty(n, o);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -144,7 +147,7 @@ private slots:
         w.key(Qt::Key_Return); QCOMPARE(w.screen(), QString("topic")); w.key(Qt::Key_Z, Qt::ControlModifier); QTest::qWait(30); QVERIFY(w.screen() != "topic"); qInfo() << w.screen() << w.said(); w.type("+-"); w.key(Qt::Key_Return); w.type("r"); QTest::qWait(60); qInfo() << "R" << w.openPanels(); if (w.open("logPanel")) w.shot("assunto-sumiu-r"); w.closeAll(); w.type("e"); QTest::qWait(60); qInfo() << "E" << w.openPanels(); w.closeAll(); qInfo() << w.warnings; CLEAN(w);
     }
     void emptySettingField() {
-        Win w([](Win &w) { w.plan(); }); w.type(","); QCOMPARE(w.screen(), QString("settings")); QQuickItem *f = nullptr; for (int i = 0; i < 60; ++i) { w.key(Qt::Key_Tab); auto *a = w.window->activeFocusItem(); if (a && a->inherits("QQuickTextField") && a->property("text").toString() == "25") { f = a; break; } } QVERIFY(f);
+        Win w([](Win &w) { w.plan(); }); w.type(","); QCOMPARE(w.screen(), QString("settings")); QQuickItem *f = nullptr; for (int i = 0; i < 60; ++i) { w.key(Qt::Key_Tab); auto *a = w.window->activeFocusItem(); if (a && a->inherits("QQuickTextInput") && a->property("text").toString() == "25") { f = a; break; } } QVERIFY(f);
         w.key(Qt::Key_Backspace); w.key(Qt::Key_Backspace); w.key(Qt::Key_Tab); QTest::qWait(20); qInfo() << "text" << f->property("text") << w.backend.settings()["focus"]; QCOMPARE(f->property("text").toString(), QString("25"));
     }
     void dayTurnsWithPanelsOpen() {

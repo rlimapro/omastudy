@@ -324,6 +324,11 @@
   "Before it is sent": "Antes de enviar",
   "Before the day ends": "Antes que o dia acabe",
   "Best: %1": "Recorde: %1",
+  "Best: %Ln days": {
+    "one": "Recorde: %Ln dia",
+    "many": "Recorde: %Ln dias",
+    "other": "Recorde: %Ln dias"
+  },
   "Break": "Intervalo",
   "Break over": "Fim do intervalo",
   "Breaks start by themselves": "O intervalo começa sozinho",
@@ -804,6 +809,7 @@
   "Saved. A new cycle starts tomorrow; your progress stays.": "Salvo. Começa uma nova volta a partir de amanhã; seu progresso não muda.",
   "Schedule": "Trilha",
   "Search the PDFs of your folders": "Procurar nos PDFs das suas pastas",
+  "See progress": "Ver desempenho",
   "See the materials": "Ver os materiais",
   "See the page": "Ver a página",
   "See the topics": "Ver os assuntos",

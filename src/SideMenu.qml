@@ -113,29 +113,96 @@ Item {
             compact: !menu.named
             onClicked: menu.app.go("progress")
         }
-        // Away from Today, the session stays in sight.
-        Column {
+        // Away from Today, the session stays in sight: a small card with the
+        // phase, the clock, the task and a pause button; clicked, it goes back.
+        Rectangle {
             id: session
+            readonly property string phase: backend.timer.phase
+            readonly property bool resting: phase === "break" || phase === "long_break"
+            readonly property color ink: backend.timer.paused ? roles.textMuted : resting ? "#5cc8a0" : roles.accent
             visible: backend.timer.active && menu.app.screen_ !== "today"
             width: parent.width
-            spacing: Ui.px(4)
-            Accessible.role: Accessible.StaticText
+            implicitHeight: menu.named ? sessionBody.implicitHeight + Ui.px(24) : Ui.px(48)
+            radius: Ui.radius - 2
+            color: Qt.tint(roles.surface, Qt.alpha(session.ink, sessionTap.hovered ? .16 : .1))
+            border.color: Qt.alpha(session.ink, .3)
+            Behavior on color { ColorAnimation { duration: Ui.fast } }
+            Accessible.role: Accessible.Button
             Accessible.name: qsTr("Session: %1").arg(backend.sessionTask.title || "")
-            AppText {
-                x: menu.named ? 0 : Math.round((parent.width - width) / 2)
-                text: Ui.clock(backend.timer.shownSecs)
-                color: backend.timer.paused ? roles.textMuted : roles.accent
-                font.pixelSize: menu.named ? Math.round(Ui.unit * 1.7) : Ui.small - 1
-            }
-            AppText { visible: menu.named; width: parent.width; text: backend.sessionTask.title || ""; small: true }
-            Rectangle {
-                visible: menu.named
-                width: parent.width
-                height: Ui.px(2)
-                color: roles.track
-                Rectangle { width: parent.width * backend.timer.progress; height: parent.height; color: roles.accent }
-            }
+            HoverHandler { id: sessionTap; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: menu.app.go("today") }
+
+            AppText {
+                visible: !menu.named
+                anchors.centerIn: parent
+                text: Ui.clock(backend.timer.shownSecs)
+                color: session.ink
+                font.pixelSize: Ui.small - 1
+                font.weight: Font.DemiBold
+            }
+            Column {
+                id: sessionBody
+                visible: menu.named
+                x: Ui.px(12)
+                y: Ui.px(12)
+                width: parent.width - Ui.px(24)
+                spacing: Ui.px(6)
+                Row {
+                    spacing: Ui.px(6)
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Ui.px(7); height: width; radius: width / 2
+                        color: session.ink
+                        SequentialAnimation on opacity {
+                            running: session.visible && !backend.timer.paused
+                            loops: Animation.Infinite
+                            NumberAnimation { to: .35; duration: 800; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1; duration: 800; easing.type: Easing.InOutSine }
+                        }
+                    }
+                    AppText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: backend.timer.paused ? qsTr("Paused") : session.resting ? qsTr("Break") : qsTr("Focus")
+                        font.pixelSize: Ui.caption
+                        font.weight: Font.DemiBold
+                        color: session.ink
+                    }
+                }
+                Item {
+                    width: parent.width
+                    height: clockText.implicitHeight
+                    AppText {
+                        id: clockText
+                        text: Ui.clock(backend.timer.shownSecs)
+                        font.family: Ui.displayFamily
+                        font.pixelSize: Math.round(Ui.unit * 1.9)
+                        font.weight: Font.DemiBold
+                        color: backend.timer.paused ? roles.textMuted : roles.text
+                    }
+                    AppButton {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        glyph: backend.timer.paused ? G.play : G.pause
+                        quiet: true
+                        Accessible.name: backend.timer.paused ? qsTr("Resume") : qsTr("Pause")
+                        onClicked: backend.timer.toggle()
+                    }
+                }
+                AppText { width: parent.width; text: backend.sessionTask.title || ""; muted: true; small: true; elide: Text.ElideRight }
+                Rectangle {
+                    width: parent.width
+                    height: Ui.px(4)
+                    radius: height / 2
+                    color: Qt.alpha(roles.text, .08)
+                    Rectangle {
+                        width: parent.width * Math.max(0, Math.min(1, backend.timer.progress))
+                        height: parent.height
+                        radius: height / 2
+                        color: session.ink
+                        Behavior on width { NumberAnimation { duration: Ui.calm } }
+                    }
+                }
+            }
         }
         Column {
             id: planFoot

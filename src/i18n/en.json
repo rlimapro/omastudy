@@ -280,6 +280,10 @@
   "Before it is sent": "Before it is sent",
   "Before the day ends": "Before the day ends",
   "Best: %1": "Best: %1",
+  "Best: %Ln days": {
+    "one": "Best: %Ln day",
+    "other": "Best: %Ln days"
+  },
   "Break": "Break",
   "Break over": "Break over",
   "Breaks start by themselves": "Breaks start by themselves",
@@ -753,6 +757,7 @@
   "Saved. A new cycle starts tomorrow; your progress stays.": "Saved. A new cycle starts tomorrow; your progress stays.",
   "Schedule": "Schedule",
   "Search the PDFs of your folders": "Search the PDFs of your folders",
+  "See progress": "See progress",
   "See the materials": "See the materials",
   "See the page": "See the page",
   "See the topics": "See the topics",

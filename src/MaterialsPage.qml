@@ -93,7 +93,7 @@ Item {
                 subtitle: qsTr("Choose a folder for each subject, or one for the whole plan. Claude can then tell how well they cover the syllabus.")
                 AppButton {
                     objectName: "materialsRun"
-                    visible: backend.hasPlan && page.view.any
+                    visible: backend.hasPlan && !!page.view.any
                     primary: !page.working
                     glyph: page.working ? G.close : G.ai
                     enabled: page.working || (page.view.unchecked || 0) > 0
@@ -141,7 +141,7 @@ Item {
 
             // The whole picture.
             Card {
-                visible: backend.hasPlan && page.view.any
+                visible: backend.hasPlan && !!page.view.any
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Ui.px(24)

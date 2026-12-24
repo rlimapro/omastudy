@@ -32,28 +32,47 @@ Item {
             width: Math.min(scroll.width - 2 * Ui.margin, Ui.px(540))
             spacing: Ui.px(16)
 
-            AppText { text: page.said[0]; muted: true; font.bold: true }
+            Rectangle {
+                implicitWidth: Ui.px(56)
+                implicitHeight: Ui.px(56)
+                radius: Ui.radius
+                color: Qt.alpha(roles.accent, .12)
+                Icon { anchors.centerIn: parent; glyph: ({ today: G.today, trail: G.schedule, syllabus: G.syllabus, progress: G.progress, notebook: G.notebook })[page.place] || G.info; color: roles.accent; size: Ui.title }
+            }
+            AppText { Layout.topMargin: Ui.px(6); text: page.said[0].toUpperCase(); color: roles.accent; font.pixelSize: Ui.caption; font.weight: Font.DemiBold; font.letterSpacing: Ui.px(1.2) }
             AppText {
                 Layout.fillWidth: true
                 text: qsTr("There is no plan yet")
+                font.family: Ui.displayFamily
                 font.pixelSize: Math.round(Ui.title * 1.2)
-                font.bold: true
+                font.weight: Font.DemiBold
+                font.letterSpacing: -0.5
                 wrapMode: Text.Wrap
             }
-            AppText { Layout.fillWidth: true; text: page.said[1]; muted: true; wrapMode: Text.Wrap }
-            AppText {
-                Layout.fillWidth: true
-                text: qsTr("Import the exam notice and Claude reads its syllabus, or write the plan yourself. Meanwhile the materials can be read, ready for the plan.")
-                muted: true
-                wrapMode: Text.Wrap
+            AppText { Layout.fillWidth: true; text: page.said[1]; muted: true; font.pixelSize: Ui.base + 1; wrapMode: Text.Wrap }
+            Card {
+                Layout.topMargin: Ui.px(4)
+                padding: Ui.px(18)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Ui.px(12)
+                    Icon { Layout.alignment: Qt.AlignTop; glyph: G.info; color: roles.textMuted; size: Ui.base + 2 }
+                    AppText {
+                        Layout.fillWidth: true
+                        text: qsTr("Import the exam notice and Claude reads its syllabus, or write the plan yourself. Meanwhile the materials can be read, ready for the plan.")
+                        muted: true
+                        small: true
+                        wrapMode: Text.Wrap
+                    }
+                }
             }
             Flow {
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(8)
                 spacing: Ui.px(10)
-                AppButton { objectName: "importNotice"; primary: true; key: "Enter"; text: qsTr("Import the notice"); onClicked: page.enter() }
-                AppButton { objectName: "writePlan"; text: qsTr("Write the plan"); onClicked: page.app.makePlan() }
-                AppButton { objectName: "readMaterials"; text: qsTr("Read the materials"); key: "6"; onClicked: page.app.openMaterialsPage() }
+                AppButton { objectName: "importNotice"; primary: true; glyph: G.pdf; key: "Enter"; text: qsTr("Import the notice"); onClicked: page.enter() }
+                AppButton { objectName: "writePlan"; glyph: G.edit; text: qsTr("Write the plan"); onClicked: page.app.makePlan() }
+                AppButton { objectName: "readMaterials"; quiet: true; glyph: G.materials; text: qsTr("Read the materials"); key: "6"; onClicked: page.app.openMaterialsPage() }
             }
         }
     }

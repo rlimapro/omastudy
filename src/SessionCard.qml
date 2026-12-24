@@ -14,16 +14,21 @@ Rectangle {
     readonly property string state_: !timer.active ? (timer.resting ? "rest" : next ? "ready" : "none")
                                      : timer.paused ? "paused"
                                      : timer.phase === "waiting" ? (over ? "done" : "waiting") : timer.phase === "focus" ? (timer.pomodoro ? "focus" : "free") : "break"
-    implicitHeight: grid.implicitHeight + 2 * Ui.px(compact ? 18 : 24)
-    color: roles.card
-    radius: Ui.radius
-
+    readonly property bool running: state_ === "focus" || state_ === "free"
+    readonly property bool barred: timer.active || state_ === "rest"
+    readonly property int pad: Ui.px(compact ? 18 : 22)
+    implicitHeight: grid.implicitHeight + 2 * pad + (barred ? Ui.px(16) : 0)
+    radius: Ui.panelRadius
+    color: Qt.tint(Ui.raised, Qt.alpha(roles.accent, running ? .12 : .07))
+    border.width: 1
+    border.color: Qt.alpha(roles.accent, running ? .4 : .25)
+    Behavior on color { ColorAnimation { duration: Ui.calm; easing.type: Easing.OutCubic } }
     GridLayout {
         id: grid
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: Ui.px(card.compact ? 18 : 24)
+        anchors.margins: card.pad
         columns: card.compact ? 1 : 2
         columnSpacing: Ui.px(24)
         rowSpacing: Ui.px(10)
@@ -36,8 +41,12 @@ Rectangle {
             text: card.state_ === "ready" ? Ui.clock((backend.settings.pomodoro ? backend.settings.focus : 0) * 60)
                   : card.state_ === "done" || card.state_ === "waiting" ? Ui.clock(card.timer.focusSecs)
                   : Ui.clock(card.timer.shownSecs)
-            color: card.state_ === "focus" || card.state_ === "free" ? roles.text : roles.textMuted
-            font.pixelSize: Math.round(Ui.unit * (card.compact ? 3.2 : 5.4))
+            color: card.running ? roles.text : roles.textMuted
+            font.family: Ui.displayFamily
+            font.pixelSize: Math.round(Ui.unit * (card.compact ? 3.4 : 5))
+            font.weight: Font.Medium
+            font.letterSpacing: -1
+            font.features: { "tnum": 1 }
             Accessible.name: text
         }
         ColumnLayout {
@@ -47,6 +56,7 @@ Rectangle {
             Layout.minimumWidth: 0
             spacing: 0
             KindMark {
+                pill: true
                 named: true
                 kind: card.timer.active ? card.session.kind || "" : card.next ? card.next.kind : "review"
                 name: {
@@ -67,8 +77,10 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(10)
                 text: card.timer.active ? card.session.title || "" : card.next ? card.next.title : card.state_ === "rest" ? qsTr("Rest a little") : qsTr("Nothing to start")
-                font.pixelSize: Math.round(Ui.unit * 1.5)
-                font.bold: true
+                font.family: Ui.displayFamily
+                font.pixelSize: Math.round(Ui.unit * 1.65)
+                font.weight: Font.DemiBold
+                font.letterSpacing: -0.3
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
@@ -94,13 +106,14 @@ Rectangle {
             }
             Flow {
                 Layout.fillWidth: true
-                Layout.topMargin: Ui.px(16)
-                spacing: Ui.px(8)
+                Layout.topMargin: Ui.px(14)
+                spacing: Ui.px(10)
                 AppButton {
                     objectName: "mainButton"
                     primary: !card.over
                     visible: card.state_ !== "none" && card.state_ !== "rest" || (card.state_ === "rest" && card.next)
                     key: "Space"
+                    glyph: card.running ? G.pause : G.play
                     text: card.state_ === "ready" || card.state_ === "rest" ? qsTr("Start") : card.state_ === "paused" ? qsTr("Resume")
                           : card.state_ === "focus" || card.state_ === "free" ? qsTr("Pause")
                           : card.over ? qsTr("One more focus") : card.state_ === "break" ? qsTr("Skip the break") : qsTr("Start the focus")
@@ -110,28 +123,38 @@ Rectangle {
                     visible: card.timer.active
                     primary: card.over
                     key: "Enter"
+                    glyph: G.checkCircle
                     text: qsTr("Log")
                     onClicked: card.app.logSession()
                 }
                 AppButton {
                     visible: card.timer.active && card.timer.paused
+                    quiet: true
+                    glyph: G.remove
                     text: qsTr("Discard")
                     onClicked: card.app.confirmDiscard()
                 }
             }
         }
     }
-    // How far it is, along the foot of the card.
+    // How far it is, a rounded bar along the foot of the card.
     Rectangle {
-        visible: card.timer.active || card.state_ === "rest"
+        visible: card.barred
         anchors.bottom: parent.bottom
-        width: parent.width
-        height: Ui.px(3)
-        color: roles.track
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: card.pad
+        anchors.bottomMargin: Ui.px(card.compact ? 14 : 18)
+        height: Ui.px(6)
+        radius: height / 2
+        color: Qt.alpha(roles.text, .08)
         Rectangle {
-            width: parent.width * (card.state_ === "done" || card.state_ === "waiting" ? 1 : card.timer.progress)
+            readonly property real share: card.state_ === "done" || card.state_ === "waiting" ? 1 : card.timer.progress
+            width: share > 0 ? Math.max(parent.height, parent.width * share) : 0
             height: parent.height
-            color: card.state_ === "break" || card.state_ === "rest" ? roles.control : roles.accent
+            radius: height / 2
+            color: card.state_ === "break" || card.state_ === "rest" ? roles.textMuted : roles.accent
+            Behavior on width { NumberAnimation { duration: Ui.calm; easing.type: Easing.OutCubic } }
         }
     }
 }

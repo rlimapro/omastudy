@@ -167,9 +167,9 @@ Panel {
     }
 
     buttons: [
-        AppButton { id: saveButton; objectName: "save"; primary: true; text: qsTr("Save"); key: "Enter"; onClicked: panel.accepted() },
+        AppButton { id: saveButton; objectName: "save"; primary: true; glyph: G.check; text: qsTr("Save"); key: "Enter"; onClicked: panel.accepted() },
         AppButton { visible: panel.second; text: qsTr("Save and attach mistakes"); key: "Ctrl+Enter"; onClicked: panel.acceptedSecond() },
-        AppButton { visible: panel.editing; danger: true; text: qsTr("Delete"); onClicked: { panel.close(); backend.removeSession(panel.form.session) } },
-        AppButton { visible: panel.fromSession; text: qsTr("Discard this time"); onClicked: { panel.saved = true; panel.close(); backend.discardSession() } }
+        AppButton { visible: panel.editing; danger: true; glyph: G.remove; text: qsTr("Delete"); onClicked: { panel.close(); backend.removeSession(panel.form.session) } },
+        AppButton { visible: panel.fromSession; quiet: true; text: qsTr("Discard this time"); onClicked: { panel.saved = true; panel.close(); backend.discardSession() } }
     ]
 }

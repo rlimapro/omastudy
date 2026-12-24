@@ -26,9 +26,10 @@ T.Popup {
     modal: true
     focus: true
     closePolicy: T.Popup.CloseOnEscape
-    onOpened: (firstFocus || content).forceActiveFocus(Qt.TabFocusReason)
+    // At once, not after the opening animation: what is typed meanwhile goes in.
+    onVisibleChanged: if (visible) (firstFocus || content).forceActiveFocus(Qt.TabFocusReason)
 
-    readonly property Item focused: opened ? content.Window.activeFocusItem : null
+    readonly property Item focused: visible ? content.Window.activeFocusItem : null
     readonly property bool onButton: focused instanceof T.AbstractButton && !(focused instanceof T.CheckBox)
 
     T.Overlay.modal: Rectangle { color: Qt.alpha(Ui.sunken, .72) }
@@ -36,7 +37,6 @@ T.Popup {
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.fast + 60; easing.type: Easing.OutCubic }
         NumberAnimation { property: "scale"; from: .97; to: 1; duration: Ui.fast + 60; easing.type: Easing.OutCubic }
     }
-    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fast; easing.type: Easing.OutCubic } }
     background: Rectangle {
         color: Qt.tint(roles.background, Qt.alpha(roles.text, .06))
         border.color: Ui.lineStrong
@@ -48,10 +48,10 @@ T.Popup {
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
         LayoutMirroring.childrenInherit: true
 
-        Shortcut { sequence: "Return"; enabled: panel.opened && panel.enterAccepts && !panel.multiline && !panel.onButton; onActivated: panel.accepted() }
-        Shortcut { sequence: "Enter"; enabled: panel.opened && panel.enterAccepts && !panel.multiline && !panel.onButton; onActivated: panel.accepted() }
-        Shortcut { sequence: "Ctrl+Return"; enabled: panel.opened && panel.enterAccepts; onActivated: panel.second ? panel.acceptedSecond() : panel.accepted() }
-        Shortcut { sequence: "Ctrl+Enter"; enabled: panel.opened && panel.enterAccepts; onActivated: panel.second ? panel.acceptedSecond() : panel.accepted() }
+        Shortcut { sequence: "Return"; enabled: panel.visible && panel.enterAccepts && !panel.multiline && !panel.onButton; onActivated: panel.accepted() }
+        Shortcut { sequence: "Enter"; enabled: panel.visible && panel.enterAccepts && !panel.multiline && !panel.onButton; onActivated: panel.accepted() }
+        Shortcut { sequence: "Ctrl+Return"; enabled: panel.visible && panel.enterAccepts; onActivated: panel.second ? panel.acceptedSecond() : panel.accepted() }
+        Shortcut { sequence: "Ctrl+Enter"; enabled: panel.visible && panel.enterAccepts; onActivated: panel.second ? panel.acceptedSecond() : panel.accepted() }
 
         Column {
             id: head

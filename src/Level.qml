@@ -1,6 +1,6 @@
 import QtQuick
 
-// The 0 to 5 you gave yourself.
+// The 0 to 5 you gave yourself, as five soft segments.
 Row {
     id: level
     property int value: 0
@@ -11,9 +11,11 @@ Row {
         model: 5
         delegate: Rectangle {
             required property int index
-            width: Ui.px(11)
-            height: Ui.px(5)
-            color: index < level.value ? roles.accent : roles.track
+            width: Ui.px(14)
+            height: Ui.px(6)
+            radius: height / 2
+            color: index < level.value ? roles.accent : Qt.alpha(roles.text, .1)
+            Behavior on color { ColorAnimation { duration: Ui.fast } }
         }
     }
 }

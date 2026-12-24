@@ -56,21 +56,26 @@ Item {
 
         ColumnLayout {
             id: column
-            width: scroll.width - scroll.gutter
+            width: Math.min(scroll.width - scroll.gutter, Ui.px(900))
             spacing: Ui.px(18)
+            x: Math.max(0, (scroll.width - scroll.gutter - width) / 2)
             PageHead {
+                eyebrow: backend.plan.name || ""
                 title: qsTr("Plan settings")
                 Layout.bottomMargin: Ui.px(8)
-                AppButton { primary: true; text: qsTr("Save"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
+                AppButton { primary: true; glyph: G.check; text: qsTr("Save"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
             }
+            Card {
+            SectionHead { title: qsTr("The exam") }
             PlanForm { id: form; Layout.fillWidth: true }
 
             FormRow { label: qsTr("Length"); AppField { id: length; objectName: "examLength"; implicitWidth: Ui.px(80); placeholderText: "3h30" } AppText { Layout.fillWidth: true; text: qsTr("of the objective tests together; it paces the mock exams"); muted: true; small: true; wrapMode: Text.Wrap } }
             FormRow { label: qsTr("Wrong answer"); AppField { id: penalty; objectName: "examPenalty"; implicitWidth: Ui.px(80); placeholderText: "0" } AppText { Layout.fillWidth: true; text: qsTr("points taken off"); muted: true; small: true } }
 
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Ui.px(12); implicitHeight: 1; color: roles.border }
-            SectionHead { title: qsTr("Questions by subject"); Layout.topMargin: Ui.px(8) }
-            AppText { Layout.fillWidth: true; text: qsTr("Questions × points for each one. The total sets how much of the plan the subject gets. With no number, the plan uses the one in grey, which is a guess."); muted: true; wrapMode: Text.Wrap }
+            }
+            Card {
+            SectionHead { title: qsTr("Questions by subject") }
+            AppText { Layout.fillWidth: true; text: qsTr("Questions × points for each one. The total sets how much of the plan the subject gets. With no number, the plan uses the one in grey, which is a guess."); muted: true; small: true; wrapMode: Text.Wrap }
             GridLayout {
                 id: table
                 Layout.fillWidth: true
@@ -108,8 +113,9 @@ Item {
                 }
             }
 
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Ui.px(12); implicitHeight: 1; color: roles.border }
-            SectionHead { title: qsTr("Essays"); Layout.topMargin: Ui.px(8) }
+            }
+            Card {
+            SectionHead { title: qsTr("Essays") }
             AppText { Layout.fillWidth: true; text: essayList.count ? qsTr("They join the plan once 20% of the weight is in review. Remove them all if the exam has none.") : qsTr("This exam has no essay. Add one if it does, and it joins the plan."); muted: true; wrapMode: Text.Wrap }
             ListModel { id: essayList }
             Repeater {
@@ -127,11 +133,12 @@ Item {
                     AppText { text: qsTr("lines at most"); muted: true }
                     AppField { objectName: "essayPoints" + essay.index; implicitWidth: Ui.px(60); text: essay.points; placeholderText: "100"; validator: RegularExpressionValidator { regularExpression: /[0-9]{0,4}([.,][0-9]{0,2})?/ } Accessible.name: qsTr("Points"); onTextEdited: essayList.setProperty(essay.index, "points", text) }
                     AppText { text: qsTr("points"); muted: true }
-                    AppButton { bare: true; text: qsTr("Remove"); onClicked: essayList.remove(essay.index) }
+                    AppButton { quiet: true; glyph: G.remove; Accessible.name: qsTr("Remove"); onClicked: essayList.remove(essay.index) }
                     Item { Layout.fillWidth: true }
                 }
             }
-            AppButton { objectName: "addEssay"; visible: essayList.count < 5; text: qsTr("Add an essay"); onClicked: essayList.append({ part: 0, name: qsTr("Essay"), lines: "30", points: "100" }) }
+            AppButton { objectName: "addEssay"; visible: essayList.count < 5; glyph: G.plus; text: qsTr("Add an essay"); onClicked: essayList.append({ part: 0, name: qsTr("Essay"), lines: "30", points: "100" }) }
+            }
             Item { implicitHeight: Ui.px(10) }
         }
     }

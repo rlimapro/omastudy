@@ -228,10 +228,26 @@ void Backend::closeDays(const QDate &last) {
     if (missed > 0 && m_plan) {
         const int due = m_db->value("SELECT COUNT(*) FROM topic_memory WHERE due_on < ?",
                                     {m_clock->today().toString(Qt::ISODate)}).toInt();
-        QString text = tr("%Ln days without studying. The cycle goes on from where it stopped.", "", missed);
+        // The days in a row without study up to yesterday, not only those since
+        // the app last looked: it may have been open on the days missed.
+        int run = 0;
+        for (QDate day = m_clock->today().addDays(-1); run < 400; day = day.addDays(-1)) {
+            const Row kept = m_db->row("SELECT kind, planned_focus_count FROM study_days WHERE day_on = ?", {day.toString(Qt::ISODate)});
+            if (kept.isEmpty())
+                break;
+            if (m_db->value("SELECT COALESCE(SUM(focus_secs), 0) FROM sessions WHERE study_on = ?", {day.toString(Qt::ISODate)}).toInt() > 0)
+                break;
+            if (kept["kind"] != "light" && kept["kind"] != "off" && kept["planned_focus_count"].toInt() > 0)
+                ++run;
+        }
+        QString text = tr("%Ln days without studying. The cycle goes on from where it stopped.", "", qMax(missed, run));
         if (due > 0)
             text += " " + tr("%Ln reviews are due.", "", due);
         setNotice("back", text);
+    } else if (m_notice.value("code") == "back") {
+        // It speaks of the day of the return only: the next day it goes.
+        m_notice.clear();
+        emit noticeChanged();
     }
 }
 

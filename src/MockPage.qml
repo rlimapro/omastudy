@@ -86,35 +86,37 @@ Item {
 
         ColumnLayout {
             id: column
-            width: scroll.width - scroll.gutter
-            spacing: Ui.px(18)
+            x: Math.max(0, (scroll.width - scroll.gutter - width) / 2)
+            width: Math.min(scroll.width - scroll.gutter, Ui.px(900))
+            spacing: Ui.px(16)
             PageHead {
+                eyebrow: qsTr("Mock exam")
                 title: page.form.title || ""
                 subtitle: [page.form.detail, qsTr("about %1").arg(page.form.planned || "")].join(", ")
-                AppText { visible: page.started; height: Ui.px(32); verticalAlignment: Text.AlignVCenter; text: Ui.clock(backend.timer.focusSecs); font.pixelSize: Math.round(Ui.unit * 1.5) }
-                AppButton { visible: page.started; text: backend.timer.paused ? qsTr("Resume") : qsTr("Pause"); onClicked: backend.timer.toggle() }
-                AppButton { text: qsTr("Copy the list"); key: "Ctrl+C"; onClicked: page.copy() }
-                AppButton { visible: page.form.task > 0 && !backend.timer.active; primary: !page.answered; text: qsTr("Start the clock"); onClicked: backend.startTask(page.form.task) }
+                AppText { visible: page.started; height: Ui.px(32); verticalAlignment: Text.AlignVCenter; text: Ui.clock(backend.timer.focusSecs); font.family: Ui.displayFamily; font.weight: Font.DemiBold; font.pixelSize: Math.round(Ui.unit * 1.5) }
+                AppButton { visible: page.started; glyph: backend.timer.paused ? G.play : G.pause; text: backend.timer.paused ? qsTr("Resume") : qsTr("Pause"); onClicked: backend.timer.toggle() }
+                AppButton { quiet: true; glyph: G.document; text: qsTr("Copy the list"); key: "Ctrl+C"; onClicked: page.copy() }
+                AppButton { visible: page.form.task > 0 && !backend.timer.active; primary: !page.answered; glyph: G.play; text: qsTr("Start the clock"); onClicked: backend.startTask(page.form.task) }
             }
 
             Repeater {
                 model: page.subjects
-                delegate: ColumnLayout {
+                delegate: Card {
                     id: block
                     required property var modelData
                     readonly property var mine: page.answers[modelData.subject] || {}
                     readonly property int given: (mine.correct || 0) + (mine.wrong || 0) + (mine.blank || 0)
                     property bool marking: false
                     Layout.fillWidth: true
-                    spacing: Ui.px(7)
-                    Rectangle { Layout.fillWidth: true; Layout.bottomMargin: Ui.px(8); implicitHeight: 1; color: roles.border }
+                    spacing: Ui.px(10)
+                    padding: Ui.px(20)
                     GridLayout {
                         Layout.fillWidth: true
                         columns: Ui.narrow ? 1 : 2
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Ui.px(2)
-                            AppText { Layout.fillWidth: true; text: block.modelData.name; font.bold: true }
+                            AppText { Layout.fillWidth: true; text: block.modelData.name; font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
                             AppText { text: block.modelData.countText + (block.given && block.given !== block.modelData.count ? ", " + qsTr("%1 logged").arg(block.given) : ""); color: block.given && block.given !== block.modelData.count ? roles.warning : roles.textMuted; small: true }
                         }
                         Row {
@@ -135,7 +137,7 @@ Item {
                         }
                     }
                     AppText { Layout.fillWidth: true; visible: !block.marking; text: block.modelData.names; muted: true; small: true; elide: Text.ElideRight; wrapMode: Text.Wrap; maximumLineCount: 2 }
-                    AppButton { bare: true; text: block.marking ? qsTr("Close the topics") : (block.mine.weak || []).length ? qsTr("%Ln marked to review sooner", "", (block.mine.weak || []).length) : qsTr("Mark what went badly"); onClicked: block.marking = !block.marking }
+                    AppButton { bare: true; glyph: block.marking ? G.close : G.flag; text: block.marking ? qsTr("Close the topics") : (block.mine.weak || []).length ? qsTr("%Ln marked to review sooner", "", (block.mine.weak || []).length) : qsTr("Mark what went badly"); onClicked: block.marking = !block.marking }
                     Flow {
                         visible: block.marking
                         Layout.fillWidth: true
@@ -153,7 +155,8 @@ Item {
                 }
             }
 
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: roles.border }
+            Card {
+            accented: page.answered > 0
             FormRow {
                 label: qsTr("Time")
                 AppField { id: time; objectName: "mockMinutes"; implicitWidth: Ui.px(74); wrong: page.spent < 1 || page.spent > 960 }
@@ -161,7 +164,8 @@ Item {
             }
             AppText { Layout.fillWidth: true; visible: text !== ""; text: backend.mockScore(page.results); font.pixelSize: Math.round(Ui.base * 1.25); wrapMode: Text.Wrap }
             AppText { Layout.fillWidth: true; visible: page.asked && !page.answered; text: qsTr("Type the answers of at least one subject."); color: roles.danger; small: true }
-            AppButton { primary: page.answered > 0; text: qsTr("Save"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
+            AppButton { primary: page.answered > 0; glyph: G.check; text: qsTr("Save"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
+            }
         }
     }
 }

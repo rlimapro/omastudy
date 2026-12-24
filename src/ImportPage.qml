@@ -133,15 +133,33 @@ Item {
         ScrollBar.vertical: ScrollMark {}
         ColumnLayout {
             id: column
-            anchors.left: parent.left
-            anchors.leftMargin: Ui.margin
+            x: Math.max(Ui.margin, (scroll.width - width) / 2)
             y: Ui.margin
-            width: Math.min(scroll.width - 2 * Ui.margin, Ui.px(680))
+            width: Math.min(scroll.width - 2 * Ui.margin, Ui.px(720))
             spacing: Ui.px(18)
+            RowLayout {
+                spacing: Ui.px(12)
+                Rectangle {
+                    implicitWidth: Ui.px(40)
+                    implicitHeight: Ui.px(40)
+                    radius: Ui.corner + 2
+                    color: Qt.alpha(page.step === "failed" ? roles.warning : roles.accent, .13)
+                    Icon { anchors.centerIn: parent; glyph: page.step === "failed" ? G.alert : page.step === "role" ? G.target : page.step === "consent" ? G.shield : G.pdf; color: page.step === "failed" ? roles.warning : roles.accent; size: Ui.heading }
+                }
+                AppText {
+                    text: (page.amending ? qsTr("Update") : qsTr("Import")).toUpperCase()
+                    color: roles.accent
+                    font.pixelSize: Ui.caption
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: Ui.px(1.2)
+                }
+            }
             AppText {
                 Layout.fillWidth: true
+                font.family: Ui.displayFamily
                 font.pixelSize: Ui.title
-                font.bold: true
+                font.weight: Font.DemiBold
+                font.letterSpacing: -0.4
                 wrapMode: Text.Wrap
                 text: {
                     switch (page.step) {
@@ -185,9 +203,29 @@ Item {
                 Layout.fillWidth: true
                 visible: text !== ""
                 text: page.step === "consent" || importer.busy || (page.step === "failed" && page.view.document) ? page.view.file + (page.step === "consent" ? ", " + page.view.pages : "") : ""
+                font.weight: Font.Medium
                 wrapMode: Text.WrapAnywhere
             }
             AppText { Layout.fillWidth: true; visible: text !== ""; text: page.view.part || ""; muted: true; wrapMode: Text.Wrap }
+            // The way in: a large target that opens the file chooser.
+            Card {
+                visible: page.step === "idle"
+                hoverable: true
+                padding: Ui.px(30)
+                spacing: Ui.px(10)
+                onClicked: importer.choose()
+                border.color: hovered ? Qt.alpha(roles.accent, .45) : Ui.lineStrong
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: Ui.px(56)
+                    implicitHeight: Ui.px(56)
+                    radius: width / 2
+                    color: Qt.alpha(roles.accent, .12)
+                    Icon { anchors.centerIn: parent; glyph: G.pdf; color: roles.accent; size: Ui.title }
+                }
+                AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: qsTr("Choose the exam's PDF"); font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: qsTr("The notice, or an amendment to it"); muted: true; small: true }
+            }
             Loading {
                 objectName: "importLoading"
                 running: importer.busy && !importer.matching
@@ -211,9 +249,9 @@ Item {
             }
             AppText { Layout.fillWidth: true; visible: page.step === "role" && page.view.twin !== ""; text: page.amending ? qsTr("You already have a plan for this exam. What you have studied in it stays, and you see each change before it is made.") : qsTr("The two plans will share what you know of each topic."); muted: true; wrapMode: Text.Wrap }
 
-            ColumnLayout {
+            Card {
                 visible: page.step === "role"
-                Layout.fillWidth: true
+                padding: Ui.px(14)
                 spacing: 0
                 AppField {
                     id: typed
@@ -235,7 +273,7 @@ Item {
                         required property var modelData
                         required property int index
                         Layout.fillWidth: true
-                        implicitHeight: words.implicitHeight + Ui.px(20)
+                        implicitHeight: words.implicitHeight + Ui.px(22)
                         Accessible.role: Accessible.ListItem
                         Accessible.name: modelData.name
                         RowGround {
@@ -251,7 +289,7 @@ Item {
                             anchors.right: parent.right
                             anchors.margins: Ui.px(12)
                             spacing: Ui.px(3)
-                            AppText { width: parent.width; text: line.modelData.name; wrapMode: Text.Wrap }
+                            AppText { width: parent.width; text: line.modelData.name; font.weight: Font.Medium; wrapMode: Text.Wrap }
                             AppText {
                                 width: parent.width
                                 visible: text !== ""
@@ -270,16 +308,16 @@ Item {
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(6)
                 spacing: Ui.px(10)
-                AppButton { visible: page.step === "consent"; primary: true; text: qsTr("Send"); key: "Enter"; onClicked: page.enter() }
-                AppButton { visible: page.step === "role"; primary: true; text: qsTr("Confirm"); key: "Enter"; onClicked: page.confirm() }
-                AppButton { visible: page.step === "failed" && page.view.document; primary: true; text: qsTr("Try again"); key: "Enter"; onClicked: page.enter() }
-                AppButton { visible: page.step === "idle" || page.step === "failed"; primary: page.step === "idle" || !page.view.document; text: qsTr("Choose the PDF"); key: page.step === "idle" || !page.view.document ? "Enter" : ""; onClicked: importer.choose() }
-                AppButton { visible: page.step === "idle" || page.step === "failed"; text: qsTr("Use the copied text"); onClicked: page.usePasted() }
-                AppButton { visible: page.step === "role" && page.view.hasPages; text: qsTr("See the page"); key: "O"; onClicked: page.original() }
+                AppButton { visible: page.step === "consent"; primary: true; glyph: G.ai; text: qsTr("Send"); key: "Enter"; onClicked: page.enter() }
+                AppButton { visible: page.step === "role"; primary: true; glyph: G.check; text: qsTr("Confirm"); key: "Enter"; onClicked: page.confirm() }
+                AppButton { visible: page.step === "failed" && page.view.document; primary: true; glyph: G.refresh; text: qsTr("Try again"); key: "Enter"; onClicked: page.enter() }
+                AppButton { visible: page.step === "idle" || page.step === "failed"; primary: page.step === "idle" || !page.view.document; glyph: G.pdf; text: qsTr("Choose the PDF"); key: page.step === "idle" || !page.view.document ? "Enter" : ""; onClicked: importer.choose() }
+                AppButton { visible: page.step === "idle" || page.step === "failed"; quiet: true; glyph: G.document; text: qsTr("Use the copied text"); onClicked: page.usePasted() }
+                AppButton { visible: page.step === "role" && page.view.hasPages; glyph: G.open; text: qsTr("See the page"); key: "O"; onClicked: page.original() }
                 AppButton { visible: page.step === "failed" && page.view.document && page.view.role !== ""; text: qsTr("Read another role"); onClicked: importer.otherRole() }
                 AppButton { visible: importer.busy; text: qsTr("Cancel"); onClicked: importer.cancel() }
                 AppButton { visible: page.step === "failed" && page.amending && page.view.document && !page.view.role; text: qsTr("Read as a whole notice"); onClicked: importer.readAgain(true) }
-                AppButton { visible: (page.step === "consent" || page.step === "role" || page.step === "failed") && page.view.document; text: qsTr("Give up"); onClicked: page.app.confirmDiscardImport() }
+                AppButton { visible: (page.step === "consent" || page.step === "role" || page.step === "failed") && page.view.document; quiet: true; text: qsTr("Give up"); onClicked: page.app.confirmDiscardImport() }
             }
         }
     }
@@ -305,7 +343,7 @@ Item {
         Flow {
             Layout.fillWidth: true
             spacing: Ui.px(10)
-            AppButton { visible: !importer.matching && !importer.comparison.matched && importer.comparison.unknown > 0; primary: true; text: qsTr("Look for the same topics"); onClicked: importer.match() }
+            AppButton { visible: !importer.matching && !importer.comparison.matched && importer.comparison.unknown > 0; primary: true; glyph: G.sparkle; text: qsTr("Look for the same topics"); onClicked: importer.match() }
             AppButton { visible: importer.matching; text: qsTr("Cancel"); onClicked: importer.cancel() }
             AppButton { objectName: "compareContinue"; visible: !importer.matching; primary: importer.comparison.matched || !importer.comparison.unknown; text: qsTr("Continue"); key: "Ctrl+Enter"; onClicked: page.create() }
         }
@@ -331,7 +369,7 @@ Item {
             Layout.fillHeight: true
             Layout.preferredWidth: 58
             spacing: 0
-            PageHead { title: page.view.name || "" }
+            PageHead { eyebrow: qsTr("Check the syllabus"); title: page.view.name || "" }
             AppText {
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(5)
@@ -424,7 +462,7 @@ Item {
                 Flow {
                     Layout.fillWidth: true
                     spacing: Ui.px(10)
-                    AppButton { visible: page.row !== null && page.row.row === "item"; primary: true; text: qsTr("Keep"); key: "Enter"; onClicked: importer.settle(page.row, true) }
+                    AppButton { visible: page.row !== null && page.row.row === "item"; primary: true; glyph: G.check; text: qsTr("Keep"); key: "Enter"; onClicked: importer.settle(page.row, true) }
                     AppButton { visible: page.row !== null && page.row.row === "item"; text: qsTr("Ignore"); key: "Del"; onClicked: importer.settle(page.row, false) }
                     AppButton { visible: page.view.hasPages && page.row !== null && page.row.quotes.length > 0; text: qsTr("See the page"); key: "O"; onClicked: page.original() }
                 }
@@ -437,9 +475,9 @@ Item {
                     Layout.fillWidth: true
                     Layout.topMargin: Ui.px(16)
                     spacing: Ui.px(10)
-                    AppButton { objectName: "createImported"; primary: !page.view.pending; enabled: !page.view.pending; text: qsTr("Create the plan"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
+                    AppButton { objectName: "createImported"; primary: !page.view.pending; enabled: !page.view.pending; glyph: G.check; text: qsTr("Create the plan"); key: "Ctrl+Enter"; onClicked: page.app.saveForm() }
                     AppButton { text: qsTr("Read another role"); onClicked: page.app.confirmOtherRole() }
-                    AppButton { text: qsTr("Give up"); onClicked: page.app.confirmDiscardImport() }
+                    AppButton { quiet: true; text: qsTr("Give up"); onClicked: page.app.confirmDiscardImport() }
                 }
             }
         }

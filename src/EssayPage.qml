@@ -14,7 +14,7 @@ Item {
     function load() {
         area.text = essays.current.body || ""
         if (writing)
-            area.forceActiveFocus(Qt.TabFocusReason)
+            Qt.callLater(() => area.forceActiveFocus(Qt.TabFocusReason))
     }
     function move(by) { side.contentY = Math.max(0, Math.min(Math.max(0, side.contentHeight - side.height), side.contentY + by * Ui.px(60))) }
     function save() {
@@ -54,7 +54,7 @@ Item {
                 id: column
                 width: side.width - Ui.px(12)
                 spacing: Ui.px(9)
-                Body { text: page.it.title || ""; font.pixelSize: Ui.title; font.bold: true }
+                Body { text: page.it.title || ""; font.family: Ui.displayFamily; font.pixelSize: Ui.title; font.weight: Font.DemiBold; font.letterSpacing: -0.4 }
                 AppText { visible: text !== ""; text: page.it.part || ""; muted: true; small: true }
                 Choice {
                     visible: (page.it.versions || []).length > 1
@@ -72,7 +72,7 @@ Item {
                     spacing: Ui.px(7)
                     RowLayout {
                         spacing: Ui.px(8)
-                        AppText { text: page.it.points || ""; font.pixelSize: Math.round(Ui.base * 2.6) }
+                        AppText { text: page.it.points || ""; font.family: Ui.displayFamily; font.weight: Font.DemiBold; color: roles.accent; font.pixelSize: Math.round(Ui.base * 2.6) }
                         AppText { text: qsTr("of %1, estimated").arg(page.it.most || ""); muted: true; Layout.alignment: Qt.AlignBottom; Layout.bottomMargin: Ui.px(6) }
                     }
                     Body { text: page.it.sum || ""; muted: true; small: true }
@@ -85,9 +85,9 @@ Item {
                     visible: page.it.finished || false
                     Layout.fillWidth: true
                     spacing: Ui.px(10)
-                    AppButton { visible: !page.it.marked && essays.busy === ""; primary: true; text: qsTr("Send to be marked"); key: "Ctrl+Enter"; onClicked: page.save() }
+                    AppButton { visible: !page.it.marked && essays.busy === ""; primary: true; glyph: G.ai; text: qsTr("Send to be marked"); key: "Ctrl+Enter"; onClicked: page.save() }
                     AppButton { visible: essays.busy === "grading"; text: qsTr("Cancel"); onClicked: essays.cancel() }
-                    AppButton { visible: essays.busy === ""; text: qsTr("Write it again"); key: "N"; onClicked: page.again() }
+                    AppButton { visible: essays.busy === ""; glyph: G.refresh; text: qsTr("Write it again"); key: "N"; onClicked: page.again() }
                 }
 
                 Head { visible: (page.it.aspects || []).length > 0; text: qsTr("What is marked") }
@@ -152,9 +152,10 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: roles.card
-                border.width: area.activeFocus && page.writing ? 1 : 0
-                border.color: roles.accent
+                color: Ui.raised
+                border.width: 1
+                border.color: area.activeFocus && page.writing ? Qt.alpha(roles.accent, .6) : Ui.line
+                Behavior on border.color { ColorAnimation { duration: Ui.fast } }
                 radius: Ui.radius
                 Flickable {
                     id: sheet
@@ -205,7 +206,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.bottomMargin: Ui.px(14)
                 spacing: Ui.px(12)
-                AppButton { visible: page.writing; primary: true; text: qsTr("Finish and mark"); key: "Ctrl+Enter"; onClicked: page.save() }
+                AppButton { visible: page.writing; primary: true; glyph: G.check; text: qsTr("Finish and mark"); key: "Ctrl+Enter"; onClicked: page.save() }
                 AppText {
                     Layout.fillWidth: true
                     text: page.it.lines > page.it.limit ? qsTr("about %1 of %2 lines: the rest would be ignored").arg(page.it.lines || 0).arg(page.it.limit || 0)
@@ -222,7 +223,7 @@ Item {
                     onEditingFinished: { essays.setLines(Number(text) || 0); text = "" }
                 }
                 AppText { visible: page.timed; text: Ui.clock(backend.timer.focusSecs) }
-                AppButton { visible: page.timed; text: backend.timer.paused ? qsTr("Resume") : qsTr("Pause"); key: "Ctrl+Space"; onClicked: backend.timer.toggle() }
+                AppButton { visible: page.timed; glyph: backend.timer.paused ? G.play : G.pause; text: backend.timer.paused ? qsTr("Resume") : qsTr("Pause"); key: "Ctrl+Space"; onClicked: backend.timer.toggle() }
             }
         }
     }

@@ -8,7 +8,7 @@ Item {
     property int activeTurn: 0    // the one being studied, filled up to activeDone
     property real activeDone: 0
     property string hoveredText
-    implicitHeight: Ui.px(6)
+    implicitHeight: Ui.px(8)
     signal clicked()
 
     readonly property int total: segments.reduce((sum, s) => sum + s.focuses, 0)
@@ -29,14 +29,17 @@ Item {
                 width: ruler.unit * modelData.focuses
                 height: ruler.height
                 // Today's turns are half lit; the ones ahead are only a trace.
-                color: modelData.state === "today" ? Qt.alpha(roles.accent, .4) : roles.track
+                radius: Ui.px(2)
+                clip: true
+                color: modelData.state === "today" ? Qt.alpha(roles.accent, .35) : Qt.alpha(roles.text, .1)
                 Rectangle {
                     visible: segment.modelData.state !== "skipped"
+                    radius: parent.radius
                     width: parent.width * segment.done
                     height: parent.height
                     color: roles.accent
                 }
-                Rectangle { visible: segment.modelData.turn === ruler.selected && ruler.selected > 0; anchors.fill: parent; anchors.margins: -2; color: "transparent"; border.width: 2; border.color: roles.text }
+                Rectangle { visible: segment.modelData.turn === ruler.selected && ruler.selected > 0; anchors.fill: parent; anchors.margins: -2; radius: Ui.px(3); color: "transparent"; border.width: 2; border.color: roles.text }
                 // A skipped turn is struck through.
                 Item {
                     visible: segment.modelData.state === "skipped"

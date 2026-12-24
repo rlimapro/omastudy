@@ -119,6 +119,34 @@ QList<int> Shelf::topicIds(int subject) const {
     return out;
 }
 
+QList<int> Shelf::scopeTopics(int subject) const {
+    if (subject)
+        return topicIds(subject);
+    QList<int> out;
+    for (const Row &row : db()->rows("SELECT id FROM plan_subjects WHERE plan_id = ? ORDER BY position", {plan()}))
+        for (int topic : topicIds(row["id"].toInt()))
+            if (!out.contains(topic))
+                out << topic;
+    return out;
+}
+
+QList<int> Shelf::missingFor(const Row &file, int subject, QHash<int, QList<int>> &cache) const {
+    if (!cache.contains(subject))
+        cache.insert(subject, scopeTopics(subject));
+    const QList<int> &all = cache[subject];
+    const bool changed = file["checked_at"].isNull() || file["checked_size"] != file["size"] || file["checked_modified"] != file["modified"];
+    if (changed)
+        return all;
+    QSet<int> seen;
+    for (const QJsonValue &v : QJsonDocument::fromJson(file["checked_topics"].toString().toUtf8()).array())
+        seen << v.toInt();
+    QList<int> out;
+    for (int topic : all)
+        if (!seen.contains(topic))
+            out << topic;
+    return out;
+}
+
 void Shelf::chooseFolder(int subject) {
     if (!m_picker)
         return;
@@ -228,24 +256,27 @@ void Shelf::check() {
         return finish("tool");
     rescan();
     const QList<Scope> all = scopes();
-    QList<int> fresh;
+    QHash<int, QList<int>> cache;
+    m_fresh.clear();
     m_toRead.clear();
-    for (const Row &row : db()->rows("SELECT id, path, outline FROM shelf_files WHERE plan_id = ? AND (checked_at IS NULL OR checked_size <> size OR checked_modified <> modified) ORDER BY path",
-                                     {plan()})) {
-        if (subjectOfFile(row["path"].toString(), all) < 0)
+    for (const Row &row : db()->rows("SELECT * FROM shelf_files WHERE plan_id = ? ORDER BY path", {plan()})) {
+        const int subject = subjectOfFile(row["path"].toString(), all);
+        if (subject < 0)
             continue;
-        fresh << row["id"].toInt();
+        const QList<int> missing = missingFor(row, subject, cache);
+        if (missing.isEmpty())
+            continue;
+        m_fresh.insert(row["id"].toInt(), missing);
         if (row["outline"].isNull())
             m_toRead << row["id"].toInt();
     }
-    if (fresh.isEmpty())
+    if (m_fresh.isEmpty())
         return finish("nothing");
     m_found = 0;
     m_busy = "reading";
     m_done = 0;
     m_total = m_toRead.size();
     m_batches.clear();
-    setProperty("fresh", QVariant::fromValue(fresh));
     emit progressed();
     refresh();
     readNext();
@@ -257,7 +288,7 @@ void Shelf::readNext() {
         readOne(file, db()->value("SELECT path FROM shelf_files WHERE id = ?", {file}).toString());
     }
     if (m_reading.isEmpty() && m_toRead.isEmpty() && m_busy == "reading")
-        makeBatches(property("fresh").value<QList<int>>());
+        makeBatches();
 }
 
 // Its own table of contents, or else its first lines and the headings in it.
@@ -311,35 +342,35 @@ void Shelf::store(int file, const QString &path, const QStringList &laid, const 
 
 // One question for each subject's new files; a large subject in several,
 // and the plan's own folder against every topic.
-void Shelf::makeBatches(const QList<int> &files) {
+void Shelf::makeBatches() {
     const QList<Scope> all = scopes();
-    QMap<int, QList<int>> bySubject;
-    for (int file : files) {
+    // Files that miss the same topics go together: usually all of a subject.
+    QMap<QPair<int, QString>, QList<int>> groups;
+    QMap<QPair<int, QString>, QList<int>> wanted;
+    const QList<int> ids = m_fresh.keys();
+    for (int file : ids) {
         const int subject = subjectOfFile(db()->value("SELECT path FROM shelf_files WHERE id = ?", {file}).toString(), all);
-        if (subject >= 0)
-            bySubject[subject] << file;
+        if (subject < 0)
+            continue;
+        QStringList key;
+        for (int t : m_fresh[file])
+            key << QString::number(t);
+        const QPair<int, QString> group{subject, key.join(',')};
+        groups[group] << file;
+        wanted[group] = m_fresh[file];
     }
-    for (auto it = bySubject.cbegin(); it != bySubject.cend(); ++it) {
-        QList<int> subjects;
-        if (it.key())
-            subjects << it.key();
-        else
-            for (const Row &row : db()->rows("SELECT id FROM plan_subjects WHERE plan_id = ? ORDER BY position", {plan()}))
-                subjects << row["id"].toInt();
+    for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
         QStringList topicLines;
         QList<int> topics;
-        for (int subject : subjects) {
-            const QString label = db()->value("SELECT label FROM plan_subjects WHERE id = ?", {subject}).toString();
-            for (int topic : topicIds(subject)) {
-                if (topics.contains(topic))
-                    continue;
-                topics << topic;
-                topicLines << QString("A%1. %2 (disciplina: %3)").arg(topics.size()).arg(db()->value("SELECT name FROM topics WHERE id = ?", {topic}).toString(), label);
-            }
+        for (int topic : wanted[it.key()]) {
+            const QString label = db()->value("SELECT ps.label FROM syllabus_item_topics st JOIN syllabus_items si ON si.id = st.item_id JOIN plan_subjects ps ON ps.id = si.plan_subject_id "
+                                              "WHERE st.topic_id = ? AND ps.plan_id = ? AND si.removed_at IS NULL ORDER BY ps.position LIMIT 1", {topic, plan()}).toString();
+            topics << topic;
+            topicLines << QString("A%1. %2 (disciplina: %3)").arg(topics.size()).arg(db()->value("SELECT name FROM topics WHERE id = ?", {topic}).toString(), label);
         }
         if (topics.isEmpty())
             continue;
-        Batch batch{it.key(), {}, topics, {}};
+        Batch batch{it.key().first, {}, topics, {}};
         QStringList fileLines;
         int size = 0;
         auto close = [&] {
@@ -404,9 +435,10 @@ void Shelf::answered(Agent *agent, const QJsonObject &answer) {
         QStringList paths;
         for (int file : batch.files)
             paths << db()->value("SELECT path FROM shelf_files WHERE id = ?", {file}).toString();
-        // What Claude said of these files before goes: they were read again.
+        // What Claude said of these files and topics before goes: they were read again.
         for (const QString &path : std::as_const(paths))
-            db()->run("DELETE FROM topic_files WHERE path = ? AND origin = 'ai' AND removed_at IS NULL", {path});
+            for (int topic : batch.topics)
+                db()->run("DELETE FROM topic_files WHERE path = ? AND topic_id = ? AND origin = 'ai' AND removed_at IS NULL", {path, topic});
         for (const QJsonValue &one : answer["arquivos"].toArray()) {
             const int index = one["numero"].toInt() - 1;
             if (index < 0 || index >= paths.size())
@@ -428,8 +460,21 @@ void Shelf::answered(Agent *agent, const QJsonObject &answer) {
                                              {"coverage", topic["cobertura"].toString() == "bem" ? "good" : "partial"}, {"origin", "ai"}, {"created_at", now}});
             }
         }
-        for (int file : batch.files)
-            db()->run("UPDATE shelf_files SET checked_size = size, checked_modified = modified, checked_at = ? WHERE id = ?", {now, file});
+        for (int file : batch.files) {
+            const Row row = db()->row("SELECT * FROM shelf_files WHERE id = ?", {file});
+            const bool changed = row["checked_at"].isNull() || row["checked_size"] != row["size"] || row["checked_modified"] != row["modified"];
+            QSet<int> seen;
+            if (!changed)
+                for (const QJsonValue &v : QJsonDocument::fromJson(row["checked_topics"].toString().toUtf8()).array())
+                    seen << v.toInt();
+            for (int topic : batch.topics)
+                seen << topic;
+            QJsonArray list;
+            for (int topic : std::as_const(seen))
+                list << topic;
+            db()->run("UPDATE shelf_files SET checked_size = size, checked_modified = modified, checked_at = ?, checked_topics = ? WHERE id = ?",
+                      {now, QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)), file});
+        }
     });
     ++m_done;
     emit progressed();
@@ -468,17 +513,15 @@ void Shelf::finish(const QString &problem) {
     const bool wasChecking = m_busy == "checking";
     m_busy.clear();
     m_done = m_total = 0;
-    static const QHash<QString, const char *> said{
-        {"noagent", QT_TR_NOOP("Checking needs Claude Code, which isn't here.")},
-        {"tool", QT_TR_NOOP("Reading PDFs needs pdftotext, of the poppler package, which isn't installed.")},
-        {"unrelated", QT_TR_NOOP("The plan has no topics to check the folders against yet.")},
-    };
     if (problem == "nothing")
         emit toast(tr("Every PDF was already checked. Add one to the folders and check again."));
     else if (problem == "stopped")
         emit toast(tr("Check stopped. What was checked is kept."));
     else
-        m_problem = said.contains(problem) ? tr(said.value(problem)) : problem;
+        m_problem = problem == "noagent" ? tr("Checking needs Claude Code, which isn't here.")
+                    : problem == "tool"  ? tr("Reading PDFs needs pdftotext, of the poppler package, which isn't installed.")
+                    : problem == "unrelated" ? tr("The plan has no topics to check the folders against yet.")
+                                             : problem;
     if (wasChecking && problem.isEmpty()) {
         const QString text = m_found ? tr("%Ln topics found in your PDFs.", "", m_found) : tr("Your new PDFs don't cover any topic left.");
         emit notify(tr("Materials checked"), text, false);
@@ -511,11 +554,12 @@ QString Shelf::coverageOf(int topic) const {
     // Nothing yet: none, once every file it could be in was seen.
     const QList<int> subjects = subjectsOfTopic(topic);
     int files = 0, unchecked = 0;
-    for (const Row &row : db()->rows("SELECT path, checked_at IS NULL OR checked_size <> size OR checked_modified <> modified AS fresh FROM shelf_files WHERE plan_id = ?", {plan()})) {
+    QHash<int, QList<int>> cache;
+    for (const Row &row : db()->rows("SELECT * FROM shelf_files WHERE plan_id = ?", {plan()})) {
         const int s = subjectOfFile(row["path"].toString(), all);
         if (s == 0 || subjects.contains(s)) {
             ++files;
-            unchecked += row["fresh"].toInt();
+            unchecked += missingFor(row, s, cache).contains(topic);
         }
     }
     if (!files)
@@ -661,14 +705,16 @@ void Shelf::refresh() {
     const QList<Scope> all = scopes();
     QHash<int, int> files, unchecked;
     int total = 0, fresh = 0;
-    for (const Row &row : db()->rows("SELECT path, checked_at IS NULL OR checked_size <> size OR checked_modified <> modified AS fresh FROM shelf_files WHERE plan_id = ?", {plan()})) {
+    QHash<int, QList<int>> cache;
+    for (const Row &row : db()->rows("SELECT * FROM shelf_files WHERE plan_id = ?", {plan()})) {
         const int s = subjectOfFile(row["path"].toString(), all);
         if (s < 0)
             continue;
+        const int stale = !missingFor(row, s, cache).isEmpty();
         ++files[s];
         ++total;
-        unchecked[s] += row["fresh"].toInt();
-        fresh += row["fresh"].toInt();
+        unchecked[s] += stale;
+        fresh += stale;
     }
     QString general;
     for (const Scope &scope : all)

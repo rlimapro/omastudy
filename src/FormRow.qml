@@ -13,7 +13,7 @@ GridLayout {
     rowSpacing: Ui.px(5)
     AppText {
         text: form.label
-        muted: true
+        font.weight: Font.Medium
         Layout.preferredWidth: Ui.narrow ? -1 : form.labelWidth
         Layout.alignment: Qt.AlignVCenter
         wrapMode: Text.Wrap

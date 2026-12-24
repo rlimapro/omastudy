@@ -30,16 +30,136 @@ Item {
         ColumnLayout {
             id: column
             width: scroll.width - scroll.gutter
-            spacing: Ui.px(34)
+            spacing: Ui.px(18)
 
             PageHead {
+                eyebrow: qsTr("Your streak and numbers")
                 title: qsTr("Progress")
-                AppButton { text: qsTr("Log a mock exam"); key: "S"; onClicked: page.app.openMock(0) }
-                AppButton { text: qsTr("Essays"); key: "D"; onClicked: page.app.openEssays(0) }
+                AppButton { glyph: G.flag; text: qsTr("Log a mock exam"); key: "S"; onClicked: page.app.openMock(0) }
+                AppButton { glyph: G.edit; text: qsTr("Essays"); key: "D"; onClicked: page.app.openEssays(0) }
+            }
+
+            // The streak, Duolingo-style: the flame, the week, the freezes.
+            Card {
+                id: streak
+                readonly property var p: backend.progress
+                readonly property bool lit: !!p.litToday
+                readonly property color flame: "#ff9632"
+                readonly property color ice: "#6cc4ff"
+                readonly property int days: p.streakDays || 0
+                readonly property int goal: p.streakGoal || 15
+                readonly property int next: p.nextMilestone || 0
+                padding: Ui.px(24)
+                spacing: Ui.px(20)
+                color: lit ? Qt.tint(Ui.raised, Qt.alpha(flame, .07)) : Ui.raised
+                border.color: lit ? Qt.alpha(flame, .28) : Ui.line
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: Ui.wide ? 2 : 1
+                    columnSpacing: Ui.px(36)
+                    rowSpacing: Ui.px(20)
+                    RowLayout {
+                        Layout.alignment: Qt.AlignTop
+                        spacing: Ui.px(16)
+                        Rectangle {
+                            implicitWidth: Ui.px(76)
+                            implicitHeight: Ui.px(76)
+                            radius: width / 2
+                            color: Qt.alpha(streak.lit ? streak.flame : roles.text, streak.lit ? .16 : .06)
+                            Icon {
+                                anchors.centerIn: parent
+                                glyph: G.fire
+                                size: Ui.px(42)
+                                color: streak.lit ? streak.flame : roles.textMuted
+                                SequentialAnimation on scale {
+                                    running: streak.lit && streak.visible
+                                    loops: Animation.Infinite
+                                    NumberAnimation { to: 1.06; duration: 1100; easing.type: Easing.InOutSine }
+                                    NumberAnimation { to: 1; duration: 1100; easing.type: Easing.InOutSine }
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            spacing: 0
+                            AppText {
+                                text: streak.days
+                                font.family: Ui.displayFamily
+                                font.pixelSize: Ui.display
+                                font.weight: Font.Bold
+                                font.letterSpacing: -1
+                                color: streak.lit ? streak.flame : roles.text
+                            }
+                            AppText { text: qsTr("%Ln day streak", "", streak.days); font.weight: Font.DemiBold }
+                            AppText { Layout.topMargin: Ui.px(2); text: qsTr("Best: %1").arg(streak.p.best || ""); muted: true; small: true }
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: Ui.px(18)
+                        ProgressWeek { Layout.fillWidth: true; cell: Ui.px(34) }
+                        Meter {
+                            name: streak.lit ? qsTr("Done for today") : qsTr("Today: %1 of %2 min to keep the flame").arg(streak.p.todayMinutes || 0).arg(streak.goal)
+                            detail: qsTr("%1 of %2 min").arg(streak.p.todayMinutes || 0).arg(streak.goal)
+                            share: (streak.p.todayMinutes || 0) / streak.goal
+                            ink: streak.flame
+                        }
+                    }
+                }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Ui.line }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: Ui.narrow ? 1 : 2
+                    columnSpacing: Ui.px(36)
+                    rowSpacing: Ui.px(16)
+                    uniformCellWidths: !Ui.narrow
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        spacing: Ui.px(12)
+                        Row {
+                            Layout.alignment: Qt.AlignTop
+                            spacing: Ui.px(2)
+                            Repeater {
+                                model: streak.p.mostFreezes || 2
+                                Icon { required property int index; glyph: G.freeze; size: Ui.px(22); color: index < (streak.p.freezes || 0) ? streak.ice : Qt.alpha(roles.text, .15) }
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Ui.px(3)
+                            AppText { Layout.fillWidth: true; text: qsTr("%1 of %2 freezes").arg(streak.p.freezes || 0).arg(streak.p.mostFreezes || 2); font.weight: Font.DemiBold }
+                            AppText { Layout.fillWidth: true; text: qsTr("Every 7 days in a row earns a freeze, up to 2; a missed day spends one instead of your streak."); muted: true; small: true; wrapMode: Text.Wrap }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        spacing: Ui.px(12)
+                        Icon { Layout.alignment: Qt.AlignTop; glyph: G.trophy; size: Ui.px(22); color: roles.warning }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Ui.px(6)
+                            AppText { Layout.fillWidth: true; text: qsTr("Next milestone: %Ln days", "", streak.next); font.weight: Font.DemiBold }
+                            Meter {
+                                name: qsTr("%Ln days to go", "", Math.max(0, streak.next - streak.days))
+                                detail: streak.days + " / " + streak.next
+                                share: streak.next > 0 ? streak.days / streak.next : 0
+                                ink: roles.warning
+                            }
+                        }
+                    }
+                }
             }
 
             // The days on one side, what they add up to on the other.
+            Card {
+                padding: Ui.px(24)
+                spacing: Ui.px(16)
+                SectionHead { title: qsTr("Study days"); detail: qsTr("last %Ln weeks", "", page.weeks) }
             GridLayout {
+
                 Layout.fillWidth: true
                 columns: Ui.wide ? 2 : 1
                 columnSpacing: Ui.px(44)
@@ -76,6 +196,7 @@ Item {
                                 y: Ui.px(20) + index % 7 * (map.box + Ui.px(4))
                                 width: map.box
                                 height: map.box
+                                radius: Ui.px(3)
                                 color: modelData.level < 0 ? "transparent" : roles.heat[modelData.level]
                                 border.width: picked ? 2 : modelData.level < 0 ? 1 : 0
                                 border.color: picked ? roles.text : roles.border
@@ -108,21 +229,40 @@ Item {
                             id: figure
                             required property var modelData
                             spacing: Ui.px(3)
-                            AppText { text: figure.modelData.value || ""; font.pixelSize: Math.round(Ui.unit * 1.9) }
+                            AppText { text: figure.modelData.value || ""; font.family: Ui.displayFamily; font.weight: Font.DemiBold; font.pixelSize: Math.round(Ui.unit * 2) }
                             AppText { text: figure.modelData.name; muted: true; small: true }
                         }
                     }
                 }
             }
 
+            }
+
             GridLayout {
                 Layout.fillWidth: true
                 columns: Ui.wide ? 2 : 1
-                columnSpacing: Ui.px(48)
-                rowSpacing: Ui.px(34)
+                columnSpacing: Ui.px(18)
+                rowSpacing: Ui.px(18)
                 uniformCellWidths: Ui.wide
 
-                ColumnLayout {
+                Card {
+                    id: estimate
+                    readonly property var e: backend.progress.estimate || ({})
+                    readonly property bool known: (e.points || "") !== ""
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: Ui.px(12)
+                    SectionHead { title: qsTr("Estimated score") }
+                    RowLayout {
+                        visible: estimate.known
+                        spacing: Ui.px(8)
+                        AppText { text: estimate.e.points || ""; font.family: Ui.displayFamily; font.pixelSize: Ui.display; font.weight: Font.Bold; font.letterSpacing: -1 }
+                        AppText { Layout.alignment: Qt.AlignBaseline; text: qsTr("of %1").arg(estimate.e.most || ""); muted: true }
+                    }
+                    Meter { visible: estimate.known; share: estimate.e.share || 0 }
+                    AppText { Layout.fillWidth: true; visible: text !== ""; text: estimate.known ? estimate.e.text || "" : qsTr("Practise each subject a little to see your estimated score"); muted: true; small: true; wrapMode: Text.Wrap }
+                }
+                Card {
                     visible: (backend.progress.right || []).length > 0
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
@@ -130,10 +270,43 @@ Item {
                     SectionHead { title: qsTr("Right answers by subject") }
                     Repeater {
                         model: backend.progress.right || []
-                        delegate: Meter { required property var modelData; name: modelData.name; detail: modelData.text; share: modelData.share; drawn: modelData.enough; ink: roles.kindQuestions }
+                        delegate: ColumnLayout {
+                            id: rightRow
+                            required property var modelData
+                            readonly property int trend: modelData.trend || 0
+                            Layout.fillWidth: true
+                            spacing: Ui.px(6)
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Ui.px(8)
+                                AppText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: rightRow.modelData.name; small: true }
+                                AppText {
+                                    visible: text !== ""
+                                    text: rightRow.modelData.trendText || ""
+                                    font.pixelSize: Ui.caption
+                                    font.weight: Font.DemiBold
+                                    color: rightRow.trend > 0 ? roles.success : rightRow.trend < 0 ? roles.danger : roles.textMuted
+                                }
+                                AppText { text: rightRow.modelData.text; muted: true; small: true }
+                            }
+                            Rectangle {
+                                visible: rightRow.modelData.enough
+                                Layout.fillWidth: true
+                                implicitHeight: Ui.px(6)
+                                radius: height / 2
+                                color: Qt.alpha(roles.text, .08)
+                                Rectangle {
+                                    visible: rightRow.modelData.share > 0
+                                    width: Math.max(parent.height, parent.width * Math.min(1, rightRow.modelData.share))
+                                    height: parent.height
+                                    radius: height / 2
+                                    color: roles.kindQuestions
+                                }
+                            }
+                        }
                     }
                 }
-                ColumnLayout {
+                Card {
                     visible: (backend.progress.subjects || []).length > 0
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
@@ -144,7 +317,7 @@ Item {
                         delegate: Meter { required property var modelData; name: modelData.name; detail: modelData.time; share: modelData.share }
                     }
                 }
-                ColumnLayout {
+                Card {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
                     spacing: Ui.px(12)
@@ -161,12 +334,12 @@ Item {
                             Row {
                                 spacing: Ui.px(16)
                                 AppButton { bare: true; text: qsTr("Attach mistakes"); onClicked: page.app.attach(0, exam.modelData.mock) }
-                                AppButton { bare: true; text: qsTr("Delete"); onClicked: backend.removeMock(exam.modelData.mock) }
+                                AppButton { bare: true; danger: true; text: qsTr("Delete"); onClicked: backend.removeMock(exam.modelData.mock) }
                             }
                         }
                     }
                 }
-                ColumnLayout {
+                Card {
                     visible: (backend.progress.weak || []).length > 0
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop

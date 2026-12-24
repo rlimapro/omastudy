@@ -89,11 +89,15 @@ private:
     int subjectOfFile(const QString &path, const QList<Scope> &all) const;
     QList<int> subjectsOfTopic(int topic) const;
     QList<int> topicIds(int subject) const;
+    QList<int> scopeTopics(int subject) const;  // a subject's, or every topic of the plan for 0
+    // The topics a file still has to be checked against: all, when it is new
+    // or changed; the syllabus' new ones, when it was checked before.
+    QList<int> missingFor(const Row &file, int subject, QHash<int, QList<int>> &cache) const;
     void watch();
     void readNext();
     void readOne(int file, const QString &path);
     void store(int file, const QString &path, const QStringList &laid, const QStringList &plain);
-    void makeBatches(const QList<int> &files);
+    void makeBatches();
     void askNext();
     void answered(Agent *agent, const QJsonObject &answer);
     void failed(Agent *agent, const QString &detail);
@@ -112,6 +116,7 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_settle;
     QList<int> m_toRead;
+    QHash<int, QList<int>> m_fresh;  // file: the topics to ask about
     QList<QProcess *> m_reading;
     QList<Batch> m_batches;
     QHash<Agent *, Batch> m_asked;

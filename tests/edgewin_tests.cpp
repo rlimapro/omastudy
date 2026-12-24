@@ -66,7 +66,7 @@ struct Win {
     QObject *it(const char *n) { if (auto *o = window->findChild<QObject *>(n)) return o; return item(window->contentItem(), n); }
     QString said() { return window->property("notice").toString(); }
     void shot(const QString &n) { QTest::qWait(250); window->grabWindow().save(qEnvironmentVariable("SHOTS") + "/" + n + ".png"); }
-    QString openPanels() { QStringList o; for (auto n : {"logPanel","taskPanel","swapPanel","hoursPanel","plansPanel","newPlanPanel","itemPanel","pastePanel","searchPanel","confirmPanel","importPlanPanel","pagePanel","shortcutsPanel","materialsPanel"}) if (open(n)) o << n; return o.join(','); }
+    QString openPanels() { QStringList o; for (auto n : {"logPanel","taskPanel","swapPanel","hoursPanel","plansPanel","newPlanPanel","itemPanel","pastePanel","searchPanel","confirmPanel","importPlanPanel","pagePanel","shortcutsPanel"}) if (open(n)) o << n; return o.join(','); }
     void closeAll() { for (int i = 0; i < 4 && !openPanels().isEmpty(); ++i) { key(Qt::Key_Escape); QTest::qWait(30); } }
     void draft() { importer->openText(text()); importer->agree(); QTRY_COMPARE(importer->step(), QString("role")); importer->pickRole("Analista de Sistemas"); QTRY_COMPARE(importer->step(), QString("draft")); for (int a = importer->nextPending(-1); a >= 0; a = importer->nextPending(-1)) importer->settle(importer->rows()->at(a), true); }
     void plan(const QString &name = "A", const QString &syl = "# Port\nCrase\nVerbo\n# Eng\nTestes\nGit\n# Redes\nDNS\nTCP\n") { backend.createPlan(name, 5, {}, {}); backend.setVisiting(true); if (!syl.isEmpty()) backend.paste(syl, {}); backend.setVisiting(false); }

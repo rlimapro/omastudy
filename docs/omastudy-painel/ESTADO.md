@@ -1,4 +1,6 @@
-# Omastudy: estado do trabalho (20/12/2026)
+# Omastudy: estado do trabalho (23/12/2026)
+
+**Versão 2 (23/12/2026):** materiais viraram pastas do usuário por disciplina ou do plano, com ligação manual e verificação de cobertura pelo Claude (regras em `materiais.md`); visual refeito (`visual.md`: Inter, cards, ícones, atalhos ocultos); ofensiva estilo Duolingo (15 min por dia, gelo a cada 7 dias, até 2); nota estimada e tendência de acertos em Desempenho. Simulação de um mês: `OUT=<arquivo> build/month_tests`.
 
 Especificação 1.2 em `../omastudy-spec.md`. **Etapa 1a implementada, testada e instalada** (`~/.local/bin/omastudy`); código neste mesmo repositório, com cópia privada no GitHub (`rlimapro/omastudy`).
 

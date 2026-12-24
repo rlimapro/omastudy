@@ -53,7 +53,7 @@ Rectangle {
         spacing: 0
         AppText {
             width: parent.width
-            text: qsTr("%Ln day streak", "", chip.days)
+            text: qsTr("%Ln days", "", chip.days)
             font.weight: Font.Bold
             color: chip.lit ? roles.text : roles.text
         }

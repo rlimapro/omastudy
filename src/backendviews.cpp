@@ -702,6 +702,53 @@ void Backend::buildProgress() {
         right << QVariantMap{{"name", row["name"]}, {"share", double(c) / n}, {"enough", n >= 10},
                              {"text", n >= 10 ? tr("%1% of %2").arg(qRound(100. * c / n)).arg(n) : tr("%Ln questions", "", n)}};
     }
+    // This week against the one before, by subject: whether practice moves it.
+    const QString weekAgo = today.addDays(-7).toString(Qt::ISODate), twoWeeksAgo = today.addDays(-14).toString(Qt::ISODate);
+    for (QVariant &value : right) {
+        QVariantMap one = value.toMap();
+        const Row recent = m_db->row("SELECT SUM(q.correct_count) AS c, SUM(q.correct_count + q.wrong_count + q.blank_count) AS n FROM question_results q JOIN subjects s ON s.id = q.subject_id "
+                                     "WHERE s.name = ? AND q.answered_on > ?", {one["name"], weekAgo});
+        const Row before = m_db->row("SELECT SUM(q.correct_count) AS c, SUM(q.correct_count + q.wrong_count + q.blank_count) AS n FROM question_results q JOIN subjects s ON s.id = q.subject_id "
+                                     "WHERE s.name = ? AND q.answered_on > ? AND q.answered_on <= ?", {one["name"], twoWeeksAgo, weekAgo});
+        if (recent["n"].toInt() >= 10 && before["n"].toInt() >= 10) {
+            const int delta = qRound(100. * recent["c"].toInt() / recent["n"].toInt() - 100. * before["c"].toInt() / before["n"].toInt());
+            one["trend"] = delta;
+            one["trendText"] = delta > 0 ? tr("+%1 pts this week").arg(delta) : delta < 0 ? tr("%1 pts this week").arg(delta) : tr("steady this week");
+        }
+        value = one;
+    }
+
+    // The score the exam would give today: each subject's questions at the
+    // rate of the last 30 days, with the exam's points and penalty.
+    double got = 0, ceiling = 0;
+    int counted = 0, all = 0;
+    QStringList missing;
+    for (const Row &row : m_db->rows("SELECT ps.label, ps.subject_id, COALESCE(ps.question_count, 0) AS q, COALESCE(ps.points_right, e.points_right, 1) AS r, "
+                                     "COALESCE(e.points_wrong, 0) AS w FROM plan_subjects ps LEFT JOIN exam_parts e ON e.id = ps.exam_part_id "
+                                     "WHERE ps.plan_id = ? AND ps.scope <> 'essay'", {m_plan})) {
+        const int q = row["q"].toInt();
+        if (q <= 0)
+            continue;
+        all += q;
+        ceiling += q * row["r"].toDouble();
+        const Row rate = m_db->row("SELECT SUM(correct_count) AS c, SUM(correct_count + wrong_count + blank_count) AS n FROM question_results WHERE subject_id = ? AND answered_on > ?",
+                                   {row["subject_id"], today.addDays(-30).toString(Qt::ISODate)});
+        if (rate["n"].toInt() < 10) {
+            missing << row["label"].toString();
+            continue;
+        }
+        const double p = rate["c"].toDouble() / rate["n"].toInt();
+        got += q * (p * row["r"].toDouble() + (1 - p) * row["w"].toDouble());
+        counted += q;
+    }
+    QVariantMap estimate;
+    if (ceiling > 0 && counted * 2 >= all) {
+        got = qMax(0., got * all / counted);  // the subjects not practised yet, at the same rate
+        estimate = {{"points", QLocale().toString(got, 'f', 1)}, {"most", QLocale().toString(ceiling, 'g', 4)}, {"share", got / ceiling},
+                    {"text", missing.isEmpty() ? tr("At your rate of the last 30 days, with the exam's points and penalty.")
+                                               : tr("At your rate of the last 30 days. Not practised enough yet: %1.").arg(QLocale().createSeparatedList(missing))}};
+    }
+
     QList<int> order;
     for (int t = 0; t < m_loaded.state.topics.size(); ++t)
         if (const Topic &topic = m_loaded.state.topics[t]; topic.weight > 0 && topic.realQuestions >= 5 && topic.mastery() < .66)
@@ -730,7 +777,7 @@ void Backend::buildProgress() {
     m_progressView = {{"cells", cells}, {"months", months}, {"hours", hours < 60 ? duration(hours) : tr("%1h").arg(QLocale().toString(hours / 60))}, {"questions", QLocale().toString(questions)},
                       {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"bestDays", best},
                       {"freezes", freezes}, {"mostFreezes", MostFreezes}, {"week", week}, {"nextMilestone", next}, {"todayMinutes", todayMinutes},
-                      {"streakGoal", StreakMinutes}, {"litToday", todayMinutes >= StreakMinutes}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
+                      {"streakGoal", StreakMinutes}, {"litToday", todayMinutes >= StreakMinutes}, {"estimate", estimate}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
                       {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}};
 }
 

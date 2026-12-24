@@ -291,6 +291,35 @@ private slots:
         QCOMPARE(shelf->coverageOf(topic("DNS")), QString("good"));
     }
 
+    // The final notice brings a topic: the files already seen are asked only
+    // about it, not read for everything again.
+    void aNewTopicIsCheckedAlone() {
+        const QString r = root->path();
+        writePdf(r + "/Redes/Aula 01 - DNS.pdf", {{"Aula 01", "Sumário", "1. DNS ........ 2", "2. HTTP ........ 3"}, body("DNS"), body("HTTP")});
+        QVERIFY(shelf->setFolder(subject("Redes"), r + "/Redes"));
+        QVERIFY(check());
+        const int before = one->asked.size() + two->asked.size();
+        app->setVisiting(true);
+        QVERIFY(app->addItem(subject("Redes"), "HTTP", "normal", false));
+        app->setVisiting(false);
+        shelf->refresh();
+        QCOMPARE(shelf->view()["unchecked"].toInt(), 1);
+        QCOMPARE(shelf->coverageOf(topic("HTTP")), QString("unknown"));
+        QCOMPARE(shelf->coverageOf(topic("DNS")), QString("good"));
+        QVERIFY(check());
+        QCOMPARE(one->asked.size() + two->asked.size(), before + 1);
+        const QString last = (one->asked + two->asked).last().prompt;
+        QStringList asked;
+        for (const QString &line : last.split('\n'))
+            if (QRegularExpression("^A\\d+\\. ").match(line).hasMatch())
+                asked << line;
+        QCOMPARE(asked.size(), 1);
+        QVERIFY2(asked.first().contains("HTTP"), qPrintable(asked.join('\n')));
+        QCOMPARE(shelf->coverageOf(topic("HTTP")), QString("partial"));
+        QCOMPARE(shelf->coverageOf(topic("DNS")), QString("good"));  // kept
+        QCOMPARE(shelf->view()["unchecked"].toInt(), 0);
+    }
+
     // A hundred PDFs in eight subjects: the estimate stays well under ten minutes.
     void aHundredPdfsAreQuick() {
         QVERIFY(Shelf::SecondsPerBatch * 8 / 3 < 600);

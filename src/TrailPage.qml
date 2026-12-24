@@ -49,28 +49,43 @@ Item {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
-        spacing: Ui.px(26)
+        spacing: Ui.px(18)
 
         PageHead {
+            eyebrow: qsTr("Schedule")
             title: qsTr("Coming days")
             subtitle: backend.plan.hasExam ? [backend.plan.examTitle, backend.plan.examFit].filter(t => t).join(". ") : qsTr("What comes after today. It adjusts itself to what you study.")
-            AppButton { visible: list.count > 0; text: backend.trailFar ? qsTr("Only the next days") : qsTr("See the week"); key: "M"; onClicked: backend.trailFar = !backend.trailFar }
+            AppButton { visible: list.count > 0; glyph: G.calendar; text: backend.trailFar ? qsTr("Only the next days") : qsTr("See the week"); key: "M"; onClicked: backend.trailFar = !backend.trailFar }
         }
-        ColumnLayout {
+        Card {
             visible: list.count > 0
-            Layout.fillWidth: true
-            spacing: Ui.px(9)
+            padding: Ui.px(20)
+            spacing: Ui.px(12)
             SectionHead { title: backend.cycle.title || ""; detail: ruler.hoveredText || backend.cycle.count || "" }
             CycleRuler { id: ruler; Layout.fillWidth: true; segments: backend.cycle.segments || []; selected: page.turn ? page.turn.turn : 0 }
         }
-        AppText { visible: list.count === 0; Layout.fillWidth: true; text: qsTr("This plan has no topics yet."); muted: true }
+        Card {
+            visible: list.count === 0
+            RowLayout {
+                spacing: Ui.px(12)
+                Icon { glyph: G.info; size: Ui.heading; color: roles.textMuted }
+                AppText { Layout.fillWidth: true; text: qsTr("This plan has no topics yet."); muted: true }
+            }
+        }
+        Rectangle {
+            visible: list.count > 0
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.bottomMargin: Ui.px(18)
+            radius: Ui.radius
+            color: Ui.raised
+            border.width: 1
+            border.color: Ui.line
         ListView {
             id: list
             objectName: "trailList"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.leftMargin: -Ui.inset
-            Layout.rightMargin: -Ui.inset
+            anchors.fill: parent
+            anchors.margins: Ui.px(8)
             clip: true
             model: backend.trailRows
             boundsBehavior: Flickable.StopAtBounds
@@ -82,10 +97,11 @@ Item {
                 required property int index
                 readonly property bool day: row.row === "day"
                 width: ListView.view.width
-                height: day ? subjects.implicitHeight + Ui.px(32) : Ui.px(30)
+                height: day ? subjects.implicitHeight + Ui.px(30) : Ui.px(32)
                 Accessible.role: Accessible.ListItem
                 Accessible.name: [row.title, row.text, row.count].filter(t => t).join(", ")
                 RowGround {
+                    lined: item.day && !item.row.open
                     cursor: item.ListView.isCurrentItem
                     onClicked: page.place(item.index)
                     onDoubleClicked: page.app.enter()
@@ -98,7 +114,18 @@ Item {
                     anchors.top: subjects.top
                     width: Ui.px(Ui.narrow ? 76 : 118)
                     text: item.row.title
-                    font.bold: true
+                    font.weight: Font.DemiBold
+                }
+                Icon {
+                    visible: item.day
+                    anchors.right: parent.right
+                    anchors.rightMargin: Ui.px(8)
+                    anchors.verticalCenter: title.verticalCenter
+                    glyph: G.chevronRight
+                    size: Ui.base
+                    color: roles.textMuted
+                    rotation: item.row.open ? 90 : 0
+                    Behavior on rotation { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
                 }
                 KindMark {
                     id: mark
@@ -122,7 +149,7 @@ Item {
                 AppText {
                     id: count
                     anchors.right: parent.right
-                    anchors.rightMargin: Ui.inset
+                    anchors.rightMargin: item.day ? Ui.px(30) : Ui.inset
                     anchors.top: subjects.top
                     width: Math.min(implicitWidth, item.width * .35)
                     text: item.row.count
@@ -131,5 +158,6 @@ Item {
                 }
             }
         }
+    }
     }
 }

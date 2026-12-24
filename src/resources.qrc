@@ -9,6 +9,10 @@
         <file>Icon.qml</file>
         <file>G.qml</file>
         <file>StreakChip.qml</file>
+        <file>PlanPane.qml</file>
+        <file>PlanEmpty.qml</file>
+        <file>ProgressWeek.qml</file>
+        <file>TodayStreak.qml</file>
         <file>FilesPanel.qml</file>
         <file>qmldir</file>
         <file>AppButton.qml</file>

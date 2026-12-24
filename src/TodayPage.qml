@@ -47,7 +47,7 @@ Item {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
-        spacing: Ui.px(22)
+        spacing: Ui.px(20)
 
         PageHead { visible: !Ui.low; title: backend.today.title || ""; subtitle: list.count > 0 ? backend.today.summary || "" : "" }
         SessionCard { app: page.app; Layout.fillWidth: true }
@@ -55,19 +55,37 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: Ui.px(44)
+            Layout.bottomMargin: Ui.px(18)
+            spacing: Ui.px(20)
 
-        ColumnLayout {
+        // Today's tasks, in a card of their own.
+        Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            radius: Ui.radius
+            color: Ui.raised
+            border.width: 1
+            border.color: Ui.line
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: Ui.px(8)
+            anchors.topMargin: Ui.px(16)
             spacing: 0
+
+            SectionHead {
+                visible: list.count > 0
+                Layout.leftMargin: Ui.inset
+                Layout.rightMargin: Ui.inset
+                Layout.bottomMargin: Ui.px(8)
+                title: qsTr("Today's tasks")
+                detail: backend.today.kind === "done" ? qsTr("All done") : ""
+            }
 
             ListView {
                 id: list
                 objectName: "todayList"
                 Layout.fillWidth: true
-                Layout.leftMargin: -Ui.inset
-                Layout.rightMargin: -Ui.inset
                 Layout.fillHeight: backend.today.kind === "tasks"
                 Layout.preferredHeight: contentHeight
                 Layout.minimumHeight: 0
@@ -87,7 +105,7 @@ Item {
                     width: ListView.view.width - (list.contentHeight > list.height + 1 ? Ui.px(8) : 0)
                     // What is done steps back into one line.
                     readonly property bool brief: row.done || row.inBlock
-                    height: words.implicitHeight + Ui.px(brief ? 13 : 20)
+                    height: words.implicitHeight + Ui.px(brief ? 14 : 22)
                     Accessible.role: Accessible.ListItem
                     Accessible.name: [row.kindName, row.title, row.detail, row.done ? qsTr("done") : ""].join(", ")
 
@@ -97,13 +115,16 @@ Item {
                         onClicked: page.place(item.index)
                         onDoubleClicked: page.app.enter()
                     }
-                    AppText {
-                        visible: item.row.done || item.mine
+                    Rectangle {
+                        visible: item.row.done
                         anchors.left: parent.left
-                        anchors.leftMargin: Ui.inset
-                        anchors.top: words.top
-                        text: item.row.done ? "✓" : ""
-                        color: roles.success
+                        anchors.leftMargin: Ui.inset - Ui.px(3)
+                        anchors.verticalCenter: words.verticalCenter
+                        width: Ui.px(16)
+                        height: width
+                        radius: width / 2
+                        color: Qt.alpha(roles.success, .16)
+                        Icon { anchors.centerIn: parent; glyph: G.check; size: Ui.px(11); color: roles.success }
                     }
                     // Playing or paused, beside the row under way.
                     Row {
@@ -111,7 +132,7 @@ Item {
                         anchors.left: parent.left
                         anchors.leftMargin: Ui.inset
                         anchors.top: words.top
-                        anchors.topMargin: Ui.px(4)
+                        anchors.topMargin: Ui.px(5)
                         spacing: Ui.px(2)
                         Rectangle { visible: backend.timer.paused; width: Ui.px(3); height: Ui.px(9); color: roles.accent }
                         Rectangle { visible: backend.timer.paused; width: Ui.px(3); height: Ui.px(9); color: roles.accent }
@@ -150,6 +171,7 @@ Item {
                             width: parent.width
                             text: item.row.title
                             muted: item.row.done
+                            font.weight: item.brief ? Font.Normal : Font.Medium
                         }
                         AppText {
                             width: parent.width
@@ -174,14 +196,17 @@ Item {
             Column {
                 visible: backend.today.kind !== "tasks"
                 Layout.fillWidth: true
-                Layout.topMargin: Ui.px(list.count ? 22 : 10)
-                spacing: Ui.px(8)
-                AppText { objectName: "emptyText"; width: parent.width; text: backend.today.message || ""; font.pixelSize: Math.round(Ui.base * 1.2); wrapMode: Text.Wrap }
+                Layout.topMargin: Ui.px(list.count ? 18 : 10)
+                Layout.leftMargin: Ui.inset
+                Layout.rightMargin: Ui.inset
+                spacing: Ui.px(10)
+                AppText { objectName: "emptyText"; width: parent.width; text: backend.today.message || ""; font.family: Ui.displayFamily; font.weight: Font.DemiBold; font.pixelSize: Ui.heading; wrapMode: Text.Wrap }
                 AppText { width: parent.width; visible: text !== ""; text: backend.today.kind === "done" ? backend.cycle.next || "" : ""; muted: true; wrapMode: Text.Wrap }
                 AppButton {
                     visible: (backend.today.action || "") !== ""
                     primary: true
                     key: "Space"
+                    glyph: G.play
                     text: backend.today.action || ""
                     onClicked: page.app.space()
                 }
@@ -194,7 +219,9 @@ Item {
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(10)
                 Layout.bottomMargin: Ui.px(10)
-                spacing: Ui.px(6)
+                Layout.leftMargin: Ui.inset
+                Layout.rightMargin: Ui.inset
+                spacing: Ui.px(8)
                 SectionHead { title: backend.cycle.title || ""; detail: backend.cycle.count || "" }
                 CycleRuler {
                     Layout.fillWidth: true
@@ -204,9 +231,11 @@ Item {
             }
         }
 
+        }
+
         Flickable {
             visible: Ui.wide
-            Layout.preferredWidth: Ui.px(236)
+            Layout.preferredWidth: Ui.px(272)
             Layout.fillHeight: true
             contentHeight: side.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
@@ -216,28 +245,32 @@ Item {
             Column {
                 id: side
                 width: parent.width
-                topPadding: Ui.px(8)
-                spacing: Ui.px(26)
+                spacing: Ui.px(16)
 
-                Column {
+                TodayStreak { width: parent.width; onClicked: page.app.go("progress") }
+                Card {
                     visible: backend.cycle.number > 0
                     width: parent.width
-                    spacing: Ui.px(9)
-                    SectionHead { width: parent.width; title: backend.cycle.title || ""; detail: backend.cycle.count || "" }
+                    padding: Ui.px(18)
+                    spacing: Ui.px(10)
+                    hoverable: true
+                    onClicked: page.app.go("trail")
+                    SectionHead { title: backend.cycle.title || ""; detail: backend.cycle.count || "" }
                     CycleRuler {
-                        width: parent.width
+                        Layout.fillWidth: true
                         segments: backend.cycle.segments || []
                         onClicked: page.app.go("trail")
                     }
-                    AppText { width: parent.width; text: backend.cycle.next || ""; visible: text !== ""; muted: true; small: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
+                    AppText { Layout.fillWidth: true; text: backend.cycle.next || ""; visible: text !== ""; muted: true; small: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
                 }
-                Column {
+                Card {
                     width: parent.width
-                    spacing: Ui.px(9)
-                    SectionHead { width: parent.width; title: qsTr("This week"); detail: backend.week.text || "" }
+                    padding: Ui.px(18)
+                    spacing: Ui.px(12)
+                    SectionHead { title: qsTr("This week"); detail: backend.week.text || "" }
                     Row {
                         id: bars
-                        width: parent.width
+                        Layout.fillWidth: true
                         spacing: Ui.px(7)
                         readonly property int most: Math.max(1, ...(backend.week.days || []).map(d => Math.max(d.planned, d.done)))
                         Repeater {
@@ -246,25 +279,32 @@ Item {
                                 id: day
                                 required property var modelData
                                 width: (bars.width - 6 * bars.spacing) / 7
-                                spacing: Ui.px(4)
+                                spacing: Ui.px(5)
                                 Item {
                                     width: parent.width
-                                    height: Ui.px(44)
-                                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.height * day.modelData.planned / bars.most; color: roles.track }
-                                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.height * day.modelData.done / bars.most; color: roles.accent }
+                                    height: Ui.px(40)
+                                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Math.max(radius * 2, parent.height * day.modelData.planned / bars.most); radius: Ui.px(4); color: Qt.alpha(roles.text, .08) }
+                                    Rectangle {
+                                        visible: day.modelData.done > 0
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width
+                                        height: Math.max(radius * 2, parent.height * day.modelData.done / bars.most)
+                                        radius: Ui.px(4)
+                                        color: day.modelData.today ? roles.accent : Qt.alpha(roles.accent, .7)
+                                        Behavior on height { NumberAnimation { duration: Ui.calm; easing.type: Easing.OutCubic } }
+                                    }
                                 }
                                 AppText {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: day.modelData.label
-                                    small: true
+                                    font.pixelSize: Ui.caption
+                                    font.weight: day.modelData.today ? Font.Bold : Font.Normal
                                     muted: !day.modelData.today
                                 }
                             }
                         }
                     }
                 }
-                SectionHead { width: parent.width; title: qsTr("In a row"); detail: backend.progress.streak || "" }
-                Item { width: 1; height: Ui.px(4) }
             }
         }
         }

@@ -11,14 +11,16 @@ FocusScope {
     signal picked(var value)
 
     // A Flow knows no width of its own: this is everything on one line.
+    property int measured: 0   // bumped as an option's width changes
     readonly property real line: {
+        measured
         let sum = -row.spacing
         for (let i = 0; i < repeater.count; ++i)
             sum += (repeater.itemAt(i)?.implicitWidth || 0) + row.spacing
         return Math.max(0, sum)
     }
-    implicitWidth: line
-    implicitHeight: row.implicitHeight
+    implicitWidth: Math.ceil(line) + Ui.px(8) + 1
+    implicitHeight: row.implicitHeight + Ui.px(8)
     activeFocusOnTab: true
     Accessible.role: Accessible.RadioButton
     Accessible.name: label
@@ -39,10 +41,23 @@ FocusScope {
         event.accepted = true
     }
 
+    // A segmented control: a soft track holding the options, the chosen one
+    // lifted on it.
+    Rectangle {
+        id: track
+        width: Math.min(choice.width, row.childrenRect.width) + Ui.px(8)
+        height: row.childrenRect.height + Ui.px(8)
+        radius: Ui.corner + Ui.px(3)
+        color: Qt.alpha(roles.text, .06)
+        border.width: choice.activeFocus ? 2 : 1
+        border.color: choice.activeFocus ? Qt.alpha(roles.accent, .7) : Ui.line
+    }
     Flow {
         id: row
-        width: choice.width
-        spacing: Ui.px(4)
+        x: Ui.px(4)
+        y: Ui.px(4)
+        width: Math.max(0, choice.width - Ui.px(8))
+        spacing: Ui.px(2)
         Repeater {
             id: repeater
             model: choice.options
@@ -51,12 +66,12 @@ FocusScope {
                 required property var modelData
                 required property int index
                 readonly property bool on: modelData.value === choice.value
-                implicitWidth: content.implicitWidth + Ui.px(choice.numbered ? 14 : 20)
-                implicitHeight: content.implicitHeight + Ui.px(13)
-                color: on ? roles.accent : Qt.alpha(roles.text, area.containsMouse ? .16 : .09)
-                border.width: choice.activeFocus && (on || (index === 0 && choice.value === undefined)) ? 2 : 0
-                border.color: roles.text
+                implicitWidth: content.implicitWidth + Ui.px(choice.numbered ? 20 : 26)
+                onImplicitWidthChanged: choice.measured++
+                implicitHeight: content.implicitHeight + Ui.px(12)
+                color: on ? roles.accent : area.containsMouse ? Qt.alpha(roles.text, .08) : "transparent"
                 radius: Ui.corner
+                Behavior on color { ColorAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
                 Row {
                     id: content
                     anchors.centerIn: parent
@@ -70,7 +85,8 @@ FocusScope {
                     }
                     AppText {
                         text: option.modelData.text
-                        color: option.on ? roles.onAccent : roles.text
+                        color: option.on ? roles.onAccent : area.containsMouse ? roles.text : Qt.alpha(roles.text, .8)
+                        font.weight: option.on ? Font.DemiBold : Font.Medium
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -78,6 +94,7 @@ FocusScope {
                     id: area
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: choice.picked(option.modelData.value)
                 }
             }

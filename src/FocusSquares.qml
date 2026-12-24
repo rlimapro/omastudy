@@ -24,7 +24,9 @@ Item {
                 readonly property real fill: Math.max(0, Math.min(1, squares.done - index))
                 width: Ui.px(10)
                 height: Ui.px(10)
-                color: fill > 0 ? Qt.alpha(roles.accent, .35) : roles.track
+                radius: Ui.px(3)
+                clip: true
+                color: fill > 0 ? Qt.alpha(roles.accent, .35) : Qt.alpha(roles.text, .1)
                 Rectangle {
                     width: Math.round(parent.width * square.fill)
                     height: parent.height

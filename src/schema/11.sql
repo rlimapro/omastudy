@@ -29,6 +29,7 @@ CREATE TABLE shelf_files (             -- fora do desfazer: o que as pastas têm
   checked_size     INTEGER,            -- o arquivo como estava quando o Claude o viu
   checked_modified INTEGER,
   checked_at       INTEGER,
+  checked_topics   TEXT,               -- ids dos assuntos contra os quais foi visto: um assunto novo do edital ainda falta
   UNIQUE (plan_id, path)
 ) STRICT;
 

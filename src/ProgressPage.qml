@@ -113,9 +113,9 @@ Item {
                     columns: Ui.narrow ? 1 : 2
                     columnSpacing: Ui.px(36)
                     rowSpacing: Ui.px(16)
-                    uniformCellWidths: !Ui.narrow
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 1
                         Layout.alignment: Qt.AlignTop
                         spacing: Ui.px(12)
                         Row {
@@ -136,20 +136,55 @@ Item {
                             }
                         }
                     }
+                    // The next milestone: a trophy, how far, and the stretch from the
+                    // last one reached to it.
                     RowLayout {
+                        id: goal
+                        readonly property var marks: [0, 3, 7, 14, 30, 50, 100, 150, 200, 365, 500, 1000]
+                        readonly property int last: Math.max(...marks.filter(m => m <= streak.days))
+                        readonly property int remaining: Math.max(0, streak.next - streak.days)
+                        visible: streak.next > 0
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 1
                         Layout.alignment: Qt.AlignTop
-                        spacing: Ui.px(12)
-                        Icon { Layout.alignment: Qt.AlignTop; glyph: G.trophy; size: Ui.px(22); color: roles.warning }
+                        spacing: Ui.px(14)
+                        Rectangle {
+                            Layout.alignment: Qt.AlignTop
+                            implicitWidth: Ui.px(44)
+                            implicitHeight: Ui.px(44)
+                            radius: Ui.radius
+                            color: Qt.alpha(roles.warning, .14)
+                            Icon { anchors.centerIn: parent; glyph: G.trophy; size: Ui.px(22); color: roles.warning }
+                        }
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: Ui.px(6)
-                            AppText { Layout.fillWidth: true; text: qsTr("Next milestone: %Ln days", "", streak.next); font.weight: Font.DemiBold }
-                            Meter {
-                                name: qsTr("%Ln days to go", "", Math.max(0, streak.next - streak.days))
-                                detail: streak.days + " / " + streak.next
-                                share: streak.next > 0 ? streak.days / streak.next : 0
-                                ink: roles.warning
+                            AppText { Layout.fillWidth: true; text: qsTr("Next milestone").toUpperCase(); font.pixelSize: Ui.caption; font.weight: Font.DemiBold; font.letterSpacing: Ui.px(1); muted: true; elide: Text.ElideRight }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Ui.px(8)
+                                AppText { text: qsTr("%Ln days", "", streak.next); font.weight: Font.Bold; font.pixelSize: Ui.base + 3 }
+                                AppText { Layout.fillWidth: true; Layout.alignment: Qt.AlignBaseline; elide: Text.ElideRight; text: goal.remaining === 1 ? qsTr("tomorrow, if you study") : qsTr("%Ln to go", "", goal.remaining); muted: true; small: true }
+                            }
+                            // From the last milestone to the next, with today's place on it.
+                            Item {
+                                Layout.fillWidth: true
+                                implicitHeight: Ui.px(8)
+                                Rectangle { anchors.fill: parent; radius: height / 2; color: Qt.alpha(roles.warning, .15) }
+                                Rectangle {
+                                    width: parent.width * Math.min(1, (streak.days - goal.last) / Math.max(1, streak.next - goal.last))
+                                    height: parent.height
+                                    radius: height / 2
+                                    color: roles.warning
+                                    Behavior on width { NumberAnimation { duration: Ui.calm; easing.type: Easing.OutCubic } }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                AppText { text: goal.last; font.pixelSize: Ui.caption; muted: true }
+                                Item { Layout.fillWidth: true }
+                                AppText { text: streak.next; font.pixelSize: Ui.caption; muted: true }
                             }
                         }
                     }

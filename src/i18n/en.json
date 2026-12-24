@@ -95,10 +95,6 @@
     "one": "%Ln day",
     "other": "%Ln days"
   },
-  "%Ln days to go": {
-    "one": "%Ln day to go",
-    "other": "%Ln days to go"
-  },
   "%Ln days without studying. The cycle goes on from where it stopped.": {
     "one": "%Ln day without studying. The cycle goes on from where it stopped.",
     "other": "%Ln days without studying. The cycle goes on from where it stopped."
@@ -206,6 +202,10 @@
   "%Ln subjects": {
     "one": "%Ln subject",
     "other": "%Ln subjects"
+  },
+  "%Ln to go": {
+    "one": "%Ln to go",
+    "other": "%Ln to go"
   },
   "%Ln topics": {
     "one": "%Ln topic",
@@ -614,10 +614,7 @@
   "New track": "New track",
   "Next": "Next",
   "Next field": "Next field",
-  "Next milestone: %Ln days": {
-    "one": "Next milestone: %Ln day",
-    "other": "Next milestone: %Ln days"
-  },
+  "Next milestone": "Next milestone",
   "Next one on %1.": "Next one on %1.",
   "Next review on %1.": "Next review on %1.",
   "Next to settle": "Next to settle",
@@ -1243,6 +1240,7 @@
   "the subject's": "the subject's",
   "the whole": "the whole",
   "today": "today",
+  "tomorrow, if you study": "tomorrow, if you study",
   "topics in both, %1 already studied": "topics in both, %1 already studied",
   "up to %Ln lines": {
     "one": "up to %Ln line",

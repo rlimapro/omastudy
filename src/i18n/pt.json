@@ -106,11 +106,6 @@
     "many": "%Ln dias",
     "other": "%Ln dias"
   },
-  "%Ln days to go": {
-    "one": "Falta %Ln dia",
-    "many": "Faltam %Ln dias",
-    "other": "Faltam %Ln dias"
-  },
   "%Ln days without studying. The cycle goes on from where it stopped.": {
     "one": "Você ficou %Ln dia sem estudar. O ciclo continua de onde parou.",
     "many": "Você ficou %Ln dias sem estudar. O ciclo continua de onde parou.",
@@ -245,6 +240,11 @@
     "one": "%Ln disciplina",
     "many": "%Ln disciplinas",
     "other": "%Ln disciplinas"
+  },
+  "%Ln to go": {
+    "one": "falta %Ln",
+    "many": "faltam %Ln",
+    "other": "faltam %Ln"
   },
   "%Ln topics": {
     "one": "%Ln assunto",
@@ -665,11 +665,7 @@
   "New track": "Nova trilha de base",
   "Next": "Em seguida",
   "Next field": "Próximo campo",
-  "Next milestone: %Ln days": {
-    "one": "Próxima meta: %Ln dia",
-    "many": "Próxima meta: %Ln dias",
-    "other": "Próxima meta: %Ln dias"
-  },
+  "Next milestone": "Próxima meta",
   "Next one on %1.": "Próximo em %1.",
   "Next review on %1.": "Próxima revisão em %1.",
   "Next to settle": "Próxima pendência",
@@ -1306,6 +1302,7 @@
   "the subject's": "o da disciplina",
   "the whole": "conjunto",
   "today": "hoje",
+  "tomorrow, if you study": "amanhã, se você estudar",
   "topics in both, %1 already studied": "assuntos nos dois, %1 já estudados",
   "up to %Ln lines": {
     "one": "até %Ln linha",

@@ -86,7 +86,7 @@ Item {
                 Layout.topMargin: Ui.px(18)
                 text: page.step === 1 ? qsTr("Your syllabus, one day at a time") : page.step === 2 ? qsTr("How much do you study each day?") : qsTr("How do you want to start?")
                 font.family: Ui.displayFamily
-                font.pixelSize: page.step === 1 ? Ui.display : Math.round(Ui.title * 1.15)
+                font.pixelSize: Math.round(Ui.title * 1.15)
                 font.weight: Font.DemiBold
                 font.letterSpacing: -0.6
                 lineHeight: .95
@@ -100,6 +100,8 @@ Item {
                 muted: true
                 font.pixelSize: Ui.base + 1
                 wrapMode: Text.Wrap
+                // Two lines' room on every step, so nothing below moves.
+                Layout.preferredHeight: lineCount > 0 ? 2 * implicitHeight / lineCount : implicitHeight
             }
 
             // The steps' bodies take the room of the tallest, so the page

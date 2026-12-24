@@ -4,6 +4,8 @@ Turns an exam's syllabus into a list for each day: theory, questions and reviews
 
 ![The day's list, with the timer beside it](screenshot.png)
 
+![Progress: the streak, study days, syllabus seen and hours by week](screenshot-progress.png)
+
 - **The cycle.** Each subject gets turns by its weight in the exam and by how well you know it, from 0 to 5. Skipping a day never leaves a debt: the queue goes on from where it stopped.
 - **Reviews.** What you get right and how well you remember it decide when a topic comes back (FSRS).
 - **The timer.** Pomodoro or free. What you studied is saved as you go.

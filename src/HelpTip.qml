@@ -8,8 +8,8 @@ T.AbstractButton {
     property string title
     property string body
     property int side: Qt.AlignBottom   // where the card opens: below, or to the right
-    implicitWidth: Ui.px(20)
-    implicitHeight: Ui.px(20)
+    implicitWidth: Ui.px(16)
+    implicitHeight: Ui.px(16)
     hoverEnabled: true
     focusPolicy: Qt.NoFocus
     Accessible.name: title || qsTr("What is this?")
@@ -26,7 +26,7 @@ T.AbstractButton {
         text: "?"
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        font.pixelSize: Ui.caption
+        font.pixelSize: Ui.caption - 2
         font.weight: Font.Bold
         color: tip.hovered || card.visible ? roles.accent : roles.textMuted
     }

@@ -58,8 +58,6 @@ Notebook::Notebook(Backend *backend, Agent *agent, Clock *clock, QObject *parent
             return;
         const QString error = Agent::trouble(code, resumeAt);
         emit notify(tr("Claude couldn't finish"), error, false);
-        if (m_busy == "order")
-            emit toast(error);
         idle(error);
     });
     connect(m_backend, &Backend::changed, this, &Notebook::build);
@@ -68,10 +66,8 @@ Notebook::Notebook(Backend *backend, Agent *agent, Clock *clock, QObject *parent
         m_items.clear();
         m_guided = -1;
         m_topic = 0;
-        m_orders = m_backend->state("orders").toList();
         build();
     });
-    m_orders = m_backend->state("orders").toList();
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &Notebook::ticked);
     build();
@@ -303,40 +299,6 @@ void Notebook::generate(int topic, const QString &what, bool withMistakes) {
 }
 
 void Notebook::answered(const QJsonObject &answer) {
-    if (m_busy == "order") {
-        QVariantList orders;
-        for (const QJsonValue &value : answer["disciplinas"].toArray()) {
-            const QJsonObject one = value.toObject();
-            const int subject = one["numero"].toInt();
-            if (!m_sentTopics.contains(subject))
-                continue;
-            // Whatever it says, every topic comes once and none is made up.
-            const QList<int> sent = m_sentTopics.take(subject);
-            QList<int> order;
-            for (const QJsonValue &number : one["ordem"].toArray())
-                if (const int id = sent.value(number.toInt() - 1); id && !order.contains(id))
-                    order << id;
-            for (const int id : sent)
-                if (!order.contains(id))
-                    order << id;
-            if (order == sent && !m_backend->database()->value("SELECT 1 FROM topics WHERE id = ? AND learn_order IS NOT NULL", {sent.first()}).isNull())
-                continue;  // already so
-            QStringList names;
-            QVariantList ids;
-            for (const int id : order) {
-                names << db()->value("SELECT name FROM topics WHERE id = ?", {id}).toString();
-                ids << id;
-            }
-            orders << QVariantMap{{"subject", subject}, {"name", db()->value("SELECT label FROM plan_subjects WHERE id = ?", {subject}).toString()},
-                                  {"why", one["motivo"].toString().simplified().left(240)}, {"on", true}, {"ids", ids}, {"topics", names}};
-        }
-        m_sentTopics.clear();
-        keepOrders(orders);
-        idle();
-        emit notify(tr("An order to study in"), orders.isEmpty() ? tr("The order you have is already a good one.") : tr("Claude's suggestion is in Syllabus, for you to check."), false);
-        emit toast(orders.isEmpty() ? tr("The order you have is already a good one.") : tr("The order is ready to check, in Syllabus."));
-        return;
-    }
     if (m_busy.isEmpty())
         return;
     const QString name = db() ? db()->value("SELECT name FROM topics WHERE id = ?", {m_asked}).toString() : QString();
@@ -416,77 +378,6 @@ QVariantMap Notebook::understood(const QString &text) const {
     return {{"count", found.size()}, {"missing", missing},
             {"text", found.isEmpty() ? QString() : tr("%Ln questions", "", found.size()) + ". " + tr("Right: %1").arg(answers.join(", "))}};
 }
-
-// --- the order to learn in
-
-void Notebook::suggestOrder(int planSubject) {
-    if (!db() || !m_busy.isEmpty())
-        return;
-    m_sentTopics.clear();
-    QString text;
-    for (const Row &row : db()->rows("SELECT id, label FROM plan_subjects WHERE plan_id = (SELECT id FROM plans WHERE is_active = 1) AND (? = 0 OR id = ?) ORDER BY position", {planSubject, planSubject})) {
-        const int subject = row["id"].toInt();
-        const QList<int> order = m_backend->topicOrder(subject);
-        if (order.size() < 2)
-            continue;
-        m_sentTopics[subject] = order;
-        text += QString("DISCIPLINA %1: %2\n").arg(subject).arg(row["label"].toString());
-        for (int i = 0; i < order.size(); ++i)
-            text += QString("%1. %2\n").arg(i + 1).arg(db()->value("SELECT name FROM topics WHERE id = ?", {order[i]}).toString());
-        text += '\n';
-    }
-    if (m_sentTopics.isEmpty())
-        return emit toast(tr("There is nothing to put in order yet."));
-    m_busy = "order";
-    m_asked = -1;  // of no topic in particular
-    m_error.clear();
-    m_since.start();
-    m_tick.start();
-    m_agent->ask({"sonnet", "medium", resource("system.txt"), "TAREFA: order, versão 1\n" + resource("order.txt") + fenced("DISCIPLINAS", text), resource("order.json"), 5});
-    build();
-}
-
-void Notebook::keepOrders(const QVariantList &orders) {
-    m_orders = orders;
-    m_backend->setState("orders", orders);
-    emit changed();
-}
-
-void Notebook::toggleOrder(int index) {
-    if (index < 0 || index >= m_orders.size())
-        return;
-    QVariantMap one = m_orders[index].toMap();
-    one["on"] = !one["on"].toBool();
-    QVariantList orders = m_orders;
-    orders[index] = one;
-    keepOrders(orders);
-}
-
-void Notebook::acceptOrders() {
-    QList<QList<int>> lists;
-    for (const QVariant &value : std::as_const(m_orders)) {
-        const QVariantMap one = value.toMap();
-        if (!one["on"].toBool())
-            continue;
-        // The syllabus may have changed since: only what is still there.
-        const QList<int> now = m_backend->topicOrder(one["subject"].toInt());
-        QList<int> order;
-        for (const QVariant &id : one["ids"].toList())
-            if (now.contains(id.toInt()))
-                order << id.toInt();
-        for (const int id : now)
-            if (!order.contains(id))
-                order << id;
-        if (!order.isEmpty())
-            lists << order;
-    }
-    if (lists.isEmpty() || !m_backend->orderTopics(lists))
-        return;
-    keepOrders({});
-    emit toast(tr("The new topics will come in this order, from tomorrow."));
-}
-
-void Notebook::dropOrders() { keepOrders({}); }
 
 // --- the guided review
 

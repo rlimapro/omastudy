@@ -33,6 +33,7 @@ Item {
         anchors.bottomMargin: 0
         spacing: 0
         PageHead {
+            eyebrow: page.single ? qsTr("Notebook") : qsTr("Your notes")
             title: page.single ? page.it.name || "" : qsTr("Notebook")
             subtitle: page.single ? page.it.subject || "" : list.count ? qsTr("The questions you got wrong, and the cards and summaries made from them.") : qsTr("Nothing kept yet. When you log questions with mistakes, you can attach the ones you got wrong. Or find a topic and start there.")
             AppButton { visible: page.single && list.count > 0; primary: true; glyph: G.refresh; text: qsTr("Review this"); key: "V"; onClicked: page.study() }

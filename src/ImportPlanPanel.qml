@@ -5,45 +5,19 @@ import QtQuick.Layouts
 Panel {
     id: panel
     property var app
-    property bool focusIt: true
-    readonly property string goalName: backend.comeback.goalName || backend.plan.name || ""
     title: qsTr("Create the plan")
     subtitle: [importer.view.subjects, importer.view.topics].join(", ")
     firstFocus: form.first
-    onAboutToShow: { focusIt = true; form.load(importer.view) }
+    onAboutToShow: form.load(importer.view)
+    // The plan made from the notice is the one studied from now on; another
+    // can be picked again in Plans.
     onAccepted: {
         form.asked = true
-        if (form.valid && importer.create(Object.assign({ focus: focusIt }, form.values))) {
+        if (form.valid && importer.create(Object.assign({ focus: true }, form.values))) {
             close()
-            // Its topics come in the order of the document, which isn't one to learn in.
-            if (focusIt && notebook.busy === "")
-                notebook.suggestOrder(0)
-            app.go(focusIt ? "syllabus" : "today")
+            app.go("syllabus")
         }
     }
-    AppText { Layout.fillWidth: true; visible: text !== ""; text: importer.view.examPast || ""; color: roles.accent; wrapMode: Text.Wrap }
     PlanForm { id: form; Layout.fillWidth: true }
-    FormRow {
-        visible: backend.hasPlan
-        label: qsTr("Focus")
-        Choice {
-            objectName: "importFocus"
-            Layout.fillWidth: true
-            label: qsTr("Focus")
-            options: [{ value: true, text: qsTr("On this one, from now") }, { value: false, text: qsTr("Only keep it for later") }]
-            value: panel.focusIt
-            onPicked: v => panel.focusIt = v
-        }
-    }
-    AppText {
-        Layout.fillWidth: true
-        visible: backend.hasPlan
-        text: !panel.focusIt ? qsTr("Your days stay as they are. Activate it in Plans (P) when you want.")
-              : backend.settings.keepGoal ? qsTr("“%1” is still your final goal: its reviews go on where the day has room, and after this exam the app offers to come back to it.").arg(goalName)
-                                          : qsTr("“%1” is still your final goal: it waits, and after this exam the app offers to come back to it.").arg(goalName)
-        muted: true
-        small: true
-        wrapMode: Text.Wrap
-    }
     buttons: [AppButton { primary: true; text: qsTr("Create the plan"); key: "Enter"; onClicked: panel.accepted() }]
 }

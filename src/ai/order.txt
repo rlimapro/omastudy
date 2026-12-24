@@ -1,7 +1,0 @@
-REGRAS:
-- O DOCUMENTO traz as disciplinas de um edital, cada uma com seus assuntos numerados. Para cada disciplina, diga em que ordem um candidato que está começando deve aprender os assuntos.
-- Um assunto vem depois de todos os que ele exige: conceitos antes de aplicações, partes antes do que as reúne. Exemplos: classes de palavras antes de sintaxe, regência antes de crase, proposições antes de argumentação, SQL depois de modelagem relacional.
-- Um assunto que cobra quase todos os outros (como reescrita de frases) vem no fim.
-- O que não depende dos demais e melhora com a prática (como interpretação de textos) é intercalado desde o começo, não deixado para o fim nem todo no início.
-- Entre assuntos sem dependência, mantenha a ordem recebida.
-- Em "ordem", use todos os números de assunto da disciplina, cada um uma vez, e só eles. Em "motivo", uma frase curta e simples com a ideia da sequência.

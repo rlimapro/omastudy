@@ -56,6 +56,8 @@ T.AbstractButton {
             MonthGrid {
                 id: month
                 width: parent.width
+                // Six weeks always: the grid gets no height from its cells.
+                height: 6 * Ui.px(34) + 5 * spacing
                 locale: Qt.locale()
                 function step(by) {
                     const m = month.month + by
@@ -68,6 +70,7 @@ T.AbstractButton {
                     readonly property string iso: picker.isoOf(model.date)
                     readonly property bool chosen: iso === picker.iso
                     readonly property bool blocked: picker.least !== "" && iso < picker.least
+                    implicitWidth: Ui.px(34)
                     implicitHeight: Ui.px(34)
                     radius: height / 2
                     opacity: model.month === month.month ? (blocked ? .3 : 1) : .3

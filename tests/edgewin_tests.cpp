@@ -246,17 +246,6 @@ private slots:
         QCOMPARE(w.backend.topicRows()->at(1)["name"].toString(), QString("Crase"));
         QCOMPARE(w.it("topicList")->property("currentIndex").toInt(), 1);  // the cursor goes along
         w.shot("order-hand");
-        w.type("o");
-        QTRY_VERIFY(!w.notebook->orders().isEmpty());
-        QTest::qWait(50);
-        w.shot("order-ready");
-        w.type("o");
-        QTRY_VERIFY(w.open("orderPanel"));
-        w.shot("order-panel");
-        w.key(Qt::Key_Return);
-        QTRY_VERIFY(!w.open("orderPanel"));
-        QCOMPARE(w.backend.topicRows()->at(0)["name"].toString(), QString("Classes"));
-        w.shot("order-done");
         CLEAN(w);
     }
     void theGoalComesBack() {
@@ -431,12 +420,12 @@ private slots:
         w.type("7"); QCOMPARE(w.screen(), QString("settings"));
         w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("materials"));
         w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("today"));
-        // Enter imports the notice; or back to the welcome, to write the plan.
+        // Enter imports the notice; or a plan written by hand, in its panel.
         w.key(Qt::Key_Return); QCOMPARE(w.screen(), QString("import"));
         w.key(Qt::Key_Escape); QCOMPARE(w.screen(), QString("today"));
-        QMetaObject::invokeMethod(w.window, "makePlan");
-        QCOMPARE(w.screen(), QString("welcome"));
-        QVERIFY(w.it("skip")->property("visible").toBool());
+        QMetaObject::invokeMethod(w.window, "writePlan");
+        QTRY_VERIFY(w.open("newPlanPanel"));
+        w.closeAll();
         // A plan made from there opens the app as always.
         w.plan();
         QVERIFY(w.screen() != "welcome");

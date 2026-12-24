@@ -49,7 +49,7 @@ Item {
         anchors.bottomMargin: 0
         spacing: Ui.px(20)
 
-        PageHead { visible: !Ui.low; title: backend.today.title || ""; subtitle: list.count > 0 ? backend.today.summary || "" : "" }
+        PageHead { visible: !Ui.low; eyebrow: qsTr("Today"); title: backend.today.title || ""; subtitle: list.count > 0 ? backend.today.summary || "" : "" }
         SessionCard { app: page.app; Layout.fillWidth: true }
 
         RowLayout {
@@ -265,29 +265,7 @@ Item {
                         }
                         Item { Layout.fillWidth: true }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Ui.px(16)
-                        CycleRing { segments: backend.cycle.segments || []; Layout.alignment: Qt.AlignTop }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignVCenter
-                            spacing: Ui.px(10)
-                            readonly property var todays: [...new Set((backend.cycle.segments || []).filter(s => s.state === "today").map(s => s.subject))]
-                            ColumnLayout {
-                                visible: parent.todays.length > 0
-                                spacing: Ui.px(2)
-                                AppText { text: qsTr("Today"); font.pixelSize: Ui.caption; font.weight: Font.DemiBold; color: roles.accent }
-                                AppText { Layout.fillWidth: true; text: parent.parent.todays.join(", "); small: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
-                            }
-                            ColumnLayout {
-                                visible: (backend.cycle.upcoming || "") !== ""
-                                spacing: Ui.px(2)
-                                AppText { text: qsTr("Then"); font.pixelSize: Ui.caption; font.weight: Font.DemiBold; muted: true }
-                                AppText { Layout.fillWidth: true; text: backend.cycle.upcoming || ""; small: true; muted: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
-                            }
-                        }
-                    }
+                    CycleRing { segments: backend.cycle.segments || []; Layout.alignment: Qt.AlignHCenter }
                 }
                 Card {
                     width: parent.width

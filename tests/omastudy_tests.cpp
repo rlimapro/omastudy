@@ -508,6 +508,8 @@ private slots:
         Notebook notebook(&backend, &helper, &clock);
         ScriptedAgent librarian(QFINDTESTDATA("data/import"));
         Shelf shelf(&backend, QList<Agent *>{&librarian}, &picker, &clock);
+        ScriptedAgent reader(QFINDTESTDATA("data/import"));
+        MockReader mockReader(&reader, &picker);
         QQmlApplicationEngine engine;
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -523,8 +525,6 @@ private slots:
         engine.rootContext()->setContextProperty("essays", &essays);
         engine.rootContext()->setContextProperty("notebook", &notebook);
         engine.rootContext()->setContextProperty("shelf", &shelf);
-        ScriptedAgent reader(QFINDTESTDATA("data/import"));
-        MockReader mockReader(&reader, &picker);
         engine.rootContext()->setContextProperty("mockReader", &mockReader);
         engine.rootContext()->setContextProperty("soundAvailable", true);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -543,12 +543,27 @@ private slots:
         auto panel = [&](const char *name) { return window->findChild<QObject *>(name); };
         auto isOpen = [&](const char *name) { return panel(name)->property("opened").toBool(); };
 
-        // Language, routine, plan. The board is optional, and so a name is enough.
+        // Language, routine, then how to start: a plan written by hand. Its
+        // details are asked there, once; the board is optional.
         QCOMPARE(screen(), QString("welcome"));
         key(Qt::Key_Return, Qt::ControlModifier);
         key(Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(screen(), QString("welcome"));
+        // Made by a Repeater, it is found among the items rather than the objects.
+        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) -> QQuickItem * {
+            if (item->objectName() == "start-write")
+                return item;
+            for (QQuickItem *child : item->childItems())
+                if (QQuickItem *found = find(child))
+                    return found;
+            return nullptr;
+        };
+        QQuickItem *write = find(window->contentItem());
+        QVERIFY(write);
+        QMetaObject::invokeMethod(write, "clicked");
+        QTRY_VERIFY(isOpen("newPlanPanel"));
         type("BACEN");
-        key(Qt::Key_Return, Qt::ControlModifier);
+        key(Qt::Key_Return);
         QCOMPARE(screen(), QString("syllabus"));
         QCOMPARE(backend.plan()["options"].toInt(), 5);
 

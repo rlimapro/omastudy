@@ -99,7 +99,7 @@ Item {
         ColumnLayout {
             id: column
             x: Math.max(0, (scroll.width - scroll.gutter - width) / 2)
-            width: Math.min(scroll.width - scroll.gutter, Ui.px(900))
+            width: scroll.width - scroll.gutter
             spacing: Ui.px(16)
             PageHead {
                 eyebrow: qsTr("Mock exam")

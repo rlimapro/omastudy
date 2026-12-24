@@ -336,6 +336,7 @@ Item {
                                 }
                             }
                             Flow {
+                                id: facts
                                 Layout.fillWidth: true
                                 Layout.leftMargin: Ui.px(28)
                                 visible: children.length > 1 && (line.modelData.vacancies || line.modelData.schooling || line.modelData.pay)
@@ -345,8 +346,9 @@ Item {
                                     delegate: Row {
                                         required property var modelData
                                         spacing: Ui.px(6)
-                                        Icon { anchors.verticalCenter: parent.verticalCenter; glyph: parent.modelData[0]; size: Ui.base; color: roles.textMuted }
-                                        AppText { anchors.verticalCenter: parent.verticalCenter; text: parent.modelData[1]; small: true; muted: true }
+                                        Icon { id: factIcon; anchors.verticalCenter: parent.verticalCenter; glyph: parent.modelData[0]; size: Ui.base; color: roles.textMuted }
+                                        // A long fact wraps inside the card instead of running out of it.
+                                        AppText { anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, facts.width - factIcon.width - parent.spacing); text: parent.modelData[1]; small: true; muted: true; wrapMode: Text.Wrap }
                                     }
                                 }
                             }

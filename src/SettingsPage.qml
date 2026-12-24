@@ -145,7 +145,7 @@ Item {
         ColumnLayout {
             id: column
             x: Math.max(0, (scroll.width - scroll.gutter - width) / 2)
-            width: Math.min(scroll.width - scroll.gutter, Ui.px(860))
+            width: scroll.width - scroll.gutter
             spacing: Ui.px(20)
             PageHead { eyebrow: qsTr("Preferences"); title: qsTr("Settings"); subtitle: qsTr("How the app looks, plans your days and keeps your data.") }
 

@@ -87,9 +87,6 @@
         <file>ai/mock.txt</file>
         <file>ai/mock.json</file>
         <file>ai/coverage.json</file>
-        <file>ai/order.json</file>
-        <file>ai/order.txt</file>
-        <file>OrderPanel.qml</file>
         <file>ai/equivalences.json</file>
         <file>ai/equivalences.txt</file>
         <file>CompareView.qml</file>

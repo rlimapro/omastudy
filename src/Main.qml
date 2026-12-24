@@ -43,7 +43,7 @@ ApplicationWindow {
     // What is drawn: without a plan, a screen of the plan says how to make one.
     readonly property bool bare: ready && !planned && !["settings", "import", "materials"].includes(screen_)
     readonly property string shown: bare ? "noplan" : screen_
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, orderPanel, filesPanel, noticePanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, filesPanel, noticePanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -77,13 +77,9 @@ ApplicationWindow {
         skipped = true
         go("today")
     }
-    // Back to the welcome's last step, to write the plan.
-    function makePlan() {
-        backend.setState("welcomeSkipped", false)
-        backend.setState("welcome", 3)
-        skipped = false
-        go("today")
-    }
+    // A plan written by hand, without a notice: its details, then its syllabus.
+    function writePlan() { newPlanPanel.open() }
+    function makePlan() { writePlan() }
     // The notice of the exam came out: over the plan, or only its date.
     function askNotice() { noticePanel.open() }
     function importOver() {
@@ -200,14 +196,6 @@ ApplicationWindow {
     function attach(topic, mock) { notePanel.attach(topic, mock) }
     function newCard() { notePanel.edit({ row: "card" }) }
     function editNote(row) { notePanel.edit(row) }
-    // The suggestion waiting, or a new one for the whole plan.
-    function checkOrder() {
-        if (notebook.orders.length)
-            return orderPanel.open()
-        if (notebook.busy !== "" || importer.busy || essays.busy)
-            return say(qsTr("Claude is already busy with something else."))
-        askFirst(() => notebook.suggestOrder(0))
-    }
     function askNotes() {
         if (importer.busy || essays.busy || notebook.busy)
             return say(qsTr("Claude is already busy with something else."))
@@ -497,7 +485,6 @@ ApplicationWindow {
     Key { sequence: "E"; enabled: win.levels; onActivated: win.edit() }
     SyllabusKey { sequence: "Delete"; onActivated: win.removeHere() }
     SyllabusKey { sequence: "Ctrl+V"; onActivated: win.openPaste() }
-    SyllabusKey { sequence: "O"; onActivated: win.checkOrder() }
     SyllabusKey { sequence: "Shift+Up"; onActivated: syllabusPage.shift(-1) }
     SyllabusKey { sequence: "Shift+Down"; onActivated: syllabusPage.shift(1) }
     SyllabusKey { sequence: "C"; onActivated: win.push("setup") }
@@ -564,14 +551,13 @@ ApplicationWindow {
             { key: "Ctrl+V", text: qsTr("Paste the syllabus"), run: () => openPaste() },
             { key: "B", text: qsTr("Foundation"), run: () => push("lessons") },
             { key: "M", text: qsTr("Materials"), run: () => push("materials") },
-            { key: "O", text: qsTr("Suggest an order"), run: () => checkOrder() },
             { key: "C", text: qsTr("Plan settings"), run: () => push("setup") },
             { key: "Shift+N", text: qsTr("New subject"), run: () => newSubject() },
             { key: "E", text: qsTr("Edit"), run: () => edit() },
             { key: "Del", text: qsTr("Remove"), run: () => removeHere() },
             { key: "/", text: qsTr("Find a topic"), run: () => { searchPanel.notes = false; searchPanel.open() } }
         ],
-        progress: [{ key: "←/→ ↑/↓", text: qsTr("Choose a day"), run: () => progressPage.move(-1) }, { key: "S", text: qsTr("Log a mock exam"), run: () => openMock(0) }, { key: "D", text: qsTr("Essays"), run: () => openEssays(0) }],
+        progress: [{ key: "S", text: qsTr("Log a mock exam"), run: () => openMock(0) }, { key: "D", text: qsTr("Essays"), run: () => openEssays(0) }],
         mock: [
             { key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() },
             { key: "Ctrl+C", text: qsTr("Copy the list"), run: () => mockPage.copy() },
@@ -662,7 +648,7 @@ ApplicationWindow {
         setup: [{ key: "Ctrl+Enter", text: qsTr("Save"), run: () => saveForm() }, { key: "Esc", text: qsTr("Back"), run: () => back() }],
         settings: [{ key: "Tab", text: qsTr("Next field"), run: () => ground.nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason) }, { key: "Esc", text: qsTr("Back"), run: () => back() }]
     })
-    readonly property var offered: ({ noplan: ["Enter", "6"], trail: ["M"], syllabus: ["O"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
+    readonly property var offered: ({ noplan: ["Enter", "6"], trail: ["M"], progress: ["S", "D"], notebook: ["/"], notes: ["N", "Shift+N", "G", "V"], essays: ["M", "N"], mock: ["Ctrl+C"], setup: ["Ctrl+Enter"], topic: ["B"], essay: ["Ctrl+Enter", "N"] })
     readonly property var globalKeys: [
         { key: "1 2 3 4 5 6 7", text: qsTr("Change screens") },
         { key: "Space", text: qsTr("Start, pause or resume") },
@@ -816,9 +802,10 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: pane.horizontalCenter
             width: body.width
-            height: win.ready && !Ui.low ? Ui.px(60) : 0
+            height: win.ready && !Ui.low ? Ui.px(76) : 0
             // Not what a button on the page already offers.
-            readonly property var actions: (win.screenKeys[win.shown] || []).filter(k => !(win.offered[win.shown] || []).includes(k.key))
+            // Going back comes first, as on a page you read from the left.
+            readonly property var actions: { const all = (win.screenKeys[win.shown] || []).filter(k => !(win.offered[win.shown] || []).includes(k.key)); return all.filter(k => k.key === "Esc").concat(all.filter(k => k.key !== "Esc")) }
             readonly property int room: Ui.wide ? 4 : Ui.narrow ? 2 : 3
             readonly property var first: actions.length > room + 1 ? actions.slice(0, room) : actions
             readonly property var rest: actions.length > room + 1 ? actions.slice(room) : []
@@ -827,11 +814,13 @@ ApplicationWindow {
                           "Enter": G.chevronRight, "N": G.plus, "Shift+N": G.plus, "E": G.edit, "Del": G.remove, "O": G.open, "I": G.pdf, "S": G.flag,
                           "U": G.alert, "Ctrl+Enter": G.check, "/": G.search, "Ctrl+R": G.refresh, "Ctrl+V": G.document, "B": G.school, "C": G.tune,
                           "+ -": G.balance, "Shift+↑/↓": G.swap, "Shift+←/→": G.calendar, "←/→ ↑/↓": G.calendar, "Ctrl+C": G.document, "P": G.play,
-                          "Space": G.play, "L": G.link, "G": G.sparkle, "K": G.check, "Ctrl+Z": G.back })[key] || G.chevronRight
+                          "Space": G.play, "L": G.link, "G": G.sparkle, "K": G.check, "Ctrl+Z": G.back, "Esc": G.back })[key] || G.chevronRight
             }
             Rectangle {
                 id: dock
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Ui.px(20)
                 width: dockRow.implicitWidth + Ui.px(12)
                 height: Ui.px(44)
                 radius: height / 2
@@ -933,7 +922,6 @@ ApplicationWindow {
     LessonPanel { id: lessonPanel; objectName: "lessonPanel" }
     PromptPanel { id: promptPanel; objectName: "promptPanel"; app: win }
     NotePanel { id: notePanel; objectName: "notePanel"; app: win }
-    OrderPanel { id: orderPanel; objectName: "orderPanel" }
     AskPanel { id: askPanel; objectName: "askPanel" }
     ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.shown] || []; everywhere: win.globalKeys }
 }

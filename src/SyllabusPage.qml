@@ -320,11 +320,8 @@ Item {
                 spacing: Ui.px(8)
                 Icon { glyph: G.numbered; size: Ui.base; color: roles.textMuted }
                 AppText { text: backend.syllabus.ordered ? qsTr("In the order to learn") : qsTr("The heavier in the exam first"); font.weight: Font.DemiBold; small: true; elide: Text.ElideRight; Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: implicitWidth; Layout.maximumWidth: implicitWidth }
-                HelpTip { body: qsTr("New topics of this subject come in this order. Move one with the arrows beside it, or Shift+↑/↓; Claude can also suggest an order to learn them in.") }
+                HelpTip { body: qsTr("New topics of this subject come in this order. Move one with the arrows beside it, or Shift+↑/↓.") }
                 Item { Layout.fillWidth: true }
-                Loading { visible: running; Layout.fillWidth: false; Layout.preferredWidth: Ui.px(160); running: notebook.busy === "order"; kind: "order"; guess: 60; failed: notebook.error !== ""; name: qsTr("Looking for an order") }
-                AppButton { visible: notebook.orders.length > 0; primary: true; text: qsTr("Check the order"); key: "O"; onClicked: page.app.checkOrder() }
-                AppButton { visible: !notebook.orders.length && notebook.busy !== "order"; quiet: true; glyph: G.sparkle; Accessible.name: qsTr("Suggest an order"); onClicked: page.app.checkOrder() }
             }
             ColumnLayout {
                 visible: topics.count === 0

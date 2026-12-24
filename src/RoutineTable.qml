@@ -46,5 +46,9 @@ ColumnLayout {
             }
         }
     }
-    AppText { Layout.fillWidth: true; text: qsTr("A mock day holds the mock exam when one is due, and is a normal day otherwise. A light day only has reviews. A day off doesn't break your streak."); muted: true; small: true; wrapMode: Text.Wrap }
+    RowLayout {
+        spacing: Ui.px(6)
+        AppText { text: qsTr("Kinds of day"); muted: true; small: true }
+        HelpTip { title: qsTr("Kinds of day"); body: qsTr("A mock day holds the mock exam when one is due, and is a normal day otherwise. A light day only has reviews. A day off doesn't break your streak.") }
+    }
 }

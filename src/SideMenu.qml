@@ -280,13 +280,46 @@ Item {
             HoverHandler { id: noticeArea; cursorShape: Qt.PointingHandCursor; readonly property bool containsMouse: hovered }
             TapHandler { onTapped: menu.app.askNotice() }
         }
-        Column {
+        // No plan yet: a card in the place of the plan's, the way to make one.
+        Rectangle {
+            id: noPlanFoot
+            objectName: "noPlanFoot"
             visible: menu.named && menu.app.ready && !menu.app.planned && foot.planFits
             width: parent.width
-            spacing: Ui.px(3)
-            AppText { width: parent.width; text: qsTr("No plan yet"); small: true }
-            AppText { width: parent.width; text: qsTr("Import the notice"); color: roles.accent; small: true }
+            implicitHeight: noPlanRow.implicitHeight + Ui.px(20)
+            radius: Ui.radius - 2
+            color: noPlanHover.hovered ? Qt.tint(Ui.raised, Qt.alpha(roles.accent, .1)) : Qt.alpha(roles.accent, .06)
+            border.color: Qt.alpha(roles.accent, noPlanHover.hovered ? .5 : .28)
+            Behavior on color { ColorAnimation { duration: Ui.fast } }
+            Accessible.role: Accessible.Button
+            Accessible.name: qsTr("Import the notice")
+            HoverHandler { id: noPlanHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: menu.app.push("import") }
+            Row {
+                id: noPlanRow
+                x: Ui.px(10)
+                y: Ui.px(10)
+                width: parent.width - Ui.px(20)
+                spacing: Ui.px(10)
+                Rectangle {
+                    id: plusBadge
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Ui.px(34)
+                    height: width
+                    radius: Ui.px(10)
+                    color: Qt.alpha(roles.accent, .16)
+                    border.color: Qt.alpha(roles.accent, .35)
+                    Icon { anchors.centerIn: parent; glyph: menu.app.reading ? G.pdf : G.plus; size: Ui.base; color: roles.accent }
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - plusBadge.width - noPlanGo.width - 2 * parent.spacing
+                    spacing: Ui.px(1)
+                    AppText { width: parent.width; text: menu.app.reading ? qsTr("Reading the notice") : qsTr("No plan yet"); font.weight: Font.DemiBold; font.pixelSize: Ui.small; elide: Text.ElideRight }
+                    AppText { width: parent.width; text: menu.app.reading ? qsTr("See where it is") : qsTr("Import the notice"); color: roles.accent; font.pixelSize: Ui.caption; elide: Text.ElideRight }
+                }
+                Icon { id: noPlanGo; anchors.verticalCenter: parent.verticalCenter; glyph: G.chevronRight; size: Ui.small; color: roles.accent; opacity: noPlanHover.hovered ? 1 : .5 }
+            }
         }
     }
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Ui.line }

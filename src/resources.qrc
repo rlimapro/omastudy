@@ -9,8 +9,6 @@
         <file>Icon.qml</file>
         <file>G.qml</file>
         <file>StreakChip.qml</file>
-        <file>PointsField.qml</file>
-        <file>TopicPoints.qml</file>
         <file>HelpTip.qml</file>
         <file>CycleRing.qml</file>
         <file>Pill.qml</file>

@@ -962,11 +962,6 @@ QVariantMap Backend::topicView(int id) const {
             words << tr("%1 of %2 right").arg(row["c"].toInt()).arg(row["n"].toInt());
         if (row["rating"].toInt())
             words << QStringList{tr("forgot"), tr("hard"), tr("good"), tr("easy")}.value(row["rating"].toInt() - 1);
-        QStringList seen;
-        for (const Row &point : m_db->rows("SELECT p.name FROM session_points x JOIN topic_points p ON p.id = x.point_id WHERE x.session_id = ? ORDER BY p.created_on, p.id", {row["id"]}))
-            seen << point["name"].toString();
-        if (!seen.isEmpty())
-            words << QLocale().createSeparatedList(seen);
         sessions << QVariantMap{{"session", row["id"]}, {"kind", row["kind"]}, {"kindName", kindName(row["kind"].toString())},
                                 {"date", QLocale().toString(QDate::fromString(row["study_on"].toString(), Qt::ISODate), tr("MMM d")).remove('.')}, {"text", words.join(", ")}};
     }

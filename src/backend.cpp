@@ -812,6 +812,68 @@ QVariantMap Backend::logFormForTopic(int topic) {
     return form;
 }
 
+int Backend::pointFor(int topic, const QString &name, const QString &date) {
+    const QString clean = name.simplified().left(80), key = Store::key(clean);
+    if (key.isEmpty() || !topic)
+        return 0;
+    if (const Row found = m_db->row("SELECT id, created_on FROM topic_points WHERE topic_id = ? AND name_key = ?", {topic, key}); !found.isEmpty()) {
+        // Seen on a day logged afterwards, before it was written down.
+        if (date < found["created_on"].toString())
+            m_db->update("topic_points", found["id"].toInt(), {{"created_on", date}});
+        return found["id"].toInt();
+    }
+    return int(m_db->insert("topic_points", {{"topic_id", topic}, {"name", clean}, {"name_key", key}, {"created_on", date}}));
+}
+
+QVariantList Backend::pointsOf(int topic) const {
+    QVariantList out;
+    if (!m_db || !topic)
+        return out;
+    // When each was seen comes from the sessions, so an edited or deleted
+    // session leaves no stale date.
+    for (const Row &row : m_db->rows("SELECT p.id, p.name, p.created_on, COUNT(s.session_id) AS seen, MAX(x.study_on) AS last "
+                                     "FROM topic_points p LEFT JOIN session_points s ON s.point_id = p.id LEFT JOIN sessions x ON x.id = s.session_id "
+                                     "WHERE p.topic_id = ? GROUP BY p.id ORDER BY p.created_on, p.id", {topic})) {
+        const QDate created = QDate::fromString(row["created_on"].toString(), Qt::ISODate), last = QDate::fromString(row["last"].toString(), Qt::ISODate);
+        out << QVariantMap{{"point", row["id"]}, {"name", row["name"]}, {"createdOn", row["created_on"]}, {"seen", row["seen"].toInt()},
+                           {"created", QLocale().toString(created, tr("d MMM"))},
+                           {"last", last.isValid() ? QLocale().toString(last, tr("d MMM")) : QString()}};
+    }
+    return out;
+}
+
+bool Backend::addPoint(int topic, const QString &name) {
+    if (!m_db || Store::key(name).isEmpty())
+        return false;
+    return perform(tr("add a point"), [&] { pointFor(topic, name, openDate().toString(Qt::ISODate)); });
+}
+
+bool Backend::renamePoint(int point, const QString &name) {
+    const QString clean = name.simplified().left(80), key = Store::key(clean);
+    if (!m_db || key.isEmpty())
+        return false;
+    const Row row = m_db->row("SELECT topic_id FROM topic_points WHERE id = ?", {point});
+    if (row.isEmpty())
+        return false;
+    // A name another point has: the two become one, with both histories.
+    const int other = m_db->value("SELECT id FROM topic_points WHERE topic_id = ? AND name_key = ? AND id <> ?", {row["topic_id"], key, point}).toInt();
+    return perform(tr("rename a point"), [&] {
+        if (other) {
+            m_db->run("INSERT OR IGNORE INTO session_points(session_id, point_id) SELECT session_id, ? FROM session_points WHERE point_id = ?", {other, point});
+            m_db->run("UPDATE topic_points SET created_on = MIN(created_on, (SELECT created_on FROM topic_points WHERE id = ?)) WHERE id = ?", {point, other});
+            m_db->run("DELETE FROM topic_points WHERE id = ?", {point});
+        } else {
+            m_db->update("topic_points", point, {{"name", clean}, {"name_key", key}});
+        }
+    });
+}
+
+bool Backend::removePoint(int point) {
+    if (!m_db)
+        return false;
+    return perform(tr("remove a point"), [&] { m_db->run("DELETE FROM topic_points WHERE id = ?", {point}); });
+}
+
 QVariantMap Backend::logFormForSession(int id) {
     const Row s = m_db->row("SELECT s.*, q.correct_count, q.wrong_count, q.blank_count, r.user_rating FROM sessions s "
                             "LEFT JOIN question_results q ON q.session_id = s.id LEFT JOIN reviews r ON r.session_id = s.id "
@@ -821,6 +883,10 @@ QVariantMap Backend::logFormForSession(int id) {
     QVariantMap form = formFor(s["topic_id"].toInt(), s["kind"].toString());
     form["session"] = id;
     form["task"] = s["task_id"].toInt();
+    QVariantList points;
+    for (const Row &row : m_db->rows("SELECT p.name FROM session_points s JOIN topic_points p ON p.id = s.point_id WHERE s.session_id = ? ORDER BY p.created_on, p.id", {id}))
+        points << row["name"];
+    form["points"] = points;
     form["date"] = s["study_on"];
     form["secs"] = s["focus_secs"];
     form["minutes"] = qMax(1, int(std::lround(s["focus_secs"].toInt() / 60.0)));
@@ -955,6 +1021,15 @@ bool Backend::save(const QVariantMap &form) {
         if (kind == "lesson")
             m_db->run(form["theoryDone"].toBool() ? "UPDATE topics SET theory_done_on = COALESCE(theory_done_on, ?) WHERE id = ?"
                                                   : "UPDATE topics SET theory_done_on = NULL WHERE ? <> '' AND id = ?", {date, topic});
+        // The points seen, as the form lists them: a session edited loses
+        // the ones taken off.
+        if (topic && form.contains("points")) {
+            if (sessionId)
+                m_db->run("DELETE FROM session_points WHERE session_id = ?", {session});
+            for (const QVariant &name : form["points"].toList())
+                if (const int point = pointFor(topic, name.toString(), date))
+                    m_db->run("INSERT OR IGNORE INTO session_points(session_id, point_id) VALUES (?, ?)", {session, point});
+        }
         if (topic)
             m_store->rebuild(topic);
     });

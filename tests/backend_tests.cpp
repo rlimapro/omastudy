@@ -147,6 +147,65 @@ private slots:
         QCOMPARE(count("SELECT COUNT(*) FROM topics"), 15);
     }
 
+    // Points seen only keep what was seen and when: the topic's questions,
+    // right answers and reviews are the same with or without them.
+    void pointsOnlyRememberWhatWasSeen() {
+        withPlan();
+        const int task = firstOpen()["task"].toInt();
+        QVariantMap form = app->logForm(task);
+        const int topic = form["topic"].toInt();
+        form["correct"] = 7;
+        form["wrong"] = 3;
+        form["rating"] = 3;
+        form["points"] = QVariantList{"Hífen", " hifen ", "Parônimos", "  "};  // the same twice, and a blank one
+        QVERIFY(app->save(form));
+        QCOMPARE(count("SELECT COUNT(*) FROM topic_points"), 2);
+        QCOMPARE(count("SELECT COUNT(*) FROM session_points"), 2);
+        QCOMPARE(app->pointsOf(topic).first().toMap()["name"].toString(), QString("Hífen"));
+        QCOMPARE(app->pointsOf(topic).first().toMap()["seen"].toInt(), 1);
+        const int session = count("SELECT MAX(id) FROM sessions");
+        if (form["kind"] != "theory")
+            QCOMPARE(count("SELECT correct_count FROM question_results WHERE session_id = " + QString::number(session)), 7);
+
+        // Edited, the session keeps only what is left ticked; the point stays.
+        QVariantMap again = app->logFormForSession(session);
+        QCOMPARE(again["points"].toList().size(), 2);
+        again["points"] = QVariantList{"Parônimos"};
+        QVERIFY(app->save(again));
+        QCOMPARE(count("SELECT COUNT(*) FROM session_points"), 1);
+        QCOMPARE(count("SELECT COUNT(*) FROM topic_points"), 2);
+
+        // Logged for an earlier day, a point is older than when it was written.
+        QVariantMap before = app->logFormForTopic(topic);
+        before["kind"] = "theory";
+        before["minutes"] = 25;
+        before["date"] = Monday.date().addDays(-2).toString(Qt::ISODate);
+        before["points"] = QVariantList{"Parônimos"};
+        QVERIFY(app->save(before));
+        QCOMPARE(app->database()->value("SELECT created_on FROM topic_points WHERE name = 'Parônimos'").toString(), Monday.date().addDays(-2).toString(Qt::ISODate));
+
+        // Added by hand, renamed onto another's name: one point, both histories.
+        QVERIFY(app->addPoint(topic, "Dupla grafia"));
+        QVERIFY(!app->addPoint(topic, "   "));
+        const int dupla = count("SELECT id FROM topic_points WHERE name = 'Dupla grafia'");
+        QVERIFY(app->renamePoint(dupla, "dupla  GRAFIA"));
+        QCOMPARE(app->database()->value("SELECT name FROM topic_points WHERE id = " + QString::number(dupla)).toString(), QString("dupla GRAFIA"));
+        const int hifen = count("SELECT id FROM topic_points WHERE name = 'Hífen'");
+        QVERIFY(app->renamePoint(hifen, "parônimos"));
+        QCOMPARE(count("SELECT COUNT(*) FROM topic_points"), 2);
+        QCOMPARE(app->pointsOf(topic).first().toMap()["seen"].toInt(), 2);
+        app->undo();
+        QCOMPARE(count("SELECT COUNT(*) FROM topic_points"), 3);
+
+        // Gone with its session, or by itself; undo brings it back.
+        QVERIFY(app->removePoint(dupla));
+        QCOMPARE(count("SELECT COUNT(*) FROM topic_points"), 2);
+        app->undo();
+        QCOMPARE(count("SELECT COUNT(*) FROM topic_points"), 3);
+        app->removeSession(session);
+        QCOMPARE(count("SELECT COUNT(*) FROM session_points WHERE session_id = " + QString::number(session)), 0);
+        sane();
+    }
     void loggingFinishesTheTaskAndItsTurn() {
         withPlan();
         const QVariantMap row = firstOpen();

@@ -103,6 +103,12 @@ public:
     // "none", or the rating suggested by the answers: 0 when none is, so the user must choose.
     Q_INVOKABLE QVariantMap ratingFor(const QVariantMap &form) const;
     Q_INVOKABLE bool save(const QVariantMap &form);
+    // Points seen of a topic: the user's own words, only to remember what was
+    // seen and when. Questions and reviews stay with the topic.
+    Q_INVOKABLE QVariantList pointsOf(int topic) const;
+    Q_INVOKABLE bool addPoint(int topic, const QString &name);
+    Q_INVOKABLE bool renamePoint(int point, const QString &name);
+    Q_INVOKABLE bool removePoint(int point);
     Q_INVOKABLE void setLogging(bool open);  // the form is on screen
     Q_INVOKABLE bool removeSession(int session);
 
@@ -225,6 +231,7 @@ signals:
 private:
     friend class Shelf;
     bool perform(const QString &label, const std::function<void()> &change, const QString &message = {});
+    int pointFor(int topic, const QString &name, const QString &date);  // found or made; 0 for a blank name
     bool performThenRestart(const QString &why, const QString &label, const std::function<void()> &change, const QString &message = {});
     void switchTo(int plan);
     Row goalRow() const;

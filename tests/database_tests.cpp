@@ -65,7 +65,7 @@ private slots:
             raw.setDatabaseName(path);
             QVERIFY(raw.open());
             QSqlQuery query(raw);
-            for (const char *table : {"mistake_attempts", "mistakes", "flashcards", "summaries", "topic_files", "shelf_files", "shelf_folders"})
+            for (const char *table : {"session_points", "topic_points", "mistake_attempts", "mistakes", "flashcards", "summaries", "topic_files", "shelf_files", "shelf_folders"})
                 QVERIFY(query.exec(QString("DROP TABLE %1").arg(table)));
             QVERIFY(query.exec("ALTER TABLE plans DROP COLUMN material_package"));
             QVERIFY(query.exec("ALTER TABLE topics DROP COLUMN learn_order")); QVERIFY(query.exec("ALTER TABLE plans DROP COLUMN is_goal"));

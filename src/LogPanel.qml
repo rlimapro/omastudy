@@ -33,7 +33,7 @@ Panel {
     firstFocus: kind === "questions" ? correct : kind === "review" ? recall : saveButton
 
     function result(chosen) {
-        return Object.assign({}, form, { kind: kind, minutes: spent, correct: right, wrong: wrongs, blank: blanks, rating: chosen, theoryDone: finished.checked, date: date })
+        return Object.assign({}, form, { kind: kind, minutes: spent, correct: right, wrong: wrongs, blank: blanks, rating: chosen, theoryDone: finished.checked, date: date, points: seen.visible ? seen.chosen : (form.points || []) })
     }
     function openFor(values, session) {
         if (!values || !values.kind || (!values.topic && values.kind !== "mock_fix" && values.kind !== "practice"))
@@ -53,6 +53,7 @@ Panel {
         wrong.text = values.wrong || ""
         blank.text = values.blank || ""
         time.text = values.minutes || ""
+        seen.load(values.topic || 0, values.points || [])
         day.text = backend.dateText(values.date)
         finished.checked = values.theoryDone || false
         askQuestions = (values.correct || 0) + (values.wrong || 0) + (values.blank || 0) > 0
@@ -110,6 +111,11 @@ Panel {
         AppField { id: day; readonly property string iso: backend.parseDate(text); implicitWidth: Ui.px(120); placeholderText: backend.dateHint(); wrong: iso === "" || iso > backend.today.date }
     }
 
+    PointsField {
+        id: seen
+        visible: (panel.form.topic || 0) > 0 && ["theory", "questions", "review", "lesson"].includes(panel.kind)
+        Layout.fillWidth: true
+    }
     AppCheck {
         id: finished
         visible: panel.kind === "lesson" || panel.kind === "theory" && !panel.form.reinforce

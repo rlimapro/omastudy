@@ -59,15 +59,22 @@ Item {
             spacing: Ui.px(20)
 
         // Today's tasks, in a card of their own.
+        // With focuses left it takes the room there is; once the day is done
+        // it fits what it holds, so the padding below stays the same.
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: Ui.px(120)
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredHeight: tasksColumn.implicitHeight + Ui.px(16) + Ui.px(8) + Ui.px(10)
+            Layout.maximumHeight: backend.today.kind === "tasks" ? Number.POSITIVE_INFINITY : Layout.preferredHeight
             radius: Ui.radius
             color: Ui.raised
             border.width: 1
             border.color: Ui.line
 
         ColumnLayout {
+            id: tasksColumn
             anchors.fill: parent
             anchors.margins: Ui.px(8)
             anchors.topMargin: Ui.px(16)

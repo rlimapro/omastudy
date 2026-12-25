@@ -191,6 +191,24 @@ Item {
                 }
             }
 
+            // Achievements: emblems with a short title, faded until earned;
+            // earned ones first, then the nearest to come.
+            Card {
+                visible: (backend.progress.achievements || []).length > 0
+                Layout.fillWidth: true
+                padding: Ui.px(24)
+                spacing: Ui.px(16)
+                SectionHead { title: qsTr("Achievements"); detail: backend.progress.achieved || "" }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Ui.px(6)
+                    Repeater {
+                        model: (backend.progress.achievements || []).slice().sort((a, b) => (b.earned - a.earned) || (b.share - a.share))
+                        delegate: Badge { required property var modelData; item: modelData }
+                    }
+                }
+            }
+
             // The days on one side, what they add up to on the other.
             Card {
                 padding: Ui.px(24)

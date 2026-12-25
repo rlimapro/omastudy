@@ -257,6 +257,24 @@ private slots:
         QCOMPARE(app->topicBank(topic)["total"].toInt(), 40);
         sane();
     }
+    // Achievements come from the history: the first focus earns one, with
+    // its day, and the rest wait with their progress.
+    void achievementsFollowTheHistory() {
+        withPlan();
+        auto find = [&](const QString &code) {
+            for (const QVariant &v : app->progress()["achievements"].toList())
+                if (v.toMap()["code"] == code)
+                    return v.toMap();
+            return QVariantMap();
+        };
+        QVERIFY(!find("first")["earned"].toBool());
+        QVERIFY(find("marathon")["hidden"].toBool());
+        QVERIFY(logIt(firstOpen()["task"].toInt()));
+        QVERIFY(find("first")["earned"].toBool());
+        QVERIFY(!find("first")["date"].toString().isEmpty());
+        QCOMPARE(find("streak7")["progress"].toString(), QString("1 of 7"));
+        QVERIFY(app->progress()["achieved"].toString().startsWith("1 of"));
+    }
     void loggingFinishesTheTaskAndItsTurn() {
         withPlan();
         const QVariantMap row = firstOpen();

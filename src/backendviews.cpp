@@ -641,10 +641,19 @@ void Backend::buildProgress() {
     // freeze, two at most, and a missed day spends one instead of the streak.
     int current = 0, best = 0, hours = 0, freezes = 0;
     QHash<QDate, QString> status;  // studied, frozen, missed, rest
+    QMap<int, QDate> streakOn;     // when the streak first got this long
+    QDate lastStudied, comeback, longDay;
     for (QDate day = first; day <= today; day = day.addDays(1)) {
         hours += studied.value(day);
+        if (!longDay.isValid() && minutes.value(day) >= 240)
+            longDay = day;
         if (minutes.value(day) >= StreakMinutes) {
             best = qMax(best, ++current);
+            if (!streakOn.contains(current))
+                streakOn[current] = day;
+            if (!comeback.isValid() && lastStudied.isValid() && lastStudied.daysTo(day) > 7)
+                comeback = day;
+            lastStudied = day;
             if (current % 7 == 0 && freezes < MostFreezes)
                 ++freezes;
             status[day] = "studied";
@@ -870,11 +879,130 @@ void Backend::buildProgress() {
         }
     }
 
+    // Achievements, worked out from the history each time: the date is when
+    // it was first true, and a few stay hidden until then.
+    QVariantList achievements;
+    int earnedCount = 0;
+    {
+        auto dateOf = [&](const QVariant &v) { return QDate::fromString(v.toString(), Qt::ISODate); };
+        // The day a running total, day by day, first reached `goal`.
+        auto reached = [&](const QString &sql, int goal) {
+            int sum = 0;
+            for (const Row &row : m_db->rows(sql)) {
+                sum += row["n"].toInt();
+                if (sum >= goal)
+                    return std::make_pair(sum, dateOf(row["d"]));
+            }
+            return std::make_pair(sum, QDate());
+        };
+        const QString questionsSql = "SELECT answered_on AS d, SUM(correct_count + wrong_count + blank_count) AS n FROM question_results GROUP BY answered_on ORDER BY answered_on";
+        const QString reviewsSql = "SELECT study_on AS d, COUNT(*) AS n FROM sessions WHERE kind = 'review' GROUP BY study_on ORDER BY study_on";
+        auto add = [&](const QString &code, const QString &title, const QString &text, const QString &icon, QDate on, int have = -1, int goal = 0, bool hidden = false) {
+            const bool earned = on.isValid();
+            earnedCount += earned;
+            achievements << QVariantMap{{"code", code}, {"title", title}, {"text", text}, {"icon", icon}, {"earned", earned}, {"hidden", hidden && !earned},
+                                        {"date", earned ? QLocale().toString(on, tr("MMM d, yyyy")) : QString()},
+                                        {"progress", !earned && goal > 0 ? tr("%1 of %2").arg(QLocale().toString(qMin(have, goal)), QLocale().toString(goal)) : QString()},
+                                        {"share", !earned && goal > 0 ? double(qMin(have, goal)) / goal : 0.}};
+        };
+        const QDate firstSession = dateOf(m_db->value("SELECT MIN(study_on) FROM sessions"));
+        add("first", tr("First step"), tr("Log your first focus."), "play", firstSession);
+        add("streak7", tr("One week"), tr("Study 7 days in a row."), "fire", streakOn.value(7), best, 7);
+        add("streak30", tr("One month"), tr("Study 30 days in a row."), "fire", streakOn.value(30), best, 30);
+        add("streak100", tr("Hundred"), tr("Study 100 days in a row."), "fire", streakOn.value(100), best, 100);
+        add("comeback", tr("Back again"), tr("Study again after more than a week away. Starting over counts."), "refresh", comeback);
+        add("marathon", tr("Marathon"), tr("Four hours of focus in one day."), "timer", longDay, -1, 0, true);
+        for (const auto &[goal, code, title] : {std::tuple{100, "q100", tr("Warm-up")}, {500, "q500", tr("Five hundred")}, {2000, "q2000", tr("Two thousand")}, {5000, "q5000", tr("Five thousand")}}) {
+            const auto [have, on] = reached(questionsSql, goal);
+            add(code, title, tr("Answer %1 questions.").arg(QLocale().toString(goal)), "target", on, have, goal);
+        }
+        add("sharp", tr("Sharp"), tr("90% right in a session of 30 questions or more."), "bolt",
+            dateOf(m_db->value("SELECT MIN(answered_on) FROM question_results WHERE correct_count + wrong_count + blank_count >= 30 "
+                               "AND correct_count * 10 >= 9 * (correct_count + wrong_count + blank_count)")));
+        {
+            const QString sql = "SELECT study_on AS d, COUNT(*) AS n FROM sessions WHERE redone > 0 GROUP BY study_on ORDER BY study_on";
+            const auto [have, on] = reached(sql, 10);
+            add("redo", tr("No dodging"), tr("Redo the mistakes notebook 10 times."), "history", on, have, 10);
+        }
+        {
+            const QString sql = "SELECT date(created_at, 'unixepoch', 'localtime') AS d, COUNT(*) AS n FROM flashcards GROUP BY d ORDER BY d";
+            const auto [have, on] = reached(sql, 25);
+            add("deck", tr("Deck"), tr("Make 25 flashcards."), "notebook", on, have, 25);
+        }
+        {
+            const QString sql = "SELECT study_on AS d, COUNT(*) AS n FROM sessions WHERE note IS NOT NULL GROUP BY study_on ORDER BY study_on";
+            const auto [have, on] = reached(sql, 10);
+            add("notes", tr("Notes ahead"), tr("Leave 10 notes for next time."), "edit", on, have, 10);
+        }
+        {
+            const auto [have, on] = reached(reviewsSql, 1);
+            add("review1", tr("Look back"), tr("Do your first review."), "eye", on);
+            const auto [many, at] = reached(reviewsSql, 50);
+            add("review50", tr("Memory"), tr("Do 50 reviews."), "bulb", at, many, 50);
+        }
+        add("insist", tr("Persistent"), tr("Review the same topic 5 times."), "refresh",
+            dateOf(m_db->value("SELECT MIN(d) FROM (SELECT study_on AS d, ROW_NUMBER() OVER (PARTITION BY topic_id ORDER BY study_on, started_at) AS k "
+                               "FROM sessions WHERE kind = 'review') WHERE k = 5")));
+        // The syllabus has no history of statuses: these carry today's date
+        // the first time they show up, and none after.
+        const int total = syllabus.value("total").toInt(), seen = syllabus.value("seen").toInt(), mastered = syllabus.value("mastered").toInt();
+        const QDate now = total ? today : QDate();
+        auto undated = [&] { QVariantMap last = achievements.last().toMap(); last["date"] = QString(); achievements.last() = last; };
+        add("mastered", tr("Mastered"), tr("Master a topic."), "decagram", mastered > 0 ? now : QDate(), mastered, 1);
+        undated();
+        add("half", tr("Halfway"), tr("See half of the syllabus."), "syllabus", total && seen * 2 >= total ? now : QDate(), seen, qMax(1, (total + 1) / 2));
+        undated();
+        add("all", tr("Whole syllabus"), tr("See every topic of the syllabus."), "trophy", total && seen >= total ? now : QDate(), seen, qMax(1, total));
+        undated();
+        {
+            bool closed = false;
+            QVector<int> left(m_loaded.state.subjects.size(), 0), any(m_loaded.state.subjects.size(), 0);
+            for (const Topic &topic : m_loaded.state.topics) {
+                any[topic.subject] = 1;
+                left[topic.subject] += planner::status(topic) == Status::New;
+            }
+            for (int i = 0; i < left.size(); ++i)
+                closed = closed || (any[i] && !left[i]);
+            add("subject", tr("Subject done"), tr("See every topic of one subject."), "checkCircle", closed ? now : QDate());
+        undated();
+        }
+        const int cycle = m_db->value("SELECT COALESCE(MAX(number), 0) FROM cycles WHERE plan_id = ?", {m_plan}).toInt();
+        auto cycleOn = [&](int number) { return dateOf(m_db->value("SELECT started_on FROM cycles WHERE plan_id = ? AND number = ?", {m_plan, number})); };
+        add("cycle1", tr("Full circle"), tr("Close a cycle of the plan."), "chartLine", cycleOn(2), qMax(0, cycle - 1), 1);
+        add("cycle5", tr("Five laps"), tr("Close five cycles of the plan."), "trend", cycleOn(6), qMax(0, cycle - 1), 5);
+        {
+            // A week whose planned focuses were all done.
+            QDate on;
+            for (const Row &row : m_db->rows("SELECT strftime('%Y-%W', day_on) AS w, MAX(day_on) AS d, SUM(planned_focus_count) AS p FROM study_days "
+                                             "GROUP BY w HAVING p > 0 ORDER BY w")) {
+                const QDate last = dateOf(row["d"]);
+                if (last.addDays(7 - last.dayOfWeek()) >= today)
+                    continue;  // not over yet
+                const int done = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE strftime('%Y-%W', study_on) = ? AND " + counted(), {row["w"]}).toInt();
+                if (done >= row["p"].toInt() * m_settings.study.focusMin) {
+                    on = last;
+                    break;
+                }
+            }
+            add("week", tr("Full week"), tr("Do every focus planned for a week."), "calendar", on);
+        }
+        {
+            const auto [have, on] = reached("SELECT taken_on AS d, COUNT(*) AS n FROM mock_exams WHERE taken_on IS NOT NULL GROUP BY taken_on ORDER BY taken_on", 1);
+            add("mock1", tr("Rehearsal"), tr("Take a mock exam."), "flag", on);
+            const auto [many, at] = reached("SELECT taken_on AS d, COUNT(*) AS n FROM mock_exams WHERE taken_on IS NOT NULL GROUP BY taken_on ORDER BY taken_on", 5);
+            add("mock5", tr("Dress rehearsal"), tr("Take five mock exams."), "school", at, many, 5);
+        }
+        add("early", tr("Early bird"), tr("Start a focus before 7 in the morning."), "coffee",
+            dateOf(m_db->value("SELECT MIN(study_on) FROM sessions WHERE timer_mode <> 'manual' AND CAST(strftime('%H', started_at, 'unixepoch', 'localtime') AS INTEGER) < 7")), -1, 0, true);
+        add("night", tr("Night owl"), tr("Study past 11 at night."), "clock",
+            dateOf(m_db->value("SELECT MIN(study_on) FROM sessions WHERE timer_mode <> 'manual' AND CAST(strftime('%H', ended_at, 'unixepoch', 'localtime') AS INTEGER) >= 23")), -1, 0, true);
+    }
+
     m_progressView = {{"syllabus", syllabus}, {"weeks", weeks}, {"kept", kept}, {"reviews", reviews}, {"cells", cells}, {"months", months}, {"hours", hours < 60 ? duration(hours) : tr("%1h").arg(QLocale().toString(hours / 60))}, {"questions", QLocale().toString(questions)},
                       {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"bestDays", best},
                       {"freezes", freezes}, {"mostFreezes", MostFreezes}, {"week", week}, {"nextMilestone", next}, {"todayMinutes", todayMinutes},
                       {"streakGoal", StreakMinutes}, {"litToday", todayMinutes >= StreakMinutes}, {"estimate", estimate}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
-                      {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}, {"reviewed", mostReviewed}, {"reviewTotal", reviewTotal ? tr("%Ln reviews done", "", reviewTotal) : QString()}};
+                      {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}, {"reviewed", mostReviewed}, {"achievements", achievements}, {"achieved", tr("%1 of %2").arg(earnedCount).arg(achievements.size())}, {"reviewTotal", reviewTotal ? tr("%Ln reviews done", "", reviewTotal) : QString()}};
 }
 
 QVariantMap Backend::activityOn(const QString &date) const {

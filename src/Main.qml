@@ -540,8 +540,6 @@ ApplicationWindow {
         today: [
             { key: "D", text: qsTr("Details"), run: () => todayPage.row && todayPage.row.task && taskPanel.openFor(todayPage.row.task, 0) },
             { key: "R", text: qsTr("Log"), run: () => logHere() },
-            { key: "+ −", text: qsTr("Five minutes more or less in this focus"), run: () => extend(5) },
-            { key: "E", text: qsTr("Log questions done after the focuses"), run: () => openExtra() },
             { key: "A", text: qsTr("Postpone"), run: () => onTask(row => backend.postpone(row.task)) },
             { key: "T", text: qsTr("Swap"), run: () => onTask(row => row.kind === "review" ? say(qsTr("A review can only be postponed.")) : swapPanel.openFor(row.task)) },
             { key: "X", text: qsTr("Skip"), run: () => onTask(row => backend.skip(row.task)) },
@@ -669,6 +667,8 @@ ApplicationWindow {
         { key: "1 2 3 4 5 6 7", text: qsTr("Change screens") },
         { key: "Space", text: qsTr("Start, pause or resume") },
         { key: "Enter", text: qsTr("In Today, log the session") },
+        { key: "+ −", text: qsTr("In Today, five minutes more or less in the focus") },
+        { key: "E", text: qsTr("In Today, once the day is done, log questions done after it") },
         { key: "P", text: qsTr("Plans") },
         { key: "I", text: qsTr("Import a PDF") },
         { key: "Ctrl+Z", text: qsTr("Undo") },

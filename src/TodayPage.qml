@@ -59,15 +59,15 @@ Item {
             spacing: Ui.px(20)
 
         // Today's tasks, in a card of their own.
-        // With focuses left it takes the room there is; once the day is done
-        // it fits what it holds, so the padding below stays the same.
+        // It fits what it holds, with focuses left or not, so the padding
+        // below stays the same; a long list scrolls inside it.
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: Ui.px(120)
             Layout.alignment: Qt.AlignTop
             Layout.preferredHeight: tasksColumn.implicitHeight + Ui.px(16) + Ui.px(8) + Ui.px(10)
-            Layout.maximumHeight: backend.today.kind === "tasks" ? Number.POSITIVE_INFINITY : Layout.preferredHeight
+            Layout.maximumHeight: Layout.preferredHeight
             radius: Ui.radius
             color: Ui.raised
             border.width: 1
@@ -96,7 +96,7 @@ Item {
                 // Always free to shrink and scroll, so the line under it
                 // (the day done, study more) stays inside the card.
                 Layout.fillHeight: true
-                Layout.maximumHeight: backend.today.kind === "tasks" ? Number.POSITIVE_INFINITY : contentHeight
+                Layout.maximumHeight: contentHeight
                 Layout.preferredHeight: contentHeight
                 Layout.minimumHeight: 0
                 clip: true

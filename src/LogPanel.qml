@@ -21,6 +21,10 @@ Panel {
     readonly property int total: right + wrongs + blanks
     readonly property int spent: Ui.minutes(time.text)
     readonly property string date: own ? day.iso : form.date || ""
+    // The topic's notebooks elsewhere: the wrong ones done again come first.
+    readonly property bool practising: (form.topic || 0) > 0 && (kind === "questions" || kind === "review")
+    readonly property var bank: opened && (form.topic || 0) > 0 ? backend.topicBank(form.topic) : ({})
+    readonly property int again: Number(redoneWrong.text) || 0
     readonly property var need: {
         if (!opened)
             return { needed: false, suggested: 0 }
@@ -33,7 +37,9 @@ Panel {
     firstFocus: kind === "questions" ? correct : kind === "review" ? recall : saveButton
 
     function result(chosen) {
-        return Object.assign({}, form, { kind: kind, minutes: spent, correct: right, wrong: wrongs, blank: blanks, rating: chosen, theoryDone: finished.checked, date: date })
+        return Object.assign({}, form, { kind: kind, minutes: spent, correct: right, wrong: wrongs, blank: blanks, rating: chosen, theoryDone: finished.checked, date: date },
+                             practising ? { redone: redone.text, redoneWrong: redoneWrong.text, newErrors: newErrors.text } : {},
+                             (form.topic || 0) > 0 ? { note: note.text } : {})
     }
     function openFor(values, session) {
         if (!values || !values.kind || (!values.topic && values.kind !== "mock_fix" && values.kind !== "practice"))
@@ -58,6 +64,10 @@ Panel {
         askQuestions = (values.correct || 0) + (values.wrong || 0) + (values.blank || 0) > 0
         rating = values.rating || 0
         touched = rating > 0
+        redone.text = values.redone !== undefined ? values.redone : ""
+        redoneWrong.text = values.redoneWrong !== undefined ? values.redoneWrong : ""
+        newErrors.text = values.newErrors !== undefined ? values.newErrors : ""
+        note.text = values.note || ""
         open()
     }
     // The questions got wrong may go to the notebook.
@@ -81,10 +91,15 @@ Panel {
         if (backend.save(result(rating))) {
             saved = true
             const topic = attach ? form.topic : 0
+            // Wrong again on the second pass: worth a card, as the user says.
+            const cards = practising && !editing ? again : 0
+            const cardTopic = form.topic
             close()
             app.logged()
             if (topic)
                 app.attach(topic, 0)
+            else if (cards > 0)
+                app.cardsFor(cardTopic, cards)
         }
     }
     onClosed: {
@@ -139,6 +154,22 @@ Panel {
         AppText { visible: panel.total > 0; text: qsTr("%1 of %2").arg(panel.right).arg(panel.total); muted: true }
     }
     FormRow {
+        visible: panel.practising
+        label: qsTr("Mistakes notebook")
+        AppField { id: redone; objectName: "redone"; implicitWidth: Ui.px(118); placeholderText: qsTr("redone"); validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: redoneWrong; objectName: "redoneWrong"; implicitWidth: Ui.px(118); placeholderText: qsTr("wrong again"); enabled: (Number(redone.text) || 0) > 0; validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: newErrors; objectName: "newErrors"; implicitWidth: Ui.px(118); placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
+        HelpTip { title: qsTr("Mistakes notebook"); body: qsTr("Redone: questions of the mistakes notebook you did again; wrong again: those you missed once more, each worth a card. New ones: the questions that went into it this time. All optional.") }
+    }
+    AppText {
+        visible: panel.practising && (panel.bank.errors || 0) > 0 && redone.text === ""
+        Layout.fillWidth: true
+        text: qsTr("%Ln waiting in the mistakes notebook: do them first.", "", panel.bank.errors || 0)
+        muted: true
+        small: true
+        wrapMode: Text.Wrap
+    }
+    FormRow {
         visible: panel.need.needed
         label: qsTr("Recall")
         Choice {
@@ -159,6 +190,11 @@ Panel {
         color: roles.danger
         small: true
         wrapMode: Text.Wrap
+    }
+    FormRow {
+        visible: (panel.form.topic || 0) > 0
+        label: qsTr("Next time")
+        AppField { id: note; objectName: "note"; Layout.fillWidth: true; placeholderText: qsTr("A word for when this topic comes back (optional)"); maximumLength: 300 }
     }
     FormRow {
         label: qsTr("Time")

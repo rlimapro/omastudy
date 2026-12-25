@@ -887,6 +887,10 @@ QVariantMap Backend::logFormForSession(int id) {
     for (const Row &row : m_db->rows("SELECT p.name FROM session_points s JOIN topic_points p ON p.id = s.point_id WHERE s.session_id = ? ORDER BY p.created_on, p.id", {id}))
         points << row["name"];
     form["points"] = points;
+    for (const char *key : {"redone", "redone_wrong", "new_errors"})
+        if (!s[key].isNull())
+            form[QString(key) == "redone_wrong" ? "redoneWrong" : QString(key) == "new_errors" ? "newErrors" : "redone"] = s[key].toInt();
+    form["note"] = s["note"].toString();
     form["date"] = s["study_on"];
     form["secs"] = s["focus_secs"];
     form["minutes"] = qMax(1, int(std::lround(s["focus_secs"].toInt() / 60.0)));
@@ -1029,6 +1033,14 @@ bool Backend::save(const QVariantMap &form) {
             for (const QVariant &name : form["points"].toList())
                 if (const int point = pointFor(topic, name.toString(), date))
                     m_db->run("INSERT OR IGNORE INTO session_points(session_id, point_id) VALUES (?, ?)", {session, point});
+        }
+        // What was done with the topic's notebooks elsewhere, and a word for
+        // next time: as the form has them, blank meaning not said.
+        auto count = [&](const char *key) { const QVariant v = form.value(key); return v.isNull() || v.toString().isEmpty() || v.toInt() < 0 ? QVariant() : QVariant(v.toInt()); };
+        if (form.contains("redone") || form.contains("newErrors") || form.contains("note")) {
+            const QVariant redone = count("redone"), again = count("redoneWrong");
+            m_db->update("sessions", session, {{"redone", redone}, {"redone_wrong", redone.isNull() || again.isNull() ? QVariant() : QVariant(qMin(again.toInt(), redone.toInt()))},
+                                               {"new_errors", count("newErrors")}, {"note", form["note"].toString().trimmed().isEmpty() ? QVariant() : QVariant(form["note"].toString().trimmed())}});
         }
         if (topic)
             m_store->rebuild(topic);
@@ -2103,4 +2115,46 @@ bool Backend::restoreBackup(const QString &name) {
     if (m_failure.isEmpty())
         emit toast(tr("Backup restored."), false);
     return m_failure.isEmpty();
+}
+
+// A topic's question notebooks on another site, how far through and how many
+// wrong ones wait, and the word left for next time.
+QVariantMap Backend::topicBank(int topic) const {
+    if (!m_db || !topic)
+        return {};
+    const Row t = m_db->row("SELECT bank_link, bank_errors_link, bank_total, bank_total_on FROM topics WHERE id = ?", {topic});
+    const Row q = m_db->row("SELECT COALESCE(SUM(q.correct_count + q.wrong_count + q.blank_count), 0) AS n, COALESCE(SUM(s.redone), 0) AS redone, "
+                            "COALESCE(SUM(s.redone - COALESCE(s.redone_wrong, 0)), 0) AS cleared, COALESCE(SUM(s.new_errors), 0) AS added, "
+                            "COALESCE(SUM(CASE WHEN q.session_id IS NOT NULL THEN s.focus_secs END), 0) AS secs "
+                            "FROM sessions s LEFT JOIN question_results q ON q.session_id = s.id WHERE s.topic_id = ?", {topic});
+    const Row note = m_db->row("SELECT note, study_on FROM sessions WHERE topic_id = ? ORDER BY study_on DESC, started_at DESC LIMIT 1", {topic});
+    const int total = t["bank_total"].toInt(), done = qMax(0, q["n"].toInt() - q["redone"].toInt());
+    const int errors = qMax(0, q["added"].toInt() - q["cleared"].toInt());
+    const double focusSecs = m_settings.study.focusMin * 60.0;
+    const int perFocus = q["secs"].toInt() >= focusSecs ? qMax(1, int(std::lround(q["n"].toInt() * focusSecs / q["secs"].toInt()))) : 0;
+    QString progress;
+    if (total) {
+        if (done >= total)
+            progress = tr("%1 of %2 · notebook done").arg(total).arg(total);
+        else if (perFocus)
+            progress = tr("%1 of %2 · about %Ln focuses left", "", qCeil(double(total - done) / perFocus)).arg(done).arg(total);
+        else
+            progress = tr("%1 of %2").arg(done).arg(total);
+    }
+    return {{"link", t["bank_link"].toString()}, {"errorsLink", t["bank_errors_link"].toString()}, {"total", total},
+            {"totalOn", t["bank_total_on"].isNull() ? QString() : QLocale().toString(QDate::fromString(t["bank_total_on"].toString(), Qt::ISODate), tr("MMM d"))},
+            {"done", done}, {"errors", errors}, {"perFocus", perFocus}, {"progress", progress}, {"over", total && done > total},
+            {"note", note["note"].toString()},
+            {"noteOn", note["note"].isNull() ? QString() : QLocale().toString(QDate::fromString(note["study_on"].toString(), Qt::ISODate), tr("MMM d"))}};
+}
+
+bool Backend::setTopicBank(int topic, const QString &link, const QString &errorsLink, int total) {
+    if (!m_db || !topic || total < 0)
+        return false;
+    const auto clean = [](const QString &text) { const QString t = text.trimmed(); return t.isEmpty() ? QVariant() : QVariant(t); };
+    const int before = m_db->value("SELECT COALESCE(bank_total, 0) FROM topics WHERE id = ?", {topic}).toInt();
+    return perform(tr("change the notebooks"), [&] {
+        m_db->run("UPDATE topics SET bank_link = ?, bank_errors_link = ?, bank_total = ?, bank_total_on = CASE WHEN ? THEN ? ELSE bank_total_on END WHERE id = ?",
+                  {clean(link), clean(errorsLink), total ? QVariant(total) : QVariant(), total != before, total ? QVariant(openDate().toString(Qt::ISODate)) : QVariant(), topic});
+    });
 }

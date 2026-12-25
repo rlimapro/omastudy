@@ -898,7 +898,7 @@ void Backend::buildSession() {
     const QString kind = m_timer.state().kind;
     if (row.isEmpty())
         row = {{"name", kindName(kind)}, {"subject", ""}};
-    m_sessionView = {{"title", row["name"]}, {"subject", row["subject"]}, {"kind", kind}, {"kindName", kindName(kind)}, {"task", m_timer.taskId()}};
+    m_sessionView = {{"title", row["name"]}, {"subject", row["subject"]}, {"kind", kind}, {"kindName", kindName(kind)}, {"task", m_timer.taskId()}, {"topic", m_timer.state().topic}};
 }
 
 QVariantMap Backend::taskDetail(int task, int turn) const {

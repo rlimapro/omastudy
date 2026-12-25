@@ -9,6 +9,7 @@
         <file>Icon.qml</file>
         <file>G.qml</file>
         <file>StreakChip.qml</file>
+        <file>TopicBank.qml</file>
         <file>HelpTip.qml</file>
         <file>CycleRing.qml</file>
         <file>Pill.qml</file>
@@ -126,5 +127,6 @@
         <file>schema/10.sql</file>
         <file>schema/11.sql</file>
         <file>schema/12.sql</file>
+        <file>schema/13.sql</file>
     </qresource>
 </RCC>

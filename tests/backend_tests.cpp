@@ -206,6 +206,57 @@ private slots:
         QCOMPARE(count("SELECT COUNT(*) FROM session_points WHERE session_id = " + QString::number(session)), 0);
         sane();
     }
+    // A topic's notebooks elsewhere only inform: the wrong ones waiting, how
+    // far through, and the word for next time.
+    void notebooksOnAnotherSite() {
+        withPlan();
+        const int task = firstOpen()["task"].toInt();
+        const int topic = app->logForm(task)["topic"].toInt();
+        QVERIFY(app->setTopicBank(topic, " https://example.test/c/1 ", "", 100));
+        QCOMPARE(app->topicBank(topic)["link"].toString(), QString("https://example.test/c/1"));
+        QCOMPARE(app->topicBank(topic)["total"].toInt(), 100);
+        QVariantMap form = app->logFormForTopic(topic);
+        form["kind"] = "questions";
+        form["minutes"] = 25;
+        form["correct"] = 22;
+        form["wrong"] = 8;
+        form["rating"] = 3;
+        form["newErrors"] = "8";
+        form["note"] = "  Revisar crase  ";
+        QVERIFY(app->save(form));
+        QVariantMap bank = app->topicBank(topic);
+        QCOMPARE(bank["errors"].toInt(), 8);
+        QCOMPARE(bank["done"].toInt(), 30);
+        QCOMPARE(bank["note"].toString(), QString("Revisar crase"));
+        QVERIFY(bank["perFocus"].toInt() > 0);
+
+        // Done again: 8 redone, 3 wrong again (more than redone is cut), 6 new.
+        QVariantMap again = app->logFormForTopic(topic);
+        again["kind"] = "questions";
+        again["minutes"] = 25;
+        again["correct"] = 30;
+        again["wrong"] = 8;
+        again["rating"] = 3;
+        again["redone"] = 8;
+        again["redoneWrong"] = 3;
+        again["newErrors"] = 6;
+        QVERIFY(app->save(again));
+        bank = app->topicBank(topic);
+        QCOMPARE(bank["errors"].toInt(), 9);
+        QCOMPARE(bank["done"].toInt(), 60);
+        QCOMPARE(bank["note"].toString(), QString());  // the last time left none
+        const int session = count("SELECT MAX(id) FROM sessions");
+        QCOMPARE(app->logFormForSession(session)["redoneWrong"].toInt(), 3);
+
+        // The total is only for the progress; changing it keeps what was done.
+        QVERIFY(app->setTopicBank(topic, "", "", 40));
+        QVERIFY(app->topicBank(topic)["over"].toBool());
+        QVERIFY(app->setTopicBank(topic, "", "", 0));
+        QCOMPARE(app->topicBank(topic)["progress"].toString(), QString());
+        app->undo();
+        QCOMPARE(app->topicBank(topic)["total"].toInt(), 40);
+        sane();
+    }
     void loggingFinishesTheTaskAndItsTurn() {
         withPlan();
         const QVariantMap row = firstOpen();

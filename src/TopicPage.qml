@@ -65,6 +65,7 @@ Item {
             small: true
         }
         }
+        TopicBank { topic: page.topic; Layout.fillWidth: true }
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true

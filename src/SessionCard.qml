@@ -11,6 +11,15 @@ Rectangle {
     readonly property var session: backend.sessionTask
     readonly property var next: app.nextRow
     readonly property bool over: timer.finished
+    // The topic's notebooks and the word left last time.
+    readonly property int topic: timer.active ? session.topic || 0 : next ? next.topic || 0 : 0
+    readonly property string kindNow: timer.active ? session.kind || "" : next ? next.kind || "" : ""
+    property var bank: ({})
+    function refreshBank() { bank = topic ? backend.topicBank(topic) : ({}) }
+    onTopicChanged: refreshBank()
+    Connections { target: backend; function onChanged() { card.refreshBank() } }
+    readonly property bool practising: kindNow === "questions" || kindNow === "review"
+    readonly property bool errorsFirst: practising && (bank.errors || 0) > 0
     readonly property string state_: !timer.active ? (timer.resting ? "rest" : next ? "ready" : "none")
                                      : timer.paused ? "paused"
                                      : timer.phase === "waiting" ? (over ? "done" : "waiting") : timer.phase === "focus" ? (timer.pomodoro ? "focus" : "free") : "break"
@@ -104,6 +113,27 @@ Rectangle {
                     return card.next ? card.next.detail : ""
                 }
             }
+            AppText {
+                visible: card.errorsFirst
+                Layout.fillWidth: true
+                Layout.topMargin: Ui.px(8)
+                text: qsTr("First: redo the mistakes notebook (%Ln)", "", card.bank.errors || 0)
+                color: roles.accent
+                small: true
+                font.weight: Font.DemiBold
+                wrapMode: Text.Wrap
+            }
+            AppText {
+                visible: (card.bank.note || "") !== ""
+                Layout.fillWidth: true
+                Layout.topMargin: Ui.px(card.errorsFirst ? 2 : 8)
+                text: qsTr("Note of %1: %2").arg(card.bank.noteOn || "").arg(card.bank.note || "")
+                muted: true
+                small: true
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
             Flow {
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(14)
@@ -133,6 +163,20 @@ Rectangle {
                     glyph: G.remove
                     text: qsTr("Discard")
                     onClicked: card.app.confirmDiscard()
+                }
+                AppButton {
+                    visible: card.practising && (card.bank.errorsLink || "") !== ""
+                    quiet: true
+                    glyph: G.open
+                    text: (card.bank.errors || 0) > 0 ? qsTr("Mistakes (%1)").arg(card.bank.errors) : qsTr("Mistakes")
+                    onClicked: Qt.openUrlExternally(card.bank.errorsLink)
+                }
+                AppButton {
+                    visible: card.practising && (card.bank.link || "") !== ""
+                    quiet: true
+                    glyph: G.open
+                    text: (card.bank.perFocus || 0) > 0 && (card.bank.total || 0) > (card.bank.done || 0) ? qsTr("Notebook · ~%1 now").arg(card.bank.perFocus) : qsTr("Notebook")
+                    onClicked: Qt.openUrlExternally(card.bank.link)
                 }
             }
         }

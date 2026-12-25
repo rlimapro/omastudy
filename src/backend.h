@@ -106,6 +106,8 @@ public:
     // Points seen of a topic: the user's own words, only to remember what was
     // seen and when. Questions and reviews stay with the topic.
     Q_INVOKABLE QVariantList pointsOf(int topic) const;
+    Q_INVOKABLE QVariantMap topicBank(int topic) const;
+    Q_INVOKABLE bool setTopicBank(int topic, const QString &link, const QString &errorsLink, int total);
     Q_INVOKABLE bool addPoint(int topic, const QString &name);
     Q_INVOKABLE bool renamePoint(int point, const QString &name);
     Q_INVOKABLE bool removePoint(int point);

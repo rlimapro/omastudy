@@ -70,6 +70,7 @@ private slots:
             QVERIFY(query.exec("ALTER TABLE plans DROP COLUMN material_package"));
             QVERIFY(query.exec("ALTER TABLE topics DROP COLUMN learn_order")); QVERIFY(query.exec("ALTER TABLE plans DROP COLUMN is_goal"));
             QVERIFY(query.exec("ALTER TABLE plans DROP COLUMN notice_out"));
+            QVERIFY(query.exec("ALTER TABLE topics DROP COLUMN bank_link")); QVERIFY(query.exec("ALTER TABLE topics DROP COLUMN bank_errors_link")); QVERIFY(query.exec("ALTER TABLE topics DROP COLUMN bank_total")); QVERIFY(query.exec("ALTER TABLE topics DROP COLUMN bank_total_on")); QVERIFY(query.exec("ALTER TABLE sessions DROP COLUMN redone")); QVERIFY(query.exec("ALTER TABLE sessions DROP COLUMN redone_wrong")); QVERIFY(query.exec("ALTER TABLE sessions DROP COLUMN new_errors")); 
             QVERIFY(query.exec("PRAGMA user_version = 1"));
         }
         QSqlDatabase::removeDatabase("raw");

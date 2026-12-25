@@ -11,11 +11,13 @@ Panel {
     property var choices: []        // topics of a mock exam, to say whose question it is
     property int id: 0
     property string reason
+    property int left: 0            // cards still to write, one per question wrong again
     readonly property var read: opened && mode === "attach" ? notebook.understood(main.text) : ({ count: 1 })
     readonly property int count: read.count
     readonly property bool question: mode === "attach" || mode === "mistake"
-    title: mode === "attach" ? qsTr("Attach questions you got wrong") : mode === "mistake" ? qsTr("Edit the question") : mode === "card" ? (id ? qsTr("Edit the card") : qsTr("New card")) : qsTr("Edit the summary")
-    subtitle: mode === "attach" ? qsTr("# before each statement, * before the right choice and, if you want, x before the one you marked.") : ""
+    title: left > 0 ? qsTr("Card %1 of %2").arg(made + 1).arg(made + left) : mode === "attach" ? qsTr("Attach questions you got wrong") : mode === "mistake" ? qsTr("Edit the question") : mode === "card" ? (id ? qsTr("Edit the card") : qsTr("New card")) : qsTr("Edit the summary")
+    property int made: 0
+    subtitle: left > 0 ? qsTr("Wrong again in the mistakes notebook: the point it asked, short. Skip what isn't worth a card.") : mode === "attach" ? qsTr("# before each statement, * before the right choice and, if you want, x before the one you marked.") : ""
     multiline: true
     firstFocus: main.area
 
@@ -29,7 +31,25 @@ Panel {
         id = 0
         open()
     }
+    function cards(to, count) {
+        clear()
+        mode = "card"
+        id = 0
+        topic = to
+        made = 0
+        left = count
+        open()
+    }
+    function skip() {
+        if (--left <= 0)
+            return close()
+        ++made
+        clear()
+        main.area.forceActiveFocus()
+    }
+    onClosed: left = 0
     function edit(row) {
+        left = 0
         clear()
         mode = row.row
         id = row.id || 0
@@ -51,6 +71,8 @@ Panel {
                                    : notebook.saveSummary(topic, main.text)
         if (!ok)
             return
+        if (left > 0)
+            return skip()
         if (mock || mode === "card" && !id) {  // one after another
             clear()
             main.area.forceActiveFocus()
@@ -103,5 +125,6 @@ Panel {
         }
     }
     FormRow { visible: panel.mode === "mistake"; label: qsTr("Link"); AppField { id: link; Layout.fillWidth: true; placeholderText: qsTr("may be left blank") } }
-    buttons: [AppButton { primary: true; text: qsTr("Save"); key: "Ctrl+Enter"; onClicked: panel.accepted() }]
+    buttons: [AppButton { primary: true; text: qsTr("Save"); key: "Ctrl+Enter"; onClicked: panel.accepted() },
+              AppButton { visible: panel.left > 0; quiet: true; text: qsTr("Skip"); onClicked: panel.skip() }]
 }

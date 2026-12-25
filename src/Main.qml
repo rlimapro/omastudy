@@ -195,6 +195,7 @@ ApplicationWindow {
     function openNotes(topic) { notebook.open(topic); push("notes") }
     function attach(topic, mock) { notePanel.attach(topic, mock) }
     function newCard() { notePanel.edit({ row: "card" }) }
+    function cardsFor(topic, count) { notePanel.cards(topic, count) }
     function editNote(row) { notePanel.edit(row) }
     function askNotes() {
         if (importer.busy || essays.busy || notebook.busy)

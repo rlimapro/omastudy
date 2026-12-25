@@ -2,6 +2,7 @@
 #include "backend.h"
 #include "essayrule.h"
 
+#include <QSet>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
@@ -836,11 +837,44 @@ void Backend::buildProgress() {
     const QVariantMap reviews{{"due", due}, {"done", reviewed["n"].toInt()},
                               {"recall", reviewed["n"].toInt() ? QVariant(qRound(100. * reviewed["good"].toInt() / reviewed["n"].toInt())) : QVariant()}};
 
+    // Which subjects, and which of their topics, have come back most often in
+    // review: every review focus logged for a topic of this plan.
+    QVariantList mostReviewed;
+    int reviewTotal = 0;
+    {
+        QSet<int> mine;
+        for (const Topic &topic : m_loaded.state.topics)
+            mine.insert(topic.id);
+        struct One { QString name; int count = 0; QList<QPair<int, QString>> topics; };
+        QMap<int, One> bySubject;
+        for (const Row &row : m_db->rows("SELECT t.id, t.name, t.subject_id, sj.name AS subject, COUNT(*) AS n FROM sessions s JOIN topics t ON t.id = s.topic_id "
+                                         "JOIN subjects sj ON sj.id = t.subject_id WHERE s.kind = 'review' GROUP BY t.id ORDER BY n DESC, t.name")) {
+            if (!mine.contains(row["id"].toInt()))
+                continue;
+            One &one = bySubject[row["subject_id"].toInt()];
+            one.name = row["subject"].toString();
+            one.count += row["n"].toInt();
+            one.topics << qMakePair(row["n"].toInt(), row["name"].toString());
+            reviewTotal += row["n"].toInt();
+        }
+        QList<One> ranked = bySubject.values();
+        std::stable_sort(ranked.begin(), ranked.end(), [](const One &a, const One &b) { return a.count > b.count; });
+        const int most = ranked.isEmpty() ? 1 : ranked.first().count;
+        for (const One &one : ranked) {
+            QStringList top;
+            for (int i = 0; i < one.topics.size() && i < 3; ++i)
+                top << tr("%1 %2×").arg(one.topics[i].second).arg(one.topics[i].first);
+            if (one.topics.size() > 3)
+                top << tr("+%Ln more", "", int(one.topics.size()) - 3);
+            mostReviewed << QVariantMap{{"name", one.name}, {"count", tr("%Ln×", "", one.count)}, {"share", double(one.count) / most}, {"topics", top.join("  ·  ")}};
+        }
+    }
+
     m_progressView = {{"syllabus", syllabus}, {"weeks", weeks}, {"kept", kept}, {"reviews", reviews}, {"cells", cells}, {"months", months}, {"hours", hours < 60 ? duration(hours) : tr("%1h").arg(QLocale().toString(hours / 60))}, {"questions", QLocale().toString(questions)},
                       {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"bestDays", best},
                       {"freezes", freezes}, {"mostFreezes", MostFreezes}, {"week", week}, {"nextMilestone", next}, {"todayMinutes", todayMinutes},
                       {"streakGoal", StreakMinutes}, {"litToday", todayMinutes >= StreakMinutes}, {"estimate", estimate}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
-                      {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}};
+                      {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}, {"reviewed", mostReviewed}, {"reviewTotal", reviewTotal ? tr("%Ln reviews done", "", reviewTotal) : QString()}};
 }
 
 QVariantMap Backend::activityOn(const QString &date) const {
@@ -905,6 +939,14 @@ QVariantMap Backend::taskDetail(int task, int turn) const {
     return view;
 }
 
+// "reviewed 4×, last on Dec 20": how often a topic came back in review.
+static QString reviewedLine(Database *db, int topic) {
+    const Row row = db->row("SELECT COUNT(*) AS n, MAX(study_on) AS last FROM sessions WHERE topic_id = ? AND kind = 'review'", {topic});
+    if (!row["n"].toInt())
+        return {};
+    return Backend::tr("reviewed %Ln×, last on %1", "", row["n"].toInt()).arg(QLocale().toString(QDate::fromString(row["last"].toString(), Qt::ISODate), Backend::tr("MMM d")));
+}
+
 QVariantMap Backend::topicView(int id) const {
     const int index = m_loaded.topicIndex.value(id, -1);
     if (!m_db || index < 0)
@@ -945,7 +987,7 @@ QVariantMap Backend::topicView(int id) const {
     else
         ahead = tr("%1 of %2 of practice before the first review.").arg(duration(t.practiceMin), duration(t.practiceGoal));
     return {{"topic", id}, {"name", info.name}, {"size", info.size}, {"subject", subjectName(t.subject)}, {"status", statusName(t)}, {"level", info.level},
-            {"ownLevel", info.ownLevel}, {"mastery", qRound(100 * t.mastery())}, {"questions", tr("%Ln questions answered", "", t.realQuestions)},
+            {"ownLevel", info.ownLevel}, {"mastery", qRound(100 * t.mastery())}, {"questions", tr("%Ln questions answered", "", t.realQuestions)}, {"reviewed", reviewedLine(m_db.get(), id)},
             {"ahead", ahead}, {"sessions", sessions}, {"needs", needs}};
 }
 

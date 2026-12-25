@@ -492,6 +492,26 @@ Item {
                         delegate: Meter { required property var modelData; name: modelData.name; detail: modelData.time; share: modelData.share }
                     }
                 }
+                // Which subjects come back most in review, and which topics of
+                // each: a bar for the subject, its top topics in one quiet line.
+                Card {
+                    visible: (backend.progress.reviewed || []).length > 0
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: Ui.px(14)
+                    SectionHead { title: qsTr("Most reviewed"); detail: backend.progress.reviewTotal || "" }
+                    Repeater {
+                        model: backend.progress.reviewed || []
+                        delegate: ColumnLayout {
+                            id: reviewedRow
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: Ui.px(5)
+                            Meter { Layout.fillWidth: true; name: reviewedRow.modelData.name; detail: reviewedRow.modelData.count; share: reviewedRow.modelData.share; ink: roles.kindReview }
+                            AppText { Layout.fillWidth: true; text: reviewedRow.modelData.topics; muted: true; small: true; elide: Text.ElideRight }
+                        }
+                    }
+                }
                 Card {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop

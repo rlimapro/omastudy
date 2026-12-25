@@ -1,6 +1,7 @@
 {
   "# before each statement, * before the right choice and, if you want, x before the one you marked.": "# before each statement, * before the right choice and, if you want, x before the one you marked.",
   "# starts a subject. Each other line is a topic.": "# starts a subject. Each other line is a topic.",
+  "%1 %2×": "%1 %2×",
   "%1 already studied": "%1 already studied",
   "%1 beside %2": "%1 beside %2",
   "%1 discarded.": "%1 discarded.",
@@ -191,6 +192,10 @@
     "one": "%Ln review is due.",
     "other": "%Ln reviews are due."
   },
+  "%Ln reviews done": {
+    "one": "%Ln reviews done",
+    "other": "%Ln reviews done"
+  },
   "%Ln reviews.": {
     "one": "%Ln review.",
     "other": "%Ln reviews."
@@ -223,7 +228,15 @@
     "one": "%Ln version",
     "other": "%Ln versions"
   },
+  "%Ln×": {
+    "one": "%Ln×",
+    "other": "%Ln×"
+  },
   "+%1 pts this week": "+%1 pts this week",
+  "+%Ln more": {
+    "one": "+%Ln more",
+    "other": "+%Ln more"
+  },
   "A day of study keeps it going.": "A day of study keeps it going.",
   "A day off. Your streak is safe.": "A day off. Your streak is safe.",
   "A folder of its own, or the plan's": "A folder of its own, or the plan's",
@@ -599,6 +612,7 @@
   "More": "More",
   "More practice, the subject's turn": "More practice, the subject's turn",
   "More than half of this plan's items would leave it. If the document only lists changes, read it that way instead.": "More than half of this plan's items would leave it. If the document only lists changes, read it that way instead.",
+  "Most reviewed": "Most reviewed",
   "Move to another day": "Move to another day",
   "My own prompt": "My own prompt",
   "Name": "Name",
@@ -1236,6 +1250,10 @@
   "remove the topic": "remove the topic",
   "remove the track": "remove the track",
   "rename a point": "rename a point",
+  "reviewed %Ln×, last on %1": {
+    "one": "reviewed %Ln×, last on %1",
+    "other": "reviewed %Ln×, last on %1"
+  },
   "right": "right",
   "settings": "settings",
   "settled": "settled",

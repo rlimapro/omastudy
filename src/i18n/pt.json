@@ -1,6 +1,7 @@
 {
   "# before each statement, * before the right choice and, if you want, x before the one you marked.": "# antes de cada enunciado, * antes da alternativa certa e, se quiser, x antes da que você marcou.",
   "# starts a subject. Each other line is a topic.": "# inicia uma disciplina. Cada outra linha é um assunto.",
+  "%1 %2×": "%1 %2×",
   "%1 already studied": "%1 já estudados",
   "%1 beside %2": "%1 ao lado de %2",
   "%1 discarded.": "%1 descartado.",
@@ -226,6 +227,11 @@
     "many": "Há %Ln revisões vencidas.",
     "other": "Há %Ln revisões vencidas."
   },
+  "%Ln reviews done": {
+    "one": "%Ln revisão feita",
+    "many": "%Ln revisões feitas",
+    "other": "%Ln revisões feitas"
+  },
   "%Ln reviews.": {
     "one": "%Ln revisão.",
     "many": "%Ln revisões.",
@@ -266,7 +272,17 @@
     "many": "%Ln versões",
     "other": "%Ln versões"
   },
+  "%Ln×": {
+    "one": "%Ln×",
+    "many": "%Ln×",
+    "other": "%Ln×"
+  },
   "+%1 pts this week": "+%1 pts nesta semana",
+  "+%Ln more": {
+    "one": "+%Ln outro",
+    "many": "+%Ln outros",
+    "other": "+%Ln outros"
+  },
   "A day of study keeps it going.": "Um dia de estudo mantém a ofensiva.",
   "A day off. Your streak is safe.": "Folga planejada. Não quebra a sequência.",
   "A folder of its own, or the plan's": "Uma pasta própria, ou a do plano",
@@ -650,6 +666,7 @@
   "More": "Mais",
   "More practice, the subject's turn": "Mais questões, vez da disciplina",
   "More than half of this plan's items would leave it. If the document only lists changes, read it that way instead.": "Mais da metade dos itens deste plano sairia. Se o documento só lista mudanças, leia-o dessa forma.",
+  "Most reviewed": "Mais revisados",
   "Move to another day": "Mudar de dia",
   "My own prompt": "Meu próprio tema",
   "Name": "Nome",
@@ -1298,6 +1315,11 @@
   "remove the topic": "remover o assunto",
   "remove the track": "remover a trilha de base",
   "rename a point": "renomear um ponto",
+  "reviewed %Ln×, last on %1": {
+    "one": "revisado %Ln×, última em %1",
+    "many": "revisado %Ln×, última em %1",
+    "other": "revisado %Ln×, última em %1"
+  },
   "right": "acertos",
   "settings": "configurações",
   "settled": "resolvida",

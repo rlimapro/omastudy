@@ -34,7 +34,7 @@ Item {
         PageHead {
             eyebrow: page.view.subject || ""
             title: page.view.name || ""
-            subtitle: [page.view.status, page.view.questions].filter(t => t).join(", ")
+            subtitle: [page.view.status, page.view.questions, page.view.reviewed].filter(t => t).join(", ")
             AppButton { glyph: G.notebook; text: qsTr("Notebook of this topic"); key: "B"; onClicked: page.app.openNotes(page.topic) }
         }
         Card {

@@ -24,6 +24,9 @@ class StudyTimer : public QObject {
     Q_PROPERTY(double progress READ progress NOTIFY ticked)
     // A break that outlives its task: the last focus was logged during it.
     Q_PROPERTY(bool resting READ resting NOTIFY changed)
+    // Minutes given to this focus beyond the usual length, by the +5.
+    Q_PROPERTY(int addedMin READ addedMin NOTIFY changed)
+    Q_PROPERTY(bool extendable READ extendable NOTIFY changed)
 
 public:
     enum Phase { Focus, Break, LongBreak, Waiting };
@@ -58,6 +61,9 @@ public:
     Q_INVOKABLE void pause();
     Q_INVOKABLE void resume();
     Q_INVOKABLE void toggle();  // what Space does
+    // More (or, negative, less) time for this focus alone. Right after a
+    // focus has ended it opens that focus again for the extra minutes.
+    Q_INVOKABLE bool extend(int minutes);
     void stop();    // the task is over; a break under way goes on as rest
     void poll();    // brings the state up to the clock
 
@@ -76,6 +82,8 @@ public:
     int shownSecs() const;
     double progress() const;
     bool resting() const { return m_resting; }
+    int addedMin() const;
+    bool extendable() const;
 
 signals:
     void changed();
@@ -95,6 +103,7 @@ private:
     State m_state;
     bool m_active = false, m_resting = false, m_nudged = false;
     int m_focusesToday = 0;
+    int m_endedLength = 0;  // the focus that just ended, while it may still go on
     qint64 m_mark = 0, m_carryMs = 0, m_idleSince = 0;
     QTimer m_tick;
 };

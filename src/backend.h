@@ -99,6 +99,9 @@ public:
     Q_INVOKABLE void discardSession();
     Q_INVOKABLE QVariantMap logForm(int task);
     Q_INVOKABLE QVariantMap logFormForTopic(int topic);
+    Q_INVOKABLE QVariantMap logFormForExtra(int topic);
+    // The plan's topics studied today, for the extra questions.
+    Q_INVOKABLE QVariantList studiedToday() const;
     Q_INVOKABLE QVariantMap logFormForSession(int session);
     // "none", or the rating suggested by the answers: 0 when none is, so the user must choose.
     Q_INVOKABLE QVariantMap ratingFor(const QVariantMap &form) const;
@@ -311,6 +314,7 @@ private:
     int m_selectedSubject = 0;
     bool m_visiting = false;
     bool m_logging = false;
+    int m_addedShown = 0;
     int m_visitDepth = 0;
     QString m_restartReason;
     planner::Day m_trailDay = planner::NoDay;

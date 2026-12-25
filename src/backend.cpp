@@ -42,6 +42,14 @@ Backend::Backend(const QString &folder, Clock *clock, QObject *parent)
             m_autosave.stop();
         buildSession();
         emit sessionChanged();
+        // Minutes added to a focus move the end of the day.
+        if (m_timer.addedMin() != m_addedShown) {
+            m_addedShown = m_timer.addedMin();
+            if (m_db) {
+                buildToday();
+                emit changed();
+            }
+        }
     });
     connect(&m_timer, &StudyTimer::focusEnded, this, [this](int number, int target, int breakMin) {
         if (m_db)
@@ -812,6 +820,14 @@ QVariantMap Backend::logFormForTopic(int topic) {
     return form;
 }
 
+QVariantMap Backend::logFormForExtra(int topic) {
+    QVariantMap form = formFor(topic, "questions");
+    form["extra"] = true;
+    form["kindName"] = tr("Extra questions");
+    form["minutes"] = 0;
+    return form;
+}
+
 int Backend::pointFor(int topic, const QString &name, const QString &date) {
     const QString clean = name.simplified().left(80), key = Store::key(clean);
     if (key.isEmpty() || !topic)
@@ -883,6 +899,9 @@ QVariantMap Backend::logFormForSession(int id) {
     QVariantMap form = formFor(s["topic_id"].toInt(), s["kind"].toString());
     form["session"] = id;
     form["task"] = s["task_id"].toInt();
+    form["extra"] = s["is_extra"].toInt() == 1;
+    if (form["extra"].toBool())
+        form["kindName"] = tr("Extra questions");
     QVariantList points;
     for (const Row &row : m_db->rows("SELECT p.name FROM session_points s JOIN topic_points p ON p.id = s.point_id WHERE s.session_id = ? ORDER BY p.created_on, p.id", {id}))
         points << row["name"];
@@ -893,7 +912,7 @@ QVariantMap Backend::logFormForSession(int id) {
     form["note"] = s["note"].toString();
     form["date"] = s["study_on"];
     form["secs"] = s["focus_secs"];
-    form["minutes"] = qMax(1, int(std::lround(s["focus_secs"].toInt() / 60.0)));
+    form["minutes"] = form["extra"].toBool() ? int(std::lround(s["focus_secs"].toInt() / 60.0)) : qMax(1, int(std::lround(s["focus_secs"].toInt() / 60.0)));
     form["correct"] = s["correct_count"].toInt();
     form["wrong"] = s["wrong_count"].toInt();
     form["blank"] = s["blank_count"].toInt();
@@ -933,7 +952,15 @@ QVariantMap Backend::ratingFor(const QVariantMap &form) const {
         if (index < 0)
             return none;
         const Topic &t = m_loaded.state.topics[index];
-        if (!t.memory) {
+        // Extra questions never start the reviews before the theory is over,
+        // and their minutes don't bring them on.
+        if (form["extra"].toBool() && !t.memory) {
+            if (!t.theoryDone)
+                return none;
+            const int goal = m_loaded.state.depth.value(index, Depth::Complete) == Depth::Essential ? 25 : t.practiceGoal;
+            if (t.practiceMin < goal)
+                return none;
+        } else if (!t.memory) {
             const int goal = m_loaded.state.depth.value(index, Depth::Complete) == Depth::Essential ? 25 : t.practiceGoal;
             if (t.practiceMin + form["minutes"].toInt() < goal)
                 return none;
@@ -948,18 +975,21 @@ bool Backend::save(const QVariantMap &form) {
     const int minutes = form["minutes"].toInt(), taskId = form["task"].toInt(), sessionId = form["session"].toInt(),
               topic = form["topic"].toInt();
     const int correct = form["correct"].toInt(), wrong = form["wrong"].toInt(), blank = form["blank"].toInt();
-    const QString kind = form["kind"].toString(), date = form["date"].toString();
+    const bool extra = form["extra"].toBool();
+    const QString kind = extra ? QString("questions") : form["kind"].toString(), date = form["date"].toString();
     const QDate day = QDate::fromString(date, Qt::ISODate);
     if ((kind == "mock" || kind == "essay") && !sessionId)
         return false;  // saveMock and logEssay do it
     const QVariant topicValue = topic ? QVariant(topic) : QVariant();
-    if (minutes < 1 || minutes > 16 * 60 || correct < 0 || wrong < 0 || blank < 0 || !day.isValid() || day > openDate())
+    if (extra && (!topic || correct + wrong + blank < 1))
+        return false;
+    if (minutes < (extra ? 0 : 1) || minutes > 16 * 60 || correct < 0 || wrong < 0 || blank < 0 || !day.isValid() || day > openDate())
         return false;
     const QVariantMap rating = ratingFor(form);
     if (rating["needed"].toBool() && form["rating"].toInt() < 1)
         return false;
     const int options = qMax(2, optionsFor(topic));
-    const bool timed = m_timer.active() && taskId && m_timer.taskId() == taskId && !sessionId;
+    const bool timed = !extra && m_timer.active() && taskId && m_timer.taskId() == taskId && !sessionId;
     const StudyTimer::State timer = timed ? m_timer.state() : StudyTimer::State();
     const int secs = form["secs"].toInt() > 0 && std::lround(form["secs"].toInt() / 60.0) == minutes ? form["secs"].toInt() : minutes * 60;
 
@@ -969,6 +999,12 @@ bool Backend::save(const QVariantMap &form) {
         if (sessionId) {
             m_db->update("sessions", sessionId, {{"focus_secs", secs}});
             m_db->run("DELETE FROM question_results WHERE session_id = ?", {sessionId});
+        } else if (extra) {
+            // Done after the focuses: no task, no turn of the cycle.
+            const qint64 ended = day == openDate() ? m_clock->secs() : QDateTime(day, QTime(22, 0)).toSecsSinceEpoch();
+            session = m_db->insert("sessions", {{"plan_id", m_plan ? m_plan : QVariant()}, {"topic_id", topicValue}, {"kind", kind},
+                                                {"study_on", date}, {"started_at", ended - secs}, {"ended_at", ended},
+                                                {"focus_secs", secs}, {"timer_mode", "manual"}, {"is_extra", 1}});
         } else {
             // Logged by hand, it may be what today already asked for.
             if (!task && day == openDate())
@@ -1005,9 +1041,13 @@ bool Backend::save(const QVariantMap &form) {
             // Placeholders: rebuild() works out the memory from the whole history.
             if (sessionId)
                 m_db->run("UPDATE reviews SET user_rating = ? WHERE session_id = ?", {form["rating"], session});
-            else
+            else {
                 m_db->insert("reviews", {{"topic_id", topic}, {"session_id", session}, {"reviewed_on", date}, {"user_rating", form["rating"]},
                                          {"rating", form["rating"]}, {"stability", 1}, {"difficulty", 5}, {"created_at", m_clock->secs()}});
+                // That was the topic's review: today's, if it waits, is done.
+                m_db->run("UPDATE tasks SET status = 'done', closed_at = ? WHERE topic_id = ? AND kind = 'review' AND planned_on = ? "
+                          "AND status = 'planned' AND id <> ?", {m_clock->secs(), topic, date, m_timer.active() ? m_timer.taskId() : 0});
+            }
         }
         if (kind == "theory" && form["reinforce"].toInt() == 0) {
             const bool done = form["theoryDone"].toBool();

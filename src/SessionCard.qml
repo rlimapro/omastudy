@@ -20,6 +20,10 @@ Rectangle {
     Connections { target: backend; function onChanged() { card.refreshBank() } }
     readonly property bool practising: kindNow === "questions" || kindNow === "review"
     readonly property bool errorsFirst: practising && (bank.errors || 0) > 0
+    // The mistakes notebook takes the head of the focus: about 2.5 min a
+    // question, the whole focus at most; what doesn't fit waits for next time.
+    readonly property int errorsMin: Math.round((bank.errors || 0) * 2.5)
+    readonly property bool errorsFill: errorsMin >= backend.settings.focus
     readonly property string state_: !timer.active ? (timer.resting ? "rest" : next ? "ready" : "none")
                                      : timer.paused ? "paused"
                                      : timer.phase === "waiting" ? (over ? "done" : "waiting") : timer.phase === "focus" ? (timer.pomodoro ? "focus" : "free") : "break"
@@ -42,11 +46,14 @@ Rectangle {
         columnSpacing: Ui.px(24)
         rowSpacing: Ui.px(10)
 
-        AppText {
-            objectName: "time"
-            Layout.row: card.compact ? 0 : 0
+        ColumnLayout {
+            Layout.row: 0
             Layout.column: card.compact ? 0 : 1
             Layout.alignment: card.compact ? Qt.AlignLeft : Qt.AlignRight | Qt.AlignVCenter
+            spacing: Ui.px(6)
+        AppText {
+            objectName: "time"
+            Layout.alignment: card.compact ? Qt.AlignLeft : Qt.AlignRight
             text: card.state_ === "ready" ? Ui.clock((backend.settings.pomodoro ? backend.settings.focus : 0) * 60)
                   : card.state_ === "done" || card.state_ === "waiting" ? Ui.clock(card.timer.focusSecs)
                   : Ui.clock(card.timer.shownSecs)
@@ -57,6 +64,12 @@ Rectangle {
             font.letterSpacing: -1
             font.features: { "tnum": 1 }
             Accessible.name: text
+        }
+        ExtendPill {
+            objectName: "extendPill"
+            app: card.app
+            Layout.alignment: card.compact ? Qt.AlignLeft : Qt.AlignRight
+        }
         }
         ColumnLayout {
             Layout.row: card.compact ? 1 : 0
@@ -117,16 +130,26 @@ Rectangle {
                 visible: card.errorsFirst
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(8)
-                text: qsTr("First: redo the mistakes notebook (%Ln)", "", card.bank.errors || 0)
+                text: card.errorsFill ? qsTr("This focus: the mistakes notebook (%Ln)", "", card.bank.errors || 0)
+                                      : qsTr("First ~%1 min: the mistakes notebook (%Ln)", "", card.bank.errors || 0).arg(Math.max(5, card.errorsMin))
                 color: roles.accent
                 small: true
                 font.weight: Font.DemiBold
                 wrapMode: Text.Wrap
             }
             AppText {
+                visible: !card.practising && card.topic > 0 && (card.bank.errors || 0) > 0
+                Layout.fillWidth: true
+                Layout.topMargin: Ui.px(8)
+                text: qsTr("Mistakes notebook waiting: %Ln, for the next questions", "", card.bank.errors || 0)
+                muted: true
+                small: true
+                wrapMode: Text.Wrap
+            }
+            AppText {
                 visible: (card.bank.note || "") !== ""
                 Layout.fillWidth: true
-                Layout.topMargin: Ui.px(card.errorsFirst ? 2 : 8)
+                Layout.topMargin: Ui.px(card.errorsFirst || (!card.practising && (card.bank.errors || 0) > 0) ? 2 : 8)
                 text: qsTr("Note of %1: %2").arg(card.bank.noteOn || "").arg(card.bank.note || "")
                 muted: true
                 small: true

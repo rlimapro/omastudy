@@ -354,7 +354,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: Ui.px(6)
                         AppText { text: qsTr("Hours by week"); font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
-                        HelpTip { body: qsTr("The filled bar is what you studied; the outline behind it, what the plan had for the week. Below, the share of the last 30 days' plan you kept.") }
+                        HelpTip { body: qsTr("The filled bar is what you studied in the focuses, and its faded top the extra questions; the outline behind it, what the plan had for the week. Below, the share of the last 30 days' plan you kept.") }
                         Item { Layout.fillWidth: true }
                         AppText { visible: (weekly.kept.text || "") !== ""; text: Math.round(100 * (weekly.kept.share || 0)) + "% " + qsTr("kept"); font.weight: Font.DemiBold; color: (weekly.kept.share || 0) >= .8 ? roles.success : (weekly.kept.share || 0) >= .5 ? roles.accent : roles.warning }
                     }
@@ -376,15 +376,27 @@ Item {
                                     width: parent.width
                                     height: bars.height - Ui.px(20)
                                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Math.max(2, parent.height * bar.modelData.plannedShare); radius: Ui.px(5); color: "transparent"; border.color: Qt.alpha(roles.text, .18) }
+                                    HoverHandler { id: barHover }
+                                    readonly property real doneHeight: Math.max(bar.modelData.done ? Ui.px(4) : 0, height * bar.modelData.doneShare)
+                                    readonly property real extraHeight: bar.modelData.extra ? Math.max(Ui.px(4), height * (bar.modelData.extraShare || 0)) : 0
+                                    // Extra questions sit on top, lighter: studied, but not planned.
+                                    Rectangle {
+                                        visible: parent.extraHeight > 0
+                                        anchors.bottom: parent.bottom
+                                        anchors.bottomMargin: Math.max(0, parent.doneHeight - Ui.px(5))
+                                        width: parent.width
+                                        height: parent.extraHeight + (parent.doneHeight > 0 ? Ui.px(5) : 0)
+                                        radius: Ui.px(5)
+                                        color: Qt.alpha(roles.accent, bar.modelData.current ? .45 : .28)
+                                    }
                                     Rectangle {
                                         anchors.bottom: parent.bottom
                                         width: parent.width
-                                        height: Math.max(bar.modelData.done ? Ui.px(4) : 0, parent.height * bar.modelData.doneShare)
+                                        height: parent.doneHeight
                                         radius: Ui.px(5)
                                         color: bar.modelData.current ? roles.accent : Qt.alpha(roles.accent, .55)
-                                        HoverHandler { id: barHover }
                                     }
-                                    AppText { visible: barHover.hovered; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: parent.height * bar.modelData.doneShare + Ui.px(4); text: bar.modelData.text; font.pixelSize: Ui.caption; font.weight: Font.DemiBold }
+                                    AppText { visible: barHover.hovered; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: parent.doneHeight + parent.extraHeight + Ui.px(4); text: bar.modelData.text; font.pixelSize: Ui.caption; font.weight: Font.DemiBold }
                                 }
                                 AppText { anchors.horizontalCenter: parent.horizontalCenter; text: bar.modelData.label; font.pixelSize: Ui.caption; muted: !bar.modelData.current; font.weight: bar.modelData.current ? Font.DemiBold : Font.Normal }
                             }

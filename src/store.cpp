@@ -306,7 +306,7 @@ void Store::rebuild(int topic) {
     state.topics << t;
 
     const Rows sessions = m_db.rows(
-        "SELECT s.id, s.kind, s.study_on, s.started_at, s.focus_secs, q.correct_count, q.wrong_count, q.blank_count, "
+        "SELECT s.id, s.kind, s.study_on, s.started_at, s.focus_secs, s.is_extra, q.correct_count, q.wrong_count, q.blank_count, "
         "q.option_count, r.id AS review_id, r.user_rating, r.question_rating, r.rating, r.stability, r.difficulty "
         "FROM sessions s LEFT JOIN question_results q ON q.session_id = s.id LEFT JOIN reviews r ON r.session_id = s.id "
         "WHERE s.topic_id = ? ORDER BY s.study_on, s.started_at, s.id", {topic});
@@ -363,7 +363,8 @@ void Store::rebuild(int topic) {
         // longer speaks (T13).
         if (n > 0 && s["started_at"].toLongLong() >= levelSet)
             answer(now, n, score);
-        if (s["kind"] == "questions" && !now.memory)
+        // Extra questions count as answers, not as the topic's practice time.
+        if (s["kind"] == "questions" && !now.memory && !s["is_extra"].toBool())
             now.practiceMin += minutes;
         if (s["review_id"].isNull())
             continue;

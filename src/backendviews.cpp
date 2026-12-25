@@ -151,7 +151,7 @@ void Backend::buildToday() {
     QString kind = "tasks", message, action;
     const DayKind type = dayKind(state, now);
     const Phase fase = m_plan ? phase(state, now) : Phase::Normal;
-    const int doneMinutes = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ? AND " + counted(), {Store::iso(now)}).toInt();
+    const int doneMinutes = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on = ? AND is_extra = 0 AND " + counted(), {Store::iso(now)}).toInt();
     if (m_plan && state.topics.isEmpty()) {
         kind = "empty";
         message = tr("This plan has no topics yet.");
@@ -184,7 +184,7 @@ void Backend::buildToday() {
     if (apart > 0)
         summary += " " + tr("Foundation: %1.").arg(duration(apart * state.config.focusMin));
     if (left > 0)
-        summary += " " + tr("Ends around %1.").arg(QLocale().toString(m_clock->now().addSecs(60 * clockMinutes(state.config, left)).time(), QLocale::ShortFormat));
+        summary += " " + tr("Ends around %1.").arg(QLocale().toString(m_clock->now().addSecs(60 * (clockMinutes(state.config, left) + m_timer.addedMin())).time(), QLocale::ShortFormat));
     if (fase == Phase::Eve)
         summary = tr("The exam is tomorrow: only reviews, half the time.");
     m_todayView = {{"title", longDay(QDate::fromJulianDay(now))}, {"date", Store::iso(now)}, {"summary", summary}, {"kind", kind}, {"message", message},
@@ -819,24 +819,28 @@ void Backend::buildProgress() {
     const QDate monday = today.addDays(1 - today.dayOfWeek());
     for (int w = 7; w >= 0; --w) {
         const QDate from = monday.addDays(-7 * w), to = from.addDays(6);
-        const int done = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on BETWEEN ? AND ? AND " + counted(),
-                                     {from.toString(Qt::ISODate), to.toString(Qt::ISODate)}).toInt();
+        const Row sums = m_db->row("SELECT COALESCE(SUM(CASE WHEN is_extra = 0 THEN focus_secs END), 0) / 60 AS done, "
+                                   "COALESCE(SUM(CASE WHEN is_extra = 1 THEN focus_secs END), 0) / 60 AS extra FROM sessions WHERE study_on BETWEEN ? AND ? AND " + counted(),
+                                   {from.toString(Qt::ISODate), to.toString(Qt::ISODate)});
+        const int done = sums["done"].toInt(), extra = sums["extra"].toInt();
         const int planned = m_db->value("SELECT COALESCE(SUM(planned_focus_count), 0) FROM study_days WHERE day_on BETWEEN ? AND ?",
                                         {from.toString(Qt::ISODate), to.toString(Qt::ISODate)}).toInt() * m_settings.study.focusMin;
-        weekMost = std::max({weekMost, double(done), double(planned)});
-        weeks << QVariantMap{{"label", QLocale().toString(from, tr("d/M"))}, {"done", done}, {"planned", planned}, {"text", duration(done)}, {"current", w == 0}};
+        weekMost = std::max({weekMost, double(done + extra), double(planned)});
+        weeks << QVariantMap{{"label", QLocale().toString(from, tr("d/M"))}, {"done", done}, {"extra", extra}, {"planned", planned},
+                             {"text", extra ? tr("%1 + %2 extra").arg(duration(done), duration(extra)) : duration(done)}, {"current", w == 0}};
     }
     for (QVariant &value : weeks) {
         QVariantMap one = value.toMap();
         one["doneShare"] = one["done"].toDouble() / weekMost;
         one["plannedShare"] = one["planned"].toDouble() / weekMost;
+        one["extraShare"] = one["extra"].toDouble() / weekMost;
         value = one;
     }
 
     // How much of what was planned in the last 30 days was done.
     const int plannedMonth = m_db->value("SELECT COALESCE(SUM(planned_focus_count), 0) FROM study_days WHERE day_on >= ? AND day_on < ?",
                                          {today.addDays(-30).toString(Qt::ISODate), today.toString(Qt::ISODate)}).toInt() * m_settings.study.focusMin;
-    const int doneMonth = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on >= ? AND study_on < ? AND " + counted(),
+    const int doneMonth = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on >= ? AND study_on < ? AND is_extra = 0 AND " + counted(),
                                       {today.addDays(-30).toString(Qt::ISODate), today.toString(Qt::ISODate)}).toInt();
     const QVariantMap kept = plannedMonth > 0 ? QVariantMap{{"share", std::min(1., double(doneMonth) / plannedMonth)}, {"text", tr("%1 of %2 planned").arg(duration(doneMonth), duration(plannedMonth))}}
                                               : QVariantMap();
@@ -988,7 +992,7 @@ void Backend::buildProgress() {
                 const QDate last = dateOf(row["d"]);
                 if (last.addDays(7 - last.dayOfWeek()) >= today)
                     continue;  // not over yet
-                const int done = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE strftime('%Y-%W', study_on) = ? AND " + counted(), {row["w"]}).toInt();
+                const int done = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE strftime('%Y-%W', study_on) = ? AND is_extra = 0 AND " + counted(), {row["w"]}).toInt();
                 if (done >= row["p"].toInt() * m_settings.study.focusMin) {
                     on = last;
                     break;
@@ -1133,6 +1137,19 @@ QVariantList Backend::otherTopics(int id) const {
                                      "ORDER BY b.position, l.position"))
         if (!m_loaded.topicIndex.contains(row["id"].toInt()) && row["id"].toInt() != id)
             list << QVariantMap{{"topic", row["id"]}, {"name", row["name"]}, {"subject", row["track"]}};
+    return list;
+}
+
+QVariantList Backend::studiedToday() const {
+    QVariantList list;
+    if (!m_db)
+        return list;
+    for (const Row &row : m_db->rows("SELECT topic_id, MAX(ended_at) AS last FROM sessions WHERE study_on = ? AND topic_id IS NOT NULL "
+                                     "GROUP BY topic_id ORDER BY last DESC", {openDate().toString(Qt::ISODate)})) {
+        const int i = m_loaded.topicIndex.value(row["topic_id"].toInt(), -1);
+        if (i >= 0)
+            list << QVariantMap{{"topic", m_loaded.state.topics[i].id}, {"name", m_loaded.topics[i].name}, {"subject", subjectName(m_loaded.state.topics[i].subject)}};
+    }
     return list;
 }
 

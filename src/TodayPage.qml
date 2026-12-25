@@ -212,13 +212,32 @@ Item {
                 Layout.leftMargin: Ui.inset
                 Layout.rightMargin: Ui.inset
                 spacing: Ui.px(10)
-                AppText { objectName: "emptyText"; Layout.maximumWidth: Math.max(0, parent.width - Ui.px(220)); Layout.alignment: Qt.AlignVCenter; text: backend.today.message || ""; font.family: Ui.displayFamily; font.weight: Font.DemiBold; font.pixelSize: Ui.heading; wrapMode: Text.Wrap }
+                readonly property bool extraOk: ["done", "light", "off"].indexOf(backend.today.kind || "") >= 0
+                AppText { objectName: "emptyText"; Layout.maximumWidth: Math.max(0, parent.width - Ui.px(parent.extraOk ? 40 : 220)); Layout.alignment: Qt.AlignVCenter; text: backend.today.message || ""; font.family: Ui.displayFamily; font.weight: Font.DemiBold; font.pixelSize: Ui.heading; wrapMode: Text.Wrap }
                 HelpTip {
                     visible: backend.today.kind === "done" && (backend.cycle.upcoming || "") !== ""
                     title: qsTr("After today")
                     body: backend.cycle.upcoming || ""
                 }
                 Item { Layout.fillWidth: true }
+                AppButton {
+                    visible: !parent.extraOk && (backend.today.action || "") !== ""
+                    primary: true
+                    key: "Space"
+                    glyph: G.play
+                    text: backend.today.action || ""
+                    onClicked: page.app.space()
+                }
+            }
+            // After the day: more study, or questions already done to log.
+            RowLayout {
+                visible: ["done", "light", "off"].indexOf(backend.today.kind || "") >= 0
+                Layout.fillWidth: true
+                Layout.topMargin: Ui.px(4)
+                Layout.bottomMargin: Ui.px(6)
+                Layout.leftMargin: Ui.inset
+                Layout.rightMargin: Ui.inset
+                spacing: Ui.px(10)
                 AppButton {
                     visible: (backend.today.action || "") !== ""
                     primary: true
@@ -227,6 +246,18 @@ Item {
                     text: backend.today.action || ""
                     onClicked: page.app.space()
                 }
+                AppButton {
+                    objectName: "extraButton"
+                    glyph: G.target
+                    text: qsTr("Log questions")
+                    key: "E"
+                    onClicked: page.app.openExtra()
+                }
+                HelpTip {
+                    title: qsTr("Log questions")
+                    body: qsTr("For questions done after the focuses, at night for instance. Pick the topic, say how many you got right and wrong, and the new mistakes go to its notebook. The time is optional: it counts in your hours and the streak, never against the plan or the cycle.")
+                }
+                Item { Layout.fillWidth: true }
             }
             Item { Layout.fillHeight: backend.today.kind !== "tasks"; Layout.fillWidth: true; Layout.minimumHeight: 0; Layout.preferredHeight: 0 }
 

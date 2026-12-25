@@ -54,6 +54,8 @@ void StudyTimer::restore(const State &state) {
 }
 
 void StudyTimer::enter(Phase phase) {
+    if (phase == Focus)
+        m_endedLength = 0;
     m_state.phase = phase;
     m_state.phaseSecs = 0;
     m_state.phaseLength = phase == Waiting ? 0
@@ -112,8 +114,9 @@ void StudyTimer::endPhase() {
     if (m_state.phase == Focus) {
         ++m_focusesToday;
         const bool isLong = m_focusesToday % m_rhythm.longEvery == 0;
-        const int number = m_state.focusNumber, target = m_state.target;
+        const int number = m_state.focusNumber, target = m_state.target, length = m_state.phaseLength;
         enter(!m_rhythm.autoBreak ? Waiting : isLong ? LongBreak : Break);
+        m_endedLength = length;
         emit focusEnded(number, target, isLong ? m_rhythm.longBreakMin : m_rhythm.breakMin);
         return;
     }
@@ -164,8 +167,51 @@ void StudyTimer::toggle() {
         startFocus();
 }
 
+int StudyTimer::addedMin() const {
+    if (!m_active || !m_state.pomodoro || m_state.phase != Focus || !m_state.phaseLength)
+        return 0;
+    return qMax(0, (m_state.phaseLength - m_rhythm.focusMin * 60) / 60);
+}
+
+bool StudyTimer::extendable() const {
+    return m_active && m_state.pomodoro && ((m_state.phase == Focus && m_state.phaseLength) || m_endedLength);
+}
+
+bool StudyTimer::extend(int minutes) {
+    poll();
+    if (!extendable() || !minutes)
+        return false;
+    if (m_state.phase != Focus) {
+        if (minutes < 0)
+            return false;
+        // The break gives way: the same focus, a little longer.
+        --m_focusesToday;
+        m_state.phase = Focus;
+        m_state.phaseSecs = m_endedLength;
+        m_state.phaseLength = m_endedLength + minutes * 60;
+        m_state.paused = false;
+        m_endedLength = 0;
+        m_carryMs = 0;
+        m_mark = m_idleSince = m_clock->monotonicMs();
+        m_nudged = false;
+        schedule();
+        emit changed();
+        emit ticked();
+        return true;
+    }
+    // Never shorter than usual, nor than what is already behind.
+    const int length = qMax(qMax(m_rhythm.focusMin * 60, m_state.phaseSecs + 60), m_state.phaseLength + minutes * 60);
+    if (length == m_state.phaseLength)
+        return false;
+    m_state.phaseLength = length;
+    emit changed();
+    emit ticked();
+    return true;
+}
+
 void StudyTimer::stop() {
     poll();
+    m_endedLength = 0;
     m_resting = m_active && !m_state.paused && (m_state.phase == Break || m_state.phase == LongBreak);
     m_active = false;
     schedule();

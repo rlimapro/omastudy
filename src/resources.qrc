@@ -72,6 +72,8 @@
         <file>RowGround.qml</file>
         <file>ScrollMark.qml</file>
         <file>SearchPanel.qml</file>
+        <file>ExtraPanel.qml</file>
+        <file>ExtendPill.qml</file>
         <file>SessionCard.qml</file>
         <file>SettingsPage.qml</file>
         <file>ShortcutsPanel.qml</file>
@@ -130,5 +132,6 @@
         <file>schema/11.sql</file>
         <file>schema/12.sql</file>
         <file>schema/13.sql</file>
+        <file>schema/14.sql</file>
     </qresource>
 </RCC>

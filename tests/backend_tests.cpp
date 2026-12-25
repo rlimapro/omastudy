@@ -275,6 +275,78 @@ private slots:
         QCOMPARE(find("streak7")["progress"].toString(), QString("1 of 7"));
         QVERIFY(app->progress()["achieved"].toString().startsWith("1 of"));
     }
+    void fiveMoreMinutesForThisFocusOnly() {
+        withPlan();
+        const QVariantMap row = firstOpen();
+        QVERIFY(app->startTask(row["task"].toInt()));
+        StudyTimer *timer = app->timer();
+        QVERIFY(timer->extendable());
+        QVERIFY(timer->extend(5));
+        QVERIFY(timer->extend(5));
+        QCOMPARE(timer->addedMin(), 10);
+        QVERIFY(timer->extend(-5));
+        QCOMPARE(timer->addedMin(), 5);
+        QVERIFY(timer->extend(-10));  // never below the usual length
+        QCOMPARE(timer->addedMin(), 0);
+        QVERIFY(!timer->extend(-5));
+        QVERIFY(timer->extend(5));
+        clock->advance(25 * 60);
+        timer->poll();
+        QCOMPARE(timer->phaseName(), QString("focus"));  // the five minutes still run
+        clock->advance(5 * 60);
+        timer->poll();
+        QCOMPARE(timer->phaseName(), QString("break"));
+        // Right after it ends, the same focus may go on a little longer.
+        QVERIFY(timer->extend(5));
+        QCOMPARE(timer->phaseName(), QString("focus"));
+        QCOMPARE(timer->addedMin(), 10);
+        clock->advance(5 * 60);
+        timer->poll();
+        QCOMPARE(timer->phaseName(), QString("break"));
+        QCOMPARE(app->logForm(row["task"].toInt())["minutes"].toInt(), 35);
+        // The next focus is the usual length again.
+        clock->advance(10 * 60);
+        timer->poll();
+        timer->toggle();
+        QCOMPARE(timer->phaseName(), QString("focus"));
+        QCOMPARE(timer->addedMin(), 0);
+    }
+    void extraQuestionsStayOutOfThePlan() {
+        withPlan();
+        const int task = firstOpen()["task"].toInt();
+        const int topic = app->logForm(task)["topic"].toInt();
+        const int tasks = count("SELECT COUNT(*) FROM tasks"), open = count("SELECT COUNT(*) FROM tasks WHERE status = 'planned'");
+        const QString turns = app->database()->value("SELECT group_concat(id || ':' || done_count || status) FROM cycle_turns").toString();
+        QVariantMap form = app->logFormForExtra(topic);
+        QVERIFY(form["extra"].toBool());
+        QCOMPARE(form["kind"].toString(), QString("questions"));
+        QVERIFY(!app->save(form));  // no questions, nothing to log
+        form["correct"] = 14;
+        form["wrong"] = 6;
+        form["newErrors"] = 6;
+        QVERIFY(!app->ratingFor(form)["needed"].toBool());  // the theory isn't over
+        QVERIFY(app->save(form));  // no time: it is optional
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks"), tasks);
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks WHERE status = 'planned'"), open);
+        QCOMPARE(app->database()->value("SELECT group_concat(id || ':' || done_count || status) FROM cycle_turns").toString(), turns);
+        QCOMPARE(count("SELECT COUNT(*) FROM sessions WHERE is_extra = 1 AND task_id IS NULL"), 1);
+        QCOMPARE(count("SELECT COUNT(*) FROM reviews"), 0);
+        QCOMPARE(app->topicBank(topic)["errors"].toInt(), 6);
+        QCOMPARE(app->studiedToday().size(), 1);
+
+        // With time, it counts in the hours but not as the topic's practice.
+        QVariantMap more = app->logFormForExtra(topic);
+        more["correct"] = 10;
+        more["minutes"] = 40;
+        QVERIFY(app->save(more));
+        QCOMPARE(count("SELECT COALESCE(practice_done_min, 0) FROM topic_memory WHERE topic_id = " + QString::number(topic)), 0);
+        const QVariantList weeks = app->progress()["weeks"].toList();
+        QCOMPARE(weeks.last().toMap()["extra"].toInt(), 40);
+        QCOMPARE(weeks.last().toMap()["done"].toInt(), 0);
+        const int session = count("SELECT MAX(id) FROM sessions");
+        QVERIFY(app->logFormForSession(session)["extra"].toBool());
+        QCOMPARE(app->logFormForSession(session)["minutes"].toInt(), 40);
+    }
     void loggingFinishesTheTaskAndItsTurn() {
         withPlan();
         const QVariantMap row = firstOpen();

@@ -43,7 +43,7 @@ ApplicationWindow {
     // What is drawn: without a plan, a screen of the plan says how to make one.
     readonly property bool bare: ready && !planned && !["settings", "import", "materials"].includes(screen_)
     readonly property string shown: bare ? "noplan" : screen_
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, filesPanel, noticePanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, extraPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, filesPanel, noticePanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -205,6 +205,12 @@ ApplicationWindow {
     function confirmRemoveNote(row) {
         confirmPanel.ask(qsTr("Delete “%1”?").arg(row.title.slice(0, 60)), qsTr("It leaves the notebook for good."), qsTr("Delete"), () => notebook.remove(row))
     }
+    function openExtra() { extraPanel.open() }
+    function extend(minutes) {
+        if (backend.timer.extend(minutes))
+            say(minutes > 0 ? qsTr("Focus +%1 min").arg(minutes) : qsTr("Focus −%1 min").arg(-minutes))
+    }
+    function logExtra(topic) { logPanel.openFor(backend.logFormForExtra(topic), false) }
     function findTopic() { searchPanel.notes = true; searchPanel.open() }
     // Once through for each task; after that Enter logs it.
     property int studied: 0
@@ -481,6 +487,12 @@ ApplicationWindow {
     Shortcut { sequence: "+"; enabled: win.levels; onActivated: win.level(1) }
     Shortcut { sequence: "="; enabled: win.levels; onActivated: win.level(1) }
     Shortcut { sequence: "-"; enabled: win.levels; onActivated: win.level(-1) }
+    // Five more minutes for the focus under way, or five back.
+    readonly property bool stretch: ready && free && shown === "today" && backend.timer.extendable
+    Shortcut { sequence: "+"; enabled: win.stretch; onActivated: win.extend(5) }
+    Shortcut { sequence: "="; enabled: win.stretch; onActivated: win.extend(5) }
+    Shortcut { sequence: "-"; enabled: win.stretch; onActivated: win.extend(-5) }
+    TodayKey { sequence: "E"; enabled: win.ready && win.free && win.shown === "today" && ["done", "light", "off"].indexOf(backend.today.kind || "") >= 0; onActivated: win.openExtra() }
     SyllabusKey { sequence: "N"; onActivated: syllabusPage.subject ? itemPanel.openFor("topic", syllabusPage.subject.subject, {}) : win.newSubject() }
     SyllabusKey { sequence: "Shift+N"; onActivated: win.newSubject() }
     Key { sequence: "E"; enabled: win.levels; onActivated: win.edit() }
@@ -528,6 +540,8 @@ ApplicationWindow {
         today: [
             { key: "D", text: qsTr("Details"), run: () => todayPage.row && todayPage.row.task && taskPanel.openFor(todayPage.row.task, 0) },
             { key: "R", text: qsTr("Log"), run: () => logHere() },
+            { key: "+ −", text: qsTr("Five minutes more or less in this focus"), run: () => extend(5) },
+            { key: "E", text: qsTr("Log questions done after the focuses"), run: () => openExtra() },
             { key: "A", text: qsTr("Postpone"), run: () => onTask(row => backend.postpone(row.task)) },
             { key: "T", text: qsTr("Swap"), run: () => onTask(row => row.kind === "review" ? say(qsTr("A review can only be postponed.")) : swapPanel.openFor(row.task)) },
             { key: "X", text: qsTr("Skip"), run: () => onTask(row => backend.skip(row.task)) },
@@ -933,6 +947,7 @@ ApplicationWindow {
     ItemPanel { id: itemPanel; objectName: "itemPanel" }
     PastePanel { id: pastePanel; objectName: "pastePanel"; app: win }
     SearchPanel { id: searchPanel; objectName: "searchPanel"; app: win }
+    ExtraPanel { id: extraPanel; objectName: "extraPanel"; app: win }
     ConfirmPanel { id: confirmPanel; objectName: "confirmPanel" }
     ImportPlanPanel { id: importPlanPanel; objectName: "importPlanPanel"; app: win }
     ComebackPanel { id: comebackPanel; objectName: "comebackPanel" }

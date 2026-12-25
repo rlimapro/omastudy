@@ -14,12 +14,15 @@ Panel {
     property bool missing: false
     property bool saved: false
     readonly property bool editing: (form.session || 0) > 0
-    readonly property bool own: (form.task || 0) === 0 && !editing
+    // Questions done after the day's focuses: optional time, no turn of the cycle.
+    readonly property bool extra: form.extra || false
+    readonly property bool own: (form.task || 0) === 0 && !editing && !extra
     readonly property int right: Number(correct.text) || 0
     readonly property int wrongs: Number(wrong.text) || 0
     readonly property int blanks: Number(blank.text) || 0
     readonly property int total: right + wrongs + blanks
-    readonly property int spent: Ui.minutes(time.text)
+    readonly property int spent: extra && time.text.trim() === "" ? 0 : Ui.minutes(time.text)
+    readonly property bool timeWrong: extra ? spent < 0 || spent > 960 : spent < 1 || spent > 960
     readonly property string date: own ? day.iso : form.date || ""
     // The topic's notebooks elsewhere: the wrong ones done again come first.
     readonly property bool practising: (form.topic || 0) > 0 && (kind === "questions" || kind === "review")
@@ -33,7 +36,7 @@ Panel {
     onNeedChanged: if (!touched) rating = need.suggested || 0
 
     title: form.title || ""
-    subtitle: form.subject || ""
+    subtitle: extra ? qsTr("%1 · extra questions, outside the focuses").arg(form.subject || "") : form.subject || ""
     firstFocus: kind === "questions" ? correct : kind === "review" ? recall : saveButton
 
     function result(chosen) {
@@ -79,7 +82,11 @@ Panel {
             day.forceActiveFocus()
             return
         }
-        if (spent < 1 || spent > 960) {
+        if (extra && total < 1) {
+            correct.forceActiveFocus()
+            return
+        }
+        if (timeWrong) {
             time.forceActiveFocus()
             return
         }
@@ -148,17 +155,17 @@ Panel {
     FormRow {
         visible: panel.kind === "questions" || panel.kind === "review" || panel.kind === "theory" && panel.askQuestions
         label: panel.kind === "questions" ? qsTr("Questions") : qsTr("Questions, if any")
-        AppField { id: correct; objectName: "correct"; implicitWidth: Ui.px(74); placeholderText: qsTr("right"); validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: wrong; objectName: "wrong"; implicitWidth: Ui.px(74); placeholderText: qsTr("wrong"); validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: blank; objectName: "blank"; implicitWidth: Ui.px(74); placeholderText: qsTr("blank"); validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: correct; objectName: "correct"; implicitWidth: Ui.px(96); placeholderText: qsTr("right"); validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: wrong; objectName: "wrong"; implicitWidth: Ui.px(96); placeholderText: qsTr("wrong"); validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: blank; objectName: "blank"; implicitWidth: Ui.px(96); placeholderText: qsTr("blank"); validator: IntValidator { bottom: 0; top: 999 } }
         AppText { visible: panel.total > 0; text: qsTr("%1 of %2").arg(panel.right).arg(panel.total); muted: true }
     }
     FormRow {
         visible: panel.practising
         label: qsTr("Mistakes notebook")
-        AppField { id: redone; objectName: "redone"; implicitWidth: Ui.px(118); placeholderText: qsTr("redone"); validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: redoneWrong; objectName: "redoneWrong"; implicitWidth: Ui.px(118); placeholderText: qsTr("wrong again"); enabled: (Number(redone.text) || 0) > 0; validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: newErrors; objectName: "newErrors"; implicitWidth: Ui.px(118); placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: redone; objectName: "redone"; implicitWidth: Ui.px(104); placeholderText: qsTr("redone"); validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: redoneWrong; objectName: "redoneWrong"; implicitWidth: Ui.px(104); placeholderText: qsTr("wrong again"); enabled: (Number(redone.text) || 0) > 0; validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: newErrors; objectName: "newErrors"; implicitWidth: Ui.px(104); placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
         HelpTip { title: qsTr("Mistakes notebook"); body: qsTr("Redone: questions of the mistakes notebook you did again; wrong again: those you missed once more, each worth a card. New ones: the questions that went into it this time. All optional.") }
     }
     AppText {
@@ -197,9 +204,10 @@ Panel {
         AppField { id: note; objectName: "note"; Layout.fillWidth: true; placeholderText: qsTr("A word for when this topic comes back (optional)"); maximumLength: 300 }
     }
     FormRow {
-        label: qsTr("Time")
-        AppField { id: time; objectName: "minutes"; implicitWidth: Ui.px(74); wrong: panel.spent < 1 || panel.spent > 960 }
+        label: panel.extra ? qsTr("Time spent") : qsTr("Time")
+        AppField { id: time; objectName: "minutes"; implicitWidth: Ui.px(panel.extra ? 96 : 74); wrong: panel.timeWrong; placeholderText: panel.extra ? qsTr("optional") : "" }
         AppText { text: qsTr("min"); muted: true }
+        HelpTip { visible: panel.extra; title: qsTr("Extra time"); body: qsTr("Counts in your hours and keeps the streak, but not as focus: the cycle and the plan stay as they are.") }
     }
 
     buttons: [

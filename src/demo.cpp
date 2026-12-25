@@ -124,6 +124,28 @@ void fillDemo(Backend &app, FixedClock &clock, const char *name) {
     app.database()->clearHistory();
     if (scene == "new")
         return;
+    if (scene == "done") {
+        // The whole day logged, for the screen that comes after it.
+        for (int guard = 0; guard < 30; ++guard) {
+            int task = 0;
+            for (const QVariantMap &row : app.todayRows()->rows())
+                if (row["row"] == "task" && !row["done"].toBool()) {
+                    task = row["task"].toInt();
+                    break;
+                }
+            if (!task)
+                break;
+            QVariantMap form = app.logForm(task);
+            form["minutes"] = qMax(25, form["minutes"].toInt());
+            form["correct"] = 12;
+            form["wrong"] = 3;
+            form["rating"] = 3;
+            form["theoryDone"] = true;
+            if (!app.save(form))
+                break;
+        }
+        return;
+    }
     for (const QVariantMap &row : app.todayRows()->rows())
         if (row["row"] == "task" && !row["done"].toBool()) {
             app.startTask(row["task"].toInt());

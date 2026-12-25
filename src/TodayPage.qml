@@ -86,7 +86,10 @@ Item {
                 id: list
                 objectName: "todayList"
                 Layout.fillWidth: true
-                Layout.fillHeight: backend.today.kind === "tasks"
+                // Always free to shrink and scroll, so the line under it
+                // (the day done, study more) stays inside the card.
+                Layout.fillHeight: true
+                Layout.maximumHeight: backend.today.kind === "tasks" ? Number.POSITIVE_INFINITY : contentHeight
                 Layout.preferredHeight: contentHeight
                 Layout.minimumHeight: 0
                 clip: true
@@ -192,16 +195,23 @@ Item {
                 }
             }
 
-            // Nothing left: say why, and what may come next.
-            Column {
+            // Nothing left: say why, and what may come next. What comes after
+            // today waits behind the "?", so the card stays one calm line.
+            RowLayout {
                 visible: backend.today.kind !== "tasks"
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(list.count ? 18 : 10)
+                Layout.bottomMargin: Ui.px(6)
                 Layout.leftMargin: Ui.inset
                 Layout.rightMargin: Ui.inset
                 spacing: Ui.px(10)
-                AppText { objectName: "emptyText"; width: parent.width; text: backend.today.message || ""; font.family: Ui.displayFamily; font.weight: Font.DemiBold; font.pixelSize: Ui.heading; wrapMode: Text.Wrap }
-                AppText { width: parent.width; visible: text !== ""; text: backend.today.kind === "done" ? backend.cycle.next || "" : ""; muted: true; wrapMode: Text.Wrap }
+                AppText { objectName: "emptyText"; Layout.maximumWidth: Math.max(0, parent.width - Ui.px(220)); Layout.alignment: Qt.AlignVCenter; text: backend.today.message || ""; font.family: Ui.displayFamily; font.weight: Font.DemiBold; font.pixelSize: Ui.heading; wrapMode: Text.Wrap }
+                HelpTip {
+                    visible: backend.today.kind === "done" && (backend.cycle.upcoming || "") !== ""
+                    title: qsTr("After today")
+                    body: backend.cycle.upcoming || ""
+                }
+                Item { Layout.fillWidth: true }
                 AppButton {
                     visible: (backend.today.action || "") !== ""
                     primary: true
@@ -211,7 +221,7 @@ Item {
                     onClicked: page.app.space()
                 }
             }
-            Item { Layout.fillHeight: backend.today.kind !== "tasks"; Layout.fillWidth: true }
+            Item { Layout.fillHeight: backend.today.kind !== "tasks"; Layout.fillWidth: true; Layout.minimumHeight: 0; Layout.preferredHeight: 0 }
 
             // Without the right column, the cycle in one line.
             ColumnLayout {

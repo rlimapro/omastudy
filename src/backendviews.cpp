@@ -319,7 +319,7 @@ void Backend::buildCycle() {
     m_cycleView = {{"number", endNumber}, {"title", tr("Cycle %1").arg(endNumber)}, {"done", done}, {"total", total},
                    {"count", tr("%1 of %2 focuses").arg(done).arg(total)}, {"text", text}, {"because", because}, {"segments", segments},
                    {"finished", tr("%Ln turns done", "", finished)},
-                   {"next", next.isEmpty() ? QString() : tr("After today: %1").arg(next.join(", "))}, {"upcoming", QLocale().createSeparatedList(next)}};
+                   {"upcoming", QLocale().createSeparatedList(next)}};
 
     // The days ahead: subjects for a week, then only what is certain.
     auto addDay = [&](Day day, DayKind kind, int focuses, const QString &count, const QStringList &subjects, int reviews, const QString &note) {

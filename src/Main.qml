@@ -493,6 +493,7 @@ ApplicationWindow {
     Key { sequence: "S"; enabled: win.ready && win.free && win.shown === "progress"; onActivated: win.openMock(0) }
     Shortcut { sequence: "Ctrl+C"; enabled: win.ready && win.free && win.shown === "mock"; onActivated: mockPage.copy() }
     Key { sequence: "D"; enabled: win.ready && win.free && win.shown === "progress"; onActivated: win.openEssays(0) }
+    Key { sequence: "C"; enabled: win.ready && win.free && win.shown === "progress"; onActivated: progressPage.openAchievements() }
     component EssaysKey: Key { enabled: win.ready && win.free && win.shown === "essays" }
     EssaysKey { sequence: "M"; onActivated: essaysPage.suggest() }
     EssaysKey { sequence: "N"; onActivated: essaysPage.add() }

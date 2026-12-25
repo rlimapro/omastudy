@@ -2,16 +2,23 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
 
-// One achievement: an emblem and a short title. Faded until earned; what it
-// asks for, and when it came, open on hover or a click.
+// One achievement, as a medal: a body in the colour of its group, a rim in
+// the metal of its tier, and the emblem cut by its own bounds so every glyph
+// sits in the middle. Faded until earned; what it asks for, and when it came,
+// open on hover or a click.
 T.AbstractButton {
     id: badge
     required property var item
     readonly property bool earned: item.earned || false
     readonly property bool secret: item.hidden || false
-    implicitWidth: Ui.px(92)
+    readonly property int tier: item.tier || 1
+    readonly property color hue: ({ streak: "#ff9632", questions: roles.kindQuestions, review: roles.kindReview, syllabus: roles.kindTheory,
+                                    routine: roles.accent, mock: roles.kindMock, method: roles.success, secret: "#b48ead" })[item.group] || roles.accent
+    readonly property color metal: tier >= 3 ? "#f2c14e" : tier === 2 ? "#c9d1d9" : "#d08b5b"
+    readonly property real medal: Ui.px(58)
+    implicitWidth: Ui.px(96)
     // Room for a title of two lines whatever the title, so the rows line up.
-    implicitHeight: Ui.px(54) + Ui.px(8) + Math.ceil(2 * metrics.lineSpacing) + Ui.px(4)
+    implicitHeight: medal + Ui.px(18) + Math.ceil(2 * metrics.lineSpacing)
     FontMetrics { id: metrics; font: titleText.font }
     Accessible.name: secret ? qsTr("Hidden achievement") : item.title + (earned ? ", " + qsTr("earned") : "")
     hoverEnabled: true
@@ -22,57 +29,113 @@ T.AbstractButton {
     onHoveredChanged: hovered ? card.open() : linger.restart()
     Timer { id: linger; interval: 150; onTriggered: if (!badge.pinned && !badge.hovered) card.close() }
 
-    Column {
-        id: column
-        width: parent.width
-        spacing: Ui.px(8)
+    Item {
+        id: art
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Ui.px(4)
+        width: badge.medal
+        height: badge.medal
+        scale: badge.hovered || badge.activeFocus ? 1.07 : 1
+        Behavior on scale { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
+
+        // A soft halo around what was earned.
         Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Ui.px(54)
+            visible: badge.earned
+            anchors.centerIn: parent
+            width: parent.width + Ui.px(10)
             height: width
             radius: width / 2
-            color: badge.earned ? Qt.alpha(roles.accent, .16) : Qt.alpha(roles.text, .05)
-            border.width: badge.earned ? 1.5 : 1
-            border.color: badge.earned ? Qt.alpha(roles.accent, .7) : Qt.alpha(roles.text, badge.hovered ? .25 : .12)
-            scale: badge.hovered ? 1.06 : 1
-            Behavior on scale { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
-            Icon {
-                visible: !badge.secret
-                anchors.centerIn: parent
-                glyph: G[badge.item.icon] || G.trophy
-                size: Ui.px(24)
-                color: badge.earned ? roles.accent : roles.textMuted
-                opacity: badge.earned ? 1 : .55
+            color: Qt.alpha(badge.hue, badge.hovered ? .22 : .12)
+        }
+        // The body, lit from above.
+        Rectangle {
+            id: body
+            anchors.fill: parent
+            radius: width / 2
+            gradient: Gradient {
+                GradientStop { position: 0; color: badge.earned ? Qt.lighter(badge.hue, 1.25) : Qt.alpha(roles.text, .11) }
+                GradientStop { position: 1; color: badge.earned ? Qt.darker(badge.hue, 1.55) : Qt.alpha(roles.text, .04) }
             }
-            AppText {
-                visible: badge.secret
-                anchors.centerIn: parent
-                text: "?"
-                font.weight: Font.Bold
-                font.pixelSize: Ui.px(20)
-                muted: true
+            border.width: badge.earned ? Ui.px(2.5) : 1
+            border.color: badge.earned ? badge.metal : Qt.alpha(roles.text, badge.hovered ? .22 : .12)
+        }
+        // An inner ring, as on a coin.
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width - Ui.px(12)
+            height: width
+            radius: width / 2
+            color: "transparent"
+            border.width: 1
+            border.color: badge.earned ? Qt.alpha("#ffffff", .3) : Qt.alpha(roles.text, .07)
+        }
+        // A gleam on the top.
+        Rectangle {
+            visible: badge.earned
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Ui.px(7)
+            width: parent.width * .55
+            height: parent.height * .22
+            radius: height / 2
+            color: Qt.alpha("#ffffff", .13)
+        }
+        // The emblem, centred by the ink it draws rather than by the font's box.
+        Text {
+            id: glyph
+            readonly property string sign: badge.secret ? "?" : G[badge.item.icon] || G.trophy
+            text: sign
+            font.family: badge.secret ? Ui.family : Ui.icons
+            font.pixelSize: Ui.px(badge.secret ? 24 : 26)
+            font.weight: badge.secret ? Font.Bold : Font.Normal
+            textFormat: Text.PlainText
+            color: badge.earned ? "#ffffff" : roles.textMuted
+            opacity: badge.earned ? .96 : .5
+            x: Math.round(art.width / 2 - (ink.tightBoundingRect.x + ink.tightBoundingRect.width / 2))
+            y: Math.round(art.height / 2 - (ink.tightBoundingRect.y + ink.tightBoundingRect.height / 2) - inkMetrics.ascent)
+            TextMetrics { id: ink; font: glyph.font; text: glyph.sign }
+            FontMetrics { id: inkMetrics; font: glyph.font }
+        }
+        // Its tier, as pips on the rim.
+        Row {
+            visible: badge.earned
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: -Ui.px(3)
+            spacing: Ui.px(3)
+            Repeater {
+                model: badge.tier
+                Rectangle {
+                    width: Ui.px(7)
+                    height: width
+                    radius: width / 2
+                    color: badge.metal
+                    border.width: 1
+                    border.color: Qt.darker(badge.metal, 1.6)
+                }
             }
         }
-        AppText {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            id: titleText
-            text: badge.secret ? "???" : badge.item.title
-            small: true
-            font.weight: badge.earned ? Font.DemiBold : Font.Normal
-            muted: !badge.earned
-            opacity: badge.earned ? 1 : .7
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
-        }
+    }
+    AppText {
+        id: titleText
+        anchors.top: art.bottom
+        anchors.topMargin: Ui.px(12)
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        text: badge.secret ? "???" : badge.item.title
+        small: true
+        font.weight: badge.earned ? Font.DemiBold : Font.Normal
+        muted: !badge.earned
+        opacity: badge.earned ? 1 : .7
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+        elide: Text.ElideRight
     }
 
     T.Popup {
         id: card
         readonly property real room: Ui.px(240)
         x: Math.round(badge.width / 2 - width / 2)
-        y: badge.height + Ui.px(6)
+        y: badge.height + Ui.px(4)
         width: room
         implicitHeight: info.implicitHeight + topPadding + bottomPadding
         padding: Ui.px(14)
@@ -95,7 +158,7 @@ T.AbstractButton {
                 Layout.fillWidth: true
                 text: (badge.item.date || "") !== "" ? qsTr("Earned on %1").arg(badge.item.date) : qsTr("Earned")
                 small: true
-                color: roles.accent
+                color: badge.hue
             }
             ColumnLayout {
                 visible: !badge.earned && (badge.item.progress || "") !== ""
@@ -107,7 +170,7 @@ T.AbstractButton {
                     implicitHeight: Ui.px(4)
                     radius: height / 2
                     color: Qt.alpha(roles.text, .08)
-                    Rectangle { width: parent.width * (badge.item.share || 0); height: parent.height; radius: height / 2; color: roles.accent }
+                    Rectangle { width: parent.width * (badge.item.share || 0); height: parent.height; radius: height / 2; color: badge.hue }
                 }
             }
         }

@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Item {
     id: page
+    function openAchievements() { achievements.open() }
     property var app
     property string day: backend.today.date || ""
     readonly property var cells: backend.progress.cells || []
@@ -32,11 +33,13 @@ Item {
             width: scroll.width - scroll.gutter
             spacing: Ui.px(18)
 
+            AchievementsPanel { id: achievements }
             PageHead {
                 eyebrow: qsTr("Your streak and numbers")
                 title: qsTr("Progress")
                 AppButton { glyph: G.flag; text: qsTr("Log a mock exam"); key: "S"; onClicked: page.app.openMock(0) }
                 AppButton { glyph: G.edit; text: qsTr("Essays"); key: "D"; onClicked: page.app.openEssays(0) }
+                AppButton { objectName: "achievementsButton"; glyph: G.trophy; text: qsTr("Achievements · %1").arg(backend.progress.achievedShort || ""); key: "C"; onClicked: page.openAchievements() }
             }
 
             // The streak, Duolingo-style: the flame, the week, the freezes.
@@ -187,24 +190,6 @@ Item {
                                 AppText { text: streak.next; font.pixelSize: Ui.caption; muted: true }
                             }
                         }
-                    }
-                }
-            }
-
-            // Achievements: emblems with a short title, faded until earned;
-            // earned ones first, then the nearest to come.
-            Card {
-                visible: (backend.progress.achievements || []).length > 0
-                Layout.fillWidth: true
-                padding: Ui.px(24)
-                spacing: Ui.px(16)
-                SectionHead { title: qsTr("Achievements"); detail: backend.progress.achieved || "" }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: Ui.px(6)
-                    Repeater {
-                        model: (backend.progress.achievements || []).slice().sort((a, b) => (b.earned - a.earned) || (b.share - a.share))
-                        delegate: Badge { required property var modelData; item: modelData }
                     }
                 }
             }

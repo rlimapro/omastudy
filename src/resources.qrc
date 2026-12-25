@@ -10,6 +10,7 @@
         <file>G.qml</file>
         <file>StreakChip.qml</file>
         <file>Badge.qml</file>
+        <file>AchievementsPanel.qml</file>
         <file>TopicBank.qml</file>
         <file>HelpTip.qml</file>
         <file>CycleRing.qml</file>

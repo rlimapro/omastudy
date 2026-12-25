@@ -900,7 +900,17 @@ void Backend::buildProgress() {
         auto add = [&](const QString &code, const QString &title, const QString &text, const QString &icon, QDate on, int have = -1, int goal = 0, bool hidden = false) {
             const bool earned = on.isValid();
             earnedCount += earned;
-            achievements << QVariantMap{{"code", code}, {"title", title}, {"text", text}, {"icon", icon}, {"earned", earned}, {"hidden", hidden && !earned},
+            // The group gives the emblem its colour, the tier its rim.
+            static const QHash<QString, QPair<QString, int>> kinds{
+                {"first", {"streak", 1}}, {"streak7", {"streak", 1}}, {"streak30", {"streak", 2}}, {"streak100", {"streak", 3}},
+                {"comeback", {"streak", 1}}, {"marathon", {"secret", 2}}, {"q100", {"questions", 1}}, {"q500", {"questions", 1}},
+                {"q2000", {"questions", 2}}, {"q5000", {"questions", 3}}, {"sharp", {"questions", 2}}, {"redo", {"method", 2}},
+                {"deck", {"method", 1}}, {"notes", {"method", 1}}, {"review1", {"review", 1}}, {"review50", {"review", 2}},
+                {"insist", {"review", 2}}, {"mastered", {"syllabus", 1}}, {"half", {"syllabus", 2}}, {"all", {"syllabus", 3}},
+                {"subject", {"syllabus", 2}}, {"cycle1", {"routine", 1}}, {"cycle5", {"routine", 3}}, {"week", {"routine", 2}},
+                {"mock1", {"mock", 1}}, {"mock5", {"mock", 2}}, {"early", {"secret", 1}}, {"night", {"secret", 1}}};
+            const auto kind = kinds.value(code, {"method", 1});
+            achievements << QVariantMap{{"code", code}, {"group", kind.first}, {"tier", kind.second}, {"title", title}, {"text", text}, {"icon", icon}, {"earned", earned}, {"hidden", hidden && !earned},
                                         {"date", earned ? QLocale().toString(on, tr("MMM d, yyyy")) : QString()},
                                         {"progress", !earned && goal > 0 ? tr("%1 of %2").arg(QLocale().toString(qMin(have, goal)), QLocale().toString(goal)) : QString()},
                                         {"share", !earned && goal > 0 ? double(qMin(have, goal)) / goal : 0.}};
@@ -1002,7 +1012,7 @@ void Backend::buildProgress() {
                       {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"bestDays", best},
                       {"freezes", freezes}, {"mostFreezes", MostFreezes}, {"week", week}, {"nextMilestone", next}, {"todayMinutes", todayMinutes},
                       {"streakGoal", StreakMinutes}, {"litToday", todayMinutes >= StreakMinutes}, {"estimate", estimate}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
-                      {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}, {"reviewed", mostReviewed}, {"achievements", achievements}, {"achieved", tr("%1 of %2").arg(earnedCount).arg(achievements.size())}, {"reviewTotal", reviewTotal ? tr("%Ln reviews done", "", reviewTotal) : QString()}};
+                      {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}, {"reviewed", mostReviewed}, {"achievements", achievements}, {"achieved", tr("%1 of %2").arg(earnedCount).arg(achievements.size())}, {"achievedShort", QString("%1/%2").arg(earnedCount).arg(achievements.size())}, {"reviewTotal", reviewTotal ? tr("%Ln reviews done", "", reviewTotal) : QString()}};
 }
 
 QVariantMap Backend::activityOn(const QString &date) const {

@@ -130,6 +130,34 @@ private slots:
         QVERIFY(!read()["open"].toBool());
     }
 
+    // The task logged during its break: the rest still counts down in the bar.
+    void theBarCountsABreakThatOutlivesItsTask() {
+        withPlan();
+        const QString path = dir->filePath("run/omastudy-bar.json");
+        BarStatus bar(app.get(), path);
+        auto session = [&] {
+            bar.write();
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object()["session"].toObject() : QJsonObject();
+        };
+        QVERIFY(app->startTask(firstOpen()["task"].toInt()));
+        StudyTimer *timer = app->timer();
+        clock->advance(25 * 60);
+        timer->poll();
+        QCOMPARE(session()["phase"].toString(), QString("break"));
+        QVERIFY(session()["running"].toBool());
+        timer->stop();
+        QVERIFY(timer->resting());
+        QVERIFY(session()["running"].toBool());
+        const int left = session()["secs"].toInt();
+        clock->advance(60);
+        timer->poll();
+        QCOMPARE(session()["secs"].toInt(), left - 60);
+        clock->advance(10 * 60);
+        timer->poll();
+        QVERIFY(session().isEmpty());
+    }
+
     void aPastedSyllabusBecomesToday() {
         QVERIFY(!app->hasPlan());
         withPlan();
@@ -274,6 +302,42 @@ private slots:
         QVERIFY(!find("first")["date"].toString().isEmpty());
         QCOMPARE(find("streak7")["progress"].toString(), QString("1 of 7"));
         QVERIFY(app->progress()["achieved"].toString().startsWith("1 of"));
+    }
+    // Theory ten minutes short of its goal, not marked over: the next day
+    // plans its last focus and, after it, the questions. The log comes with
+    // "theory finished" ticked; unticked, the questions go back to theory.
+    void theoryNearItsGoalPlansQuestionsAfterIt() {
+        withPlan();
+        const int topic = app->logForm(firstOpen("theory")["task"].toInt())["topic"].toInt();
+        QVariantMap form = app->logFormForTopic(topic);
+        form["kind"] = "theory";
+        form["minutes"] = 30;
+        form["theoryDone"] = false;
+        QVERIFY(app->save(form));
+        const int goal = count("SELECT theory_budget_min FROM topic_memory WHERE topic_id = " + QString::number(topic));
+        form["minutes"] = goal - 40;
+        QVERIFY(app->save(form));
+        auto kinds = [&] {
+            QStringList out;
+            for (const Row &row : app->database()->rows("SELECT kind FROM tasks WHERE topic_id = ? AND planned_on = ? AND status = 'planned' ORDER BY position",
+                                                         {topic, clock->today().toString(Qt::ISODate)}))
+                out << row["kind"].toString();
+            return out;
+        };
+        for (int day = 1; day <= 20 && kinds().isEmpty(); ++day) {
+            for (int guard = 0; guard < 20 && !firstOpen().isEmpty(); ++guard)
+                if (!logIt(firstOpen()["task"].toInt()))
+                    break;
+            clock->advance(24 * 3600);
+            app->dayMayHaveTurned();
+        }
+        QCOMPARE(kinds(), QStringList({"theory", "questions"}));
+        const int theory = count("SELECT id FROM tasks WHERE status = 'planned' AND kind = 'theory' AND topic_id = " + QString::number(topic));
+        QVariantMap last = app->logForm(theory);
+        QVERIFY(last["theoryDone"].toBool());  // the goal is reached: ticked
+        last["theoryDone"] = false;            // not over after all
+        QVERIFY(app->save(last));
+        QCOMPARE(kinds(), QStringList({"theory"}));
     }
     void fiveMoreMinutesForThisFocusOnly() {
         withPlan();

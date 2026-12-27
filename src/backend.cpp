@@ -63,17 +63,31 @@ Backend::Backend(const QString &folder, Clock *clock, QObject *parent)
             dayMayHaveTurned();
     });
     connect(&m_timer, &StudyTimer::breakEnded, this, [this](int next, bool finished) {
+        // The task's focuses are over and nothing else is planned today (a
+        // day pulled one by one from "Study more"): the day is done, not
+        // waiting for a next task.
         if (m_settings.notifyTimer)
-            emit notify(tr("Break over"), finished ? tr("Ready for the next task.") : tr("Ready for focus %1.").arg(next),
+            emit notify(tr("Break over"), !finished ? tr("Ready for focus %1.").arg(next) : moreToday() ? tr("Ready for the next task.")
+                                                                                                : tr("Nothing else planned today. More in Study more, if you want."),
                         m_settings.sound);
     });
     connect(&m_timer, &StudyTimer::nudge, this, [this](bool paused) {
+        if (!paused && !moreToday())
+            return;
         if (m_settings.notifyTimer)
             emit notify(paused ? tr("Still paused") : tr("The next focus is waiting"), m_sessionView["title"].toString(), false);
     });
 }
 
 Backend::~Backend() { m_timer.disconnect(this); }
+
+// Whether today still has a planned task besides the one on the clock.
+bool Backend::moreToday() const {
+    if (!m_db)
+        return false;
+    return !m_db->value("SELECT 1 FROM tasks WHERE planned_on = ? AND status = 'planned' AND id <> ? LIMIT 1",
+                        {openDate().toString(Qt::ISODate), m_timer.taskId()}).isNull();
+}
 
 // --- opening, the day, and the one way to change things
 

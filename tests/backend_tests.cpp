@@ -366,6 +366,23 @@ private slots:
         QVERIFY(app->askTheory(topic, 0, ""));  // called off
         QCOMPARE(app->topicBank(topic)["asked"].toInt(), 0);
     }
+    // The last task of the day ends its break saying so, and nothing nudges
+    // for a next focus that isn't planned.
+    void theLastTaskEndsTheDay() {
+        withPlan();
+        const QVariantMap row = firstOpen();
+        QVERIFY(app->startTask(row["task"].toInt()));
+        app->database()->run("UPDATE tasks SET status = 'missed', closed_at = 1 WHERE planned_on = ? AND id <> ?", {clock->today().toString(Qt::ISODate), row["task"]});
+        QSignalSpy told(app.get(), &Backend::notify);
+        emit app->timer()->breakEnded(2, true);
+        QCOMPARE(told.size(), 1);
+        QVERIFY(told.first()[1].toString().startsWith("Nothing else planned today"));
+        emit app->timer()->nudge(false);
+        QCOMPARE(told.size(), 1);
+        emit app->timer()->nudge(true);  // a pause is still told
+        QCOMPARE(told.size(), 2);
+    }
+
     void fiveMoreMinutesForThisFocusOnly() {
         withPlan();
         const QVariantMap row = firstOpen();

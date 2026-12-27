@@ -88,7 +88,6 @@ def capacidade(e,d):
     """focos de conteudo entre d e o inicio da reta final"""
     ini=max(d,e.ini); reta=min(21,max(7,int(.2*(e.prova-e.ini))) if e.prova-e.ini>=28 else int(.25*(e.prova-e.ini))); C=0; s=e.ult_sim
     for k in range(ini,e.prova-reta):
-        if TIPO[k%7]=='L': continue
         c=focos(e.cap.get(k,CAP[k%7]))
         if TIPO[k%7]=='S' and k-s>=(7 if e.prova-k<=56 else 14): c=max(0,c-CUSTO_SIM); s=k
         C+=c*(1-RESERVA_REV)
@@ -211,7 +210,7 @@ def monta(e,d):
     nf=min(nf,math.ceil(len(rv)/porf)) if rv else 0
     for t in rv: plano.append(('revisao',t,nf/len(rv)))
     C-=nf; usados={t.id for t in rv}
-    if tipo=='L': return plano
+    if fs=='vespera': return plano  # o dia leve estuda conteudo no tempo que sobra
     # conteudo: anda na fila do ciclo
     fila=[v[:] for v in e.volta]; hoje=Counter(); blocos=[]; und=[]; solto=False
     maxf=max(2,math.ceil((Cd-nf)/MAX_DISC))

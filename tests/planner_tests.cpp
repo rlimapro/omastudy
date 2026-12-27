@@ -230,6 +230,22 @@ private slots:
         QCOMPARE(describe(state, buildDay(state, Base + 7)), first);
     }
 
+    // A light day with no review due still studies for its time; the eve of
+    // the exam only reviews.
+    void aLightDayStillStudies() {
+        State state = makeState(bacen);
+        bool added;
+        refill(state, Base, &added);
+        state.config.weekKind[Base % 7] = DayKind::Light;
+        const QList<Task> light = buildDay(state, Base);
+        QVERIFY(!light.isEmpty());
+        QVERIFY(light.first().kind == Activity::Theory);
+        State eve = makeState(bacen, Base + 1);
+        refill(eve, Base, &added);
+        for (const Task &task : buildDay(eve, Base))
+            QVERIFY(task.kind == Activity::Review);
+    }
+
     void aPinnedTurnWaitsForItsDay() {
         State state = makeState(bacen);
         newCycle(state, Base);

@@ -284,8 +284,7 @@ Fit fit(const State &state, Day day) {
     if (state.exam != NoDay) {
         double available = 0;
         for (Day d = std::max(day, state.start); d < state.exam - finalStretch(state); ++d)
-            if (dayKind(state, d) != DayKind::Light)
-                available += capacity(state, d) * (1 - ReviewReserve);
+            available += capacity(state, d) * (1 - ReviewReserve);
         const int days = std::max(0, state.exam - finalStretch(state) - std::max(day, state.start));
         if (state.mocks.on)
             for (int week = 0; week < 7; ++week)
@@ -794,7 +793,9 @@ QList<Task> buildDay(const State &original, Day day, const Used &before, QList<i
             for (const Kept &one : std::as_const(waiting))
                 *keptOut << one.id;
     }
-    if (kind == DayKind::Light)
+    // A light day is its reviews first, then content for the time it still
+    // has; the eve of the exam only reviews.
+    if (now == Phase::Eve)
         return tasks;
 
     // Content: walk the queue (T29).

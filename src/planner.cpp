@@ -801,15 +801,18 @@ QList<Task> buildDay(const State &original, Day day, const Used &before, QList<i
     // Content: walk the queue (T29).
     QList<Task> content;
     const int perSubject = std::max(2, int(std::ceil((whole - reviewRoom - keptRoom) / double(config.subjectsPerDay))));
-    bool loose = false;
+    // When the day can't be filled within its limits, one subject more
+    // comes first; only then does a subject take more focuses than its
+    // limit, a hard one's included.
+    int stage = 0;  // 1: one subject more; 2: past focuses a subject
     while (room > 0 && !state.queue.isEmpty()) {
         int found = -1, focuses = 0;
         Task task;
         for (int i = 0; i < state.queue.size(); ++i) {
             const Turn &turn = state.queue[i];
-            if (!today.contains(turn.subject) && today.size() >= config.subjectsPerDay)
+            if (!today.contains(turn.subject) && today.size() >= config.subjectsPerDay + (stage > 0))
                 continue;
-            const int limit = loose ? 99 : isWeak(state, turn.subject) ? config.weakFocuses : perSubject;
+            const int limit = stage == 2 ? 99 : isWeak(state, turn.subject) ? config.weakFocuses : perSubject;
             const int already = today.value(turn.subject);
             if (already >= limit)
                 continue;
@@ -821,7 +824,7 @@ QList<Task> buildDay(const State &original, Day day, const Used &before, QList<i
             break;
         }
         if (found < 0) {
-            if (loose) {
+            if (stage == 2) {
                 // Still room: what today's practice finishes lets its subject
                 // open another topic, rather than leaving the day empty.
                 bool opened = false;
@@ -833,7 +836,7 @@ QList<Task> buildDay(const State &original, Day day, const Used &before, QList<i
                 if (!opened)
                     break;
             }
-            loose = true;
+            stage = std::min(stage + 1, 2);
             continue;
         }
         Turn &turn = state.queue[found];

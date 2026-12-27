@@ -81,6 +81,13 @@ Backend::Backend(const QString &folder, Clock *clock, QObject *parent)
 
 Backend::~Backend() { m_timer.disconnect(this); }
 
+bool Backend::subjectIsWeak(int subject) const {
+    for (int s = 0; s < m_loaded.subjects.size(); ++s)
+        if (m_loaded.subjects[s].id == subject)
+            return isWeak(m_loaded.state, s);
+    return false;
+}
+
 // Whether today still has a planned task besides the one on the clock.
 bool Backend::moreToday() const {
     if (!m_db)

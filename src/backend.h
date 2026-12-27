@@ -299,6 +299,9 @@ private:
     // The day on screen. It may lag the clock while a focus crosses 04:00.
     QDate openDate() const { return m_openedOn.isValid() ? m_openedOn : m_clock->today(); }
     bool moreToday() const;
+public:
+    bool subjectIsWeak(int subject) const;  // as the planner sees it, for tests
+private:
     planner::Day todayNumber() const { return planner::Day(openDate().toJulianDay()); }
     QString reason(const QString &code, const QVariantMap &args) const;
     QString kindName(const QString &kind) const;

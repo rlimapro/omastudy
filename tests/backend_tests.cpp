@@ -366,6 +366,103 @@ private slots:
         QVERIFY(app->askTheory(topic, 0, ""));  // called off
         QCOMPARE(app->topicBank(topic)["asked"].toInt(), 0);
     }
+    // Settings reach the plan: subjects a day, focuses of a hard subject and
+    // a day's hours, against a twin left alone. OMASTUDY_CHECK_DB runs it
+    // on a copy of that database instead of a fresh plan.
+    void settingsReachThePlan() {
+        const QString given = qEnvironmentVariable("OMASTUDY_CHECK_DB");
+        QTemporaryDir twinDir;
+        QDateTime at = Monday;
+        if (!given.isEmpty()) {
+            app.reset();
+            for (const QString &folder : {dir->path(), twinDir.path()})
+                QVERIFY((QFile::remove(folder + "/omastudy.db"), QFile::copy(given, folder + "/omastudy.db")));
+            at = QDateTime(QDate::currentDate().addDays(1), QTime(10, 0));
+            clock->jumpTo(at);
+            start();
+        } else {
+            withPlan();
+            app.reset();
+            QVERIFY(QFile::copy(dir->path() + "/omastudy.db", twinDir.path() + "/omastudy.db"));
+            start();
+        }
+        FixedClock twinClock(at);
+        Backend twin(twinDir.path(), &twinClock);
+        twin.open();
+
+        struct Day { int focuses = 0, subjects = 0, mostWeak = 0, mostOther = 0; QStringList list; };
+        auto look = [](Backend &b, const QDate &date) {
+            Day d;
+            const QString on = date.toString(Qt::ISODate);
+            const Settings &s = b.currentSettings();
+            d.focuses = b.database()->value("SELECT COALESCE(SUM(planned_focus_count), 0) FROM tasks WHERE planned_on = ? AND kind <> 'review'", {on}).toInt()
+                        + planner::reviewFocuses(s.study, b.database()->value("SELECT COUNT(*) FROM tasks WHERE planned_on = ? AND kind = 'review'", {on}).toInt());
+            for (const Row &r : b.database()->rows("SELECT sj.name, sj.id, sj.initial_level AS level, SUM(k.planned_focus_count) AS n FROM tasks k "
+                                                    "JOIN topics t ON t.id = k.topic_id JOIN subjects sj ON sj.id = t.subject_id "
+                                                                                                        "WHERE k.planned_on = ? AND k.kind IN ('theory','questions') GROUP BY sj.id", {on})) {
+                ++d.subjects;
+                const bool weak = b.subjectIsWeak(r["id"].toInt());
+                (weak ? d.mostWeak : d.mostOther) = std::max(weak ? d.mostWeak : d.mostOther, r["n"].toInt());
+                d.list << QString("%1%2=%3").arg(r["name"].toString().left(14), weak ? "*" : "").arg(r["n"].toInt());
+            }
+            const int reviews = b.database()->value("SELECT COUNT(*) FROM tasks WHERE planned_on = ? AND kind = 'review'", {on}).toInt();
+            d.list << QString("rev=%1").arg(reviews);
+            return d;
+        };
+        auto turn = [&](int days) {
+            at = at.addDays(days);
+            clock->jumpTo(at);
+            twinClock.jumpTo(at);
+            app->dayMayHaveTurned();
+            twin.dayMayHaveTurned();
+        };
+        auto show = [&](const char *what, const QDate &date) {
+            const Day a = look(*app, date), b = look(twin, date);
+            qInfo("%s %s (%s)\n  changed: %d focuses, %d subjects, hard max %d, other max %d | %s\n  twin:    %d focuses, %d subjects, hard max %d, other max %d | %s",
+                  what, qPrintable(date.toString(Qt::ISODate)), qPrintable(app->dayName(date.dayOfWeek() - 1)),
+                  a.focuses, a.subjects, a.mostWeak, a.mostOther, qPrintable(a.list.join(' ')),
+                  b.focuses, b.subjects, b.mostWeak, b.mostOther, qPrintable(b.list.join(' ')));
+            return std::make_pair(a, b);
+        };
+        // Within the limits, or one subject more before a hard subject
+        // takes more than its focuses.
+        auto holds = [&](const Day &d, int subjects, int weak) {
+            if (d.subjects > subjects + 1)
+                return false;
+            return d.mostWeak <= weak || d.subjects == subjects + 1;
+        };
+        const QDate today = at.date();
+        show("before", today);
+
+        // Fewer subjects a day, one focus for a hard subject, more time
+        // tomorrow and less the day after.
+        const QDate one = today.addDays(1), two = today.addDays(2);
+        const int w1 = one.dayOfWeek() - 1, w2 = two.dayOfWeek() - 1;
+        const int m1 = app->currentSettings().study.weekMinutes[w1], m2 = app->currentSettings().study.weekMinutes[w2];
+        QVERIFY(app->set("subjectsPerDay", 2));
+        QVERIFY(app->set("weakFocuses", 1));
+        QVERIFY(app->set("minutes" + QString::number(w1), m1 + 120));
+        QVERIFY(app->set("minutes" + QString::number(w2), std::max(0, m2 - 90)));
+        show("today, right after the change", today);
+
+        turn(1);
+        auto [a1, b1] = show("next day, more time", one);
+        QVERIFY(a1.focuses > b1.focuses);
+        QVERIFY(holds(a1, 2, 1));
+        turn(1);
+        auto [a2, b2] = show("day after, less time", two);
+        QVERIFY(m2 < 90 || a2.focuses < b2.focuses);
+        QVERIFY(holds(a2, 2, 1));
+
+        // And back up: more subjects, more focuses for a hard one.
+        QVERIFY(app->set("subjectsPerDay", 4));
+        QVERIFY(app->set("weakFocuses", 3));
+        turn(1);
+        auto [a3, b3] = show("after raising them", today.addDays(3));
+        QVERIFY(holds(a3, 4, 3));
+        Q_UNUSED(b3);
+    }
+
     // The last task of the day ends its break saying so, and nothing nudges
     // for a next focus that isn't planned.
     void theLastTaskEndsTheDay() {

@@ -212,20 +212,20 @@ def monta(e,d):
     C-=nf; usados={t.id for t in rv}
     if fs=='vespera': return plano  # o dia leve estuda conteudo no tempo que sobra
     # conteudo: anda na fila do ciclo
-    fila=[v[:] for v in e.volta]; hoje=Counter(); blocos=[]; und=[]; solto=False
+    fila=[v[:] for v in e.volta]; hoje=Counter(); blocos=[]; und=[]; passo=0  # 1: uma disciplina a mais; 2: sem limite de focos
     maxf=max(2,math.ceil((Cd-nf)/MAX_DISC))
     while C>0 and fila:
         ok=None
         for i,(x,n,_) in enumerate(fila):
-            if x not in hoje and len(hoje)>=MAX_DISC: continue
-            lf=99 if solto else MAXF_FRACA if fraca(e,x) else maxf
+            if x not in hoje and len(hoje)>=MAX_DISC+(passo>0): continue
+            lf=99 if passo==2 else MAXF_FRACA if fraca(e,x) else maxf
             if hoje[x]>=lf: continue
             a=atividade(e,d,x,usados,fs)
             if a is None: continue
             ok=(i,x,a,min(n,a[2],C,lf-hoje[x])); break
         if not ok:
-            if solto: break
-            solto=True; continue
+            if passo==2: break
+            passo+=1; continue
         i,x,a,n=ok; blocos.append((a[0],a[1],n)); hoje[x]+=n; C-=n
         fila[i][1]-=n
         if fila[i][1]<=0: fila.pop(i)

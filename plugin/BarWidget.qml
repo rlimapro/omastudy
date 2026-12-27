@@ -55,16 +55,35 @@ BarWidget {
 
   // Seconds only while a clock runs; otherwise a look now and then, so that a
   // file an app left behind when it crashed is soon read as closed.
+  // Each tick is armed for the next whole second of the app's clock rather
+  // than repeating: a repeating coarse timer drifts and, while the shell is
+  // idle, gets bunched, so the seconds stalled and then leapt.
   Timer {
-    interval: root.counting ? 1000 : 60000
-    repeat: true
+    id: tick
+    repeat: false
     running: root.status.open && !(root.bar && root.bar.sessionLocked)
+    // Restarting turns `running` off and on, which calls arm() again.
+    property bool arming: false
+    function arm() {
+      if (arming) return
+      arming = true
+      var step = root.counting ? 1000 : 60000
+      var gone = (Date.now() - root.status.at) % step
+      interval = Math.max(20, step - gone + 5)
+      if (running) restart()
+      arming = false
+    }
     onTriggered: {
       root.now = Date.now()
       if (Date.now() - root.status.at > Status.Stale)
         file.reload()
+      arm()
+      restart()
     }
+    onRunningChanged: if (running) arm()
   }
+  onCountingChanged: tick.arm()
+  onStatusChanged: tick.arm()
 
   readonly property int secs: Status.seconds(session, status.at, now)
   readonly property bool resting: !!session && session.phase !== "" && session.phase !== "focus"

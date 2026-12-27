@@ -140,5 +140,6 @@
         <file>schema/14.sql</file>
         <file>schema/15.sql</file>
         <file>schema/16.sql</file>
+        <file>schema/17.sql</file>
     </qresource>
 </RCC>

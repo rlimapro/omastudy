@@ -201,6 +201,7 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
             t.dueOn = day(row["due_on"]);
             t.failStreak = row["fail_streak"].toInt();
             t.reinforceMin = row["reinforce_min"].toInt();
+            t.reinforcedOn = day(row["reinforced_on"]);
         }
         t.theoryMore = !t.theoryDone && t.theoryMin > 0;
         out.topicIndex[id] = state.topics.size();
@@ -423,7 +424,8 @@ void Store::rebuild(int topic) {
                      {"stability", now.memory ? now.memory->stability : QVariant()},
                      {"difficulty", now.memory ? now.memory->difficulty : QVariant()},
                      {"last_reviewed_on", date(now.reviewedOn)}, {"due_on", now.memory ? date(now.dueOn) : QVariant()},
-                     {"fail_streak", now.failStreak}, {"reinforce_min", now.reinforceMin}};
+                     {"fail_streak", now.failStreak}, {"reinforce_min", now.reinforceMin},
+                     {"reinforced_on", date(now.reinforcedOn)}};
     if (m_db.value("SELECT 1 FROM topic_memory WHERE topic_id = ?", {topic}).isNull()) {
         Row all = values;
         all["topic_id"] = topic;

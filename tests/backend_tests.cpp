@@ -416,7 +416,7 @@ private slots:
         one["correct"] = 4;
         one["wrong"] = 2;
         one["blank"] = 1;
-        one["byTopic"] = QVariantList{QVariantMap{{"topic", topic}, {"correct", 3}, {"wrong", 2}, {"blank", 0}}, QVariantMap{{"topic", 999999}, {"correct", 1}}};
+        one["byTopic"] = QVariantList{QVariantMap{{"topic", topic}, {"correct", 3}, {"wrong", 2}, {"blank", 0}, {"board", "FGV"}}, QVariantMap{{"topic", 999999}, {"correct", 1}}};
         exam["results"] = QVariantList{one};
         exam["outside"] = 3;
         exam["minutes"] = 60;
@@ -432,6 +432,10 @@ private slots:
         QCOMPARE(rest["c"].toInt(), 1);
         QCOMPARE(rest["b"].toInt(), 1);
         QCOMPARE(db->value("SELECT COUNT(*) FROM question_results WHERE mock_exam_id = ?", {mock}).toInt(), 2);
+        QCOMPARE(db->value("SELECT board FROM question_results WHERE mock_exam_id = ? AND topic_id = ?", {mock, topic}).toString(), QString("FGV"));
+        const QVariantList boards = app->progress()["boards"].toList();
+        QCOMPARE(boards.size(), 1);
+        QCOMPARE(boards.first().toMap()["name"].toString(), QString("FGV"));
     }
 
     void extraQuestionsStayOutOfThePlan() {

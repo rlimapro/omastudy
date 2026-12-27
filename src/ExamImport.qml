@@ -56,6 +56,7 @@ Card {
     }
     readonly property int unknown: rows.filter(r => result(r) === "unknown").length
     readonly property int outside: rows.filter(r => !r.subject).length
+    readonly property var boards: [...new Set(rows.map(r => r.board || "").filter(b => b))]
     // By subject, with the topics that went worst marked to come back sooner.
     function totals() {
         const by = {}
@@ -65,15 +66,23 @@ Card {
             const s = by[r.subject] || (by[r.subject] = { correct: 0, wrong: 0, blank: 0, weak: [], byTopic: {} })
             const k = result(r) === "right" ? "correct" : result(r) === "wrong" ? "wrong" : "blank"
             s[k] += 1
-            if (r.topic) {
-                const t = s.byTopic[r.topic] || (s.byTopic[r.topic] = { topic: r.topic, correct: 0, wrong: 0, blank: 0 })
+            // Kept by topic and board: either may be missing, not both.
+            if (r.topic || r.board) {
+                const id = r.topic + "|" + (r.board || "")
+                const t = s.byTopic[id] || (s.byTopic[id] = { topic: r.topic, board: r.board || "", correct: 0, wrong: 0, blank: 0 })
                 t[k] += 1
             }
         }
         for (const id in by) {
-            const topics = Object.values(by[id].byTopic)
-            by[id].byTopic = topics
-            by[id].weak = topics.filter(t => t.wrong > 0).sort((a, b) => b.wrong - a.wrong || a.correct - b.correct).slice(0, 3).map(t => t.topic)
+            const parts = Object.values(by[id].byTopic)
+            by[id].byTopic = parts
+            const wrong = {}, right = {}
+            for (const t of parts)
+                if (t.topic) {
+                    wrong[t.topic] = (wrong[t.topic] || 0) + t.wrong
+                    right[t.topic] = (right[t.topic] || 0) + t.correct
+                }
+            by[id].weak = Object.keys(wrong).filter(t => wrong[t] > 0).sort((a, b) => wrong[b] - wrong[a] || right[a] - right[b]).slice(0, 3).map(Number)
         }
         return by
     }
@@ -148,6 +157,20 @@ Card {
                 body: qsTr("Optional. If the PDF has the key, in the end or by each question, Claude uses it. If it doesn't, this one is used. Numbered (1-C 2-A) or only the letters in order (CAEBD); for right-or-wrong exams, C and E.")
             }
         }
+        FormRow {
+            label: qsTr("Board")
+            AppField {
+                id: boardField
+                objectName: "examBoard"
+                Layout.fillWidth: true
+                maximumLength: 40
+                placeholderText: qsTr("Optional: FGV, Cebraspe…")
+            }
+            HelpTip {
+                title: qsTr("The board")
+                body: qsTr("Optional, for an old exam of one board. When the PDF tells the board of each question, as a TEC notebook does, Claude reads it there and this one only fills what it lacks. Your rate by board shows in Progress.")
+            }
+        }
     }
     ColumnLayout {
         Layout.fillWidth: true
@@ -194,7 +217,7 @@ Card {
                 text: qsTr("Choose the PDF")
                 onClicked: {
                     card.mine = true
-                    mockReader.chooseExam(card.all, { questions: card.count, key: keyField.text, marking: card.marking, how: how.text })
+                    mockReader.chooseExam(card.all, { questions: card.count, key: keyField.text, board: boardField.text, marking: card.marking, how: how.text })
                 }
             }
             AppButton { visible: mockReader.busy && card.mine; text: qsTr("Cancel"); onClicked: mockReader.cancel() }
@@ -211,6 +234,7 @@ Card {
             Layout.fillWidth: true
             spacing: Ui.px(8)
             Pill { text: card.keyFrom === "pdf" ? qsTr("Key from the PDF") : card.keyFrom === "typed" ? qsTr("Key you typed") : card.keyFrom === "both" ? qsTr("Key from the PDF and yours") : qsTr("No key"); ink: card.keyFrom === "none" ? roles.warning : roles.accent }
+            Pill { visible: card.boards.length > 0; text: card.boards.length === 1 ? card.boards[0] : qsTr("%Ln boards", "", card.boards.length); ink: roles.textMuted }
             Pill { visible: card.outside > 0; text: qsTr("%Ln outside the plan", "", card.outside); ink: roles.textMuted }
             Pill { visible: card.unknown > 0; text: qsTr("%Ln without a key", "", card.unknown); ink: roles.warning }
             Pill { visible: card.rows.length !== card.count; text: qsTr("%1 found, %2 expected").arg(card.rows.length).arg(card.count); ink: roles.warning }
@@ -224,6 +248,7 @@ Card {
             AppText { Layout.preferredWidth: Ui.px(34); text: "#"; muted: true; small: true; horizontalAlignment: Text.AlignRight }
             AppText { Layout.preferredWidth: Ui.px(210); text: qsTr("Subject"); muted: true; small: true }
             AppText { Layout.fillWidth: true; text: qsTr("Topic"); muted: true; small: true }
+            AppText { Layout.preferredWidth: Ui.px(96); visible: card.boards.length > 1; text: qsTr("Board"); muted: true; small: true }
             AppText { Layout.preferredWidth: Ui.px(44); text: qsTr("Mine"); muted: true; small: true; horizontalAlignment: Text.AlignHCenter }
             AppText { Layout.preferredWidth: Ui.px(44); text: qsTr("Key"); muted: true; small: true; horizontalAlignment: Text.AlignHCenter }
             Item { Layout.preferredWidth: Ui.px(20) }
@@ -253,6 +278,15 @@ Card {
                     options: [{ value: 0, text: qsTr("No topic") }].concat(((card.all.find(s => s.subject === line.modelData.subject) || {}).topics || []).map(t => ({ value: t.topic, text: t.name })))
                     value: line.modelData.topic
                     onPicked: v => card.edit(line.index, "topic", v)
+                }
+                AppField {
+                    Layout.preferredWidth: Ui.px(96)
+                    visible: card.boards.length > 1
+                    placeholderText: "–"
+                    maximumLength: 40
+                    Accessible.name: qsTr("Board of question %1").arg(line.modelData.number)
+                    text: line.modelData.board || ""
+                    onTextEdited: card.edit(line.index, "board", text)
                 }
                 AppField {
                     implicitWidth: Ui.px(44)

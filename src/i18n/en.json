@@ -90,6 +90,10 @@
     "one": "%Ln already in the catalog",
     "other": "%Ln already in the catalog"
   },
+  "%Ln boards": {
+    "one": "%Ln board",
+    "other": "%Ln boards"
+  },
   "%Ln cards": {
     "one": "%Ln card",
     "other": "%Ln cards"
@@ -351,6 +355,7 @@
   "Back to the routine, %1": "Back to the routine, %1",
   "Back to the usual values": "Back to the usual values",
   "Back to theory after several hard reviews": "Back to theory after several hard reviews",
+  "Back to theory again: rereading hasn't held. Try commented questions on this topic (TEC or your materials) first": "Back to theory again: rereading hasn't held. Try commented questions on this topic (TEC or your materials) first",
   "Backup restored.": "Backup restored.",
   "Backups": "Backups",
   "Before": "Before",
@@ -364,6 +369,7 @@
   },
   "Between %1 and %2": "Between %1 and %2",
   "Board": "Board",
+  "Board of question %1": "Board of question %1",
   "Break": "Break",
   "Break over": "Break over",
   "Breaks start by themselves": "Breaks start by themselves",
@@ -568,6 +574,7 @@
   "Free": "Free",
   "Free timer": "Free timer",
   "Freezes": "Freezes",
+  "From the exams you imported with a board, typed or read from the PDF (as in a TEC notebook), only the questions of your plan's subjects. With few questions, a board says little.": "From the exams you imported with a board, typed or read from the PDF (as in a TEC notebook), only the questions of your plan's subjects. With few questions, a board says little.",
   "From the notice on, mock exams are weekly and the final stretch is a fifth of the time left. What the notice brought and you haven't seen yet gets more turns, and the firm subjects keep a few. What doesn't fit is left out, the lightest first; the heaviest of it may still come in short in the final stretch.": "From the notice on, mock exams are weekly and the final stretch is a fifth of the time left. What the notice brought and you haven't seen yet gets more turns, and the firm subjects keep a few. What doesn't fit is left out, the lightest first; the heaviest of it may still come in short in the final stretch.",
   "Full circle": "Full circle",
   "Full week": "Full week",
@@ -860,9 +867,11 @@
   "Open the material": "Open the material",
   "Open the syllabus": "Open the syllabus",
   "Open the topic": "Open the topic",
+  "Optional, for an old exam of one board. When the PDF tells the board of each question, as a TEC notebook does, Claude reads it there and this one only fills what it lacks. Your rate by board shows in Progress.": "Optional, for an old exam of one board. When the PDF tells the board of each question, as a TEC notebook does, Claude reads it there and this one only fills what it lacks. Your rate by board shows in Progress.",
   "Optional. If the PDF has the key, in the end or by each question, Claude uses it. If it doesn't, this one is used. Numbered (1-C 2-A) or only the letters in order (CAEBD); for right-or-wrong exams, C and E.": "Optional. If the PDF has the key, in the end or by each question, Claude uses it. If it doesn't, this one is used. Numbered (1-C 2-A) or only the letters in order (CAEBD); for right-or-wrong exams, C and E.",
   "Optional. The board that runs the exam, or the one expected before the notice. Cebraspe's questions are right or wrong, and a wrong one takes a right one away: the estimated score counts that.": "Optional. The board that runs the exam, or the one expected before the notice. Cebraspe's questions are right or wrong, and a wrong one takes a right one away: the estimated score counts that.",
   "Optional: 1-C 2-A 3-E… or CAE…": "Optional: 1-C 2-A 3-E… or CAE…",
+  "Optional: FGV, Cebraspe…": "Optional: FGV, Cebraspe…",
   "Optional: one folder with everything, checked against every subject": "Optional: one folder with everything, checked against every subject",
   "Options": "Options",
   "Out, for my exam": "Out, for my exam",
@@ -964,6 +973,7 @@
   "Review this": "Review this",
   "Reviews": "Reviews",
   "Right": "Right",
+  "Right answers by board": "Right answers by board",
   "Right answers by subject": "Right answers by subject",
   "Right: %1": "Right: %1",
   "Role": "Role",
@@ -1073,6 +1083,7 @@
   "The PDF didn't open. Is there a PDF viewer?": "The PDF didn't open. Is there a PDF viewer?",
   "The app closed before the reading was over.": "The app closed before the reading was over.",
   "The backup wasn't restored: %1": "The backup wasn't restored: %1",
+  "The board": "The board",
   "The changes are ready to check": "The changes are ready to check",
   "The chart starts on your first day of study.": "The chart starts on your first day of study.",
   "The cycle is built again with the changes. What you have studied stays, and Ctrl+Z undoes it.": "The cycle is built again with the changes. What you have studied stays, and Ctrl+Z undoes it.",

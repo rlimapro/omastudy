@@ -602,6 +602,25 @@ Item {
                         }
                     }
                 }
+                // Right answers by the board that set the questions, from the
+                // exams imported with one.
+                Card {
+                    visible: (backend.progress.boards || []).length > 0
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: Ui.px(14)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(8)
+                        AppText { text: qsTr("Right answers by board"); font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                        HelpTip { body: qsTr("From the exams you imported with a board, typed or read from the PDF (as in a TEC notebook), only the questions of your plan's subjects. With few questions, a board says little.") }
+                        Item { Layout.fillWidth: true }
+                    }
+                    Repeater {
+                        model: backend.progress.boards || []
+                        delegate: Meter { required property var modelData; name: modelData.name; detail: modelData.text; share: modelData.share }
+                    }
+                }
                 Card {
                     visible: (backend.progress.subjects || []).length > 0
                     Layout.fillWidth: true

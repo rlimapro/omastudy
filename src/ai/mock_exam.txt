@@ -6,6 +6,7 @@ Para cada questão da prova, na ordem, diga:
 - "fora": quando "disciplina" for 0, o nome da matéria da questão (por exemplo, "Direito Penal"); senão, texto vazio.
 - "assunto": o número do assunto dentro da disciplina (em D3.5, é 5) que a questão mais cobra; 0 se nenhum servir ou se a disciplina for 0.
 - "marcada": a alternativa que a pessoa marcou ("A" a "E", ou "C"/"E" em prova de certo ou errado); texto vazio se ela não marcou nada nessa questão.
+- "banca": a banca que fez a questão, se o PDF disser (como no cabeçalho de cada questão de um caderno do TEC Concursos ou de outro site: "Banca/Órgão/Ano"), só a sigla ou o nome curto (FGV, CESPE/Cebraspe, FCC, Vunesp…); texto vazio se não disser. Um caderno pode misturar questões de várias bancas e concursos.
 - "gabarito": a resposta certa, se o próprio PDF trouxer o gabarito (no fim da prova, numa tabela, ou junto da questão); texto vazio se não trouxer.
 
 A pessoa explica abaixo como marcou as respostas, em COMO MARQUEI. Siga isso: a marcação é dela, não confunda com o gabarito do PDF nem com destaques do próprio material. Quando houver uma seção ANOTAÇÕES, ela lista os grifos e as notas que a pessoa fez no PDF, com a página e o texto grifado; use-a para achar a alternativa marcada. Quando houver imagens das páginas, leia todas elas, em ordem, e procure a marcação nelas.

@@ -234,11 +234,15 @@ bool Backend::saveMock(const QVariantMap &form) {
             for (const QVariant &part : one["byTopic"].toList()) {
                 const QVariantMap t = part.toMap();
                 const int tc = qBound(0, t["correct"].toInt(), c), tw = qBound(0, t["wrong"].toInt(), w), tb = qBound(0, t["blank"].toInt(), b);
-                const bool mine = !m_db->value("SELECT 1 FROM topics WHERE id = ? AND subject_id = ?", {t["topic"], one["subject"]}).isNull();
-                if (!mine || tc + tw + tb == 0)
+                // A part may have no topic, only the board that set it.
+                const bool topic = t["topic"].toInt() > 0;
+                const QString board = t["board"].toString().simplified().left(40);
+                const bool mine = !topic || !m_db->value("SELECT 1 FROM topics WHERE id = ? AND subject_id = ?", {t["topic"], one["subject"]}).isNull();
+                if (!mine || tc + tw + tb == 0 || (!topic && board.isEmpty()))
                     continue;
-                m_db->insert("question_results", {{"mock_exam_id", mock}, {"subject_id", one["subject"]}, {"topic_id", t["topic"]}, {"answered_on", date},
-                                                  {"option_count", qMax(2, options)}, {"correct_count", tc}, {"wrong_count", tw}, {"blank_count", tb}});
+                m_db->insert("question_results", {{"mock_exam_id", mock}, {"subject_id", one["subject"]}, {"topic_id", topic ? t["topic"] : QVariant()},
+                                                  {"answered_on", date}, {"option_count", qMax(2, options)}, {"correct_count", tc}, {"wrong_count", tw},
+                                                  {"blank_count", tb}, {"board", board.isEmpty() ? QVariant() : board}});
                 c -= tc;
                 w -= tw;
                 b -= tb;

@@ -41,7 +41,8 @@ QString Backend::reason(const QString &code, const QVariantMap &args) const {
     else if (code == "continue")
         text = tr("Continues what you started");
     else if (code == "reinforce")
-        text = tr("Back to theory after several hard reviews");
+        text = args["again"].toBool() ? tr("Back to theory again: rereading hasn't held. Try commented questions on this topic (TEC or your materials) first")
+                                      : tr("Back to theory after several hard reviews");
     else if (code == "asked")
         text = tr("The theory you asked for");
     else if (code == "fix") {
@@ -751,6 +752,13 @@ void Backend::buildProgress() {
         right << QVariantMap{{"subject", row["id"]}, {"name", row["name"]}, {"share", double(c) / n}, {"enough", n >= 10},
                              {"text", n >= 10 ? tr("%1% of %2").arg(qRound(100. * c / n)).arg(n) : tr("%Ln questions", "", n)}};
     }
+    // By the board that set the questions, from imported exams.
+    QVariantList boards;
+    for (const Row &row : m_db->rows("SELECT q.board, SUM(q.correct_count) AS c, SUM(q.correct_count + q.wrong_count + q.blank_count) AS n FROM question_results q "
+                                     "WHERE q.board IS NOT NULL AND q.subject_id IN (SELECT subject_id FROM plan_subjects WHERE plan_id = ?) GROUP BY q.board COLLATE NOCASE ORDER BY n DESC", {m_plan})) {
+        const int n = row["n"].toInt(), c = row["c"].toInt();
+        boards << QVariantMap{{"name", row["board"]}, {"share", double(c) / n}, {"text", tr("%1% of %2").arg(qRound(100. * c / n)).arg(n)}};
+    }
     // This week against the one before, by subject: whether practice moves it.
     const QString weekAgo = today.addDays(-7).toString(Qt::ISODate), twoWeeksAgo = today.addDays(-14).toString(Qt::ISODate);
     for (QVariant &value : right) {
@@ -1063,7 +1071,7 @@ void Backend::buildProgress() {
                       {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"bestDays", best},
                       {"freezes", freezes}, {"mostFreezes", MostFreezes}, {"week", week}, {"nextMilestone", next}, {"todayMinutes", todayMinutes},
                       {"streakGoal", StreakMinutes}, {"litToday", todayMinutes >= StreakMinutes}, {"estimate", estimate}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
-                      {"right", right}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}, {"reviewed", mostReviewed}, {"achievements", achievements}, {"achieved", tr("%1 of %2").arg(earnedCount).arg(achievements.size())}, {"achievedShort", QString("%1/%2").arg(earnedCount).arg(achievements.size())}, {"reviewTotal", reviewTotal ? tr("%Ln reviews done", "", reviewTotal) : QString()}};
+                      {"right", right}, {"boards", boards}, {"weak", weak}, {"mocks", mocks}, {"mockText", mockText}, {"reviewed", mostReviewed}, {"achievements", achievements}, {"achieved", tr("%1 of %2").arg(earnedCount).arg(achievements.size())}, {"achievedShort", QString("%1/%2").arg(earnedCount).arg(achievements.size())}, {"reviewTotal", reviewTotal ? tr("%Ln reviews done", "", reviewTotal) : QString()}};
 }
 
 QVariantMap Backend::activityOn(const QString &date) const {

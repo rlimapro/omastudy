@@ -100,7 +100,7 @@ private slots:
         picker.file = pdf;
         MockReader reader(&agent, &picker);
         QSignalSpy read(&reader, &MockReader::examRead);
-        reader.chooseExam(subjects(), {{"questions", 4}, {"key", "1-C 2-B 3-D"}, {"marking", "text"}, {"how", "escrevi R: e a letra"}});
+        reader.chooseExam(subjects(), {{"questions", 4}, {"key", "1-C 2-B 3-D"}, {"board", "Cebraspe"}, {"marking", "text"}, {"how", "escrevi R: e a letra"}});
         QTRY_COMPARE(read.count(), 1);
         const QVariantList rows = read.first()[0].toList();
         QCOMPARE(rows.size(), 5);  // one more than told, to be seen
@@ -112,6 +112,9 @@ private slots:
         QCOMPARE(one["topic"].toInt(), 102);
         QCOMPARE(one["marked"].toString(), QString("C"));
         QCOMPARE(one["key"].toString(), QString("C"));
+        QCOMPARE(one["board"].toString(), QString("FGV"));       // read from the question
+        QCOMPARE(three["board"].toString(), QString("Cebraspe")); // the typed one fills it
+        QCOMPARE(four["board"].toString(), QString("Cebraspe"));
         QCOMPARE(two["subject"].toInt(), 0);
         QCOMPARE(two["outside"].toString(), QString("Direito Penal"));
         QCOMPARE(three["subject"].toInt(), 8);  // the first word on a question is kept

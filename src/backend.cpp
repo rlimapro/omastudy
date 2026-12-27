@@ -495,6 +495,10 @@ int Backend::addTask(const Task &task, Day day, int position, const State &state
         args["days"] = day - topic.reviewedOn;
     } else if (task.kind == Activity::Theory) {
         code = topic.reinforceMin > 0 ? (topic.failStreak >= FailLimit ? "reinforce" : "asked") : now == Status::Studying ? "continue" : task.weak ? "new_weak" : "new";
+        // Theory again after a reinforcement that didn't hold: reading once
+        // more is unlikely to help, another way of studying might.
+        if (code == "reinforce" && topic.reinforcedOn != NoDay)
+            args["again"] = true;
     } else {
         code = topic.memory ? "practice" : topic.theoryGoal == 0 ? "known" : "fix";
         if (code == "fix")

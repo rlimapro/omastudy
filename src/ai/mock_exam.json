@@ -8,14 +8,15 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["numero", "disciplina", "fora", "assunto", "marcada", "gabarito"],
+        "required": ["numero", "disciplina", "fora", "assunto", "marcada", "gabarito", "banca"],
         "properties": {
           "numero": { "type": "integer" },
           "disciplina": { "type": "integer" },
           "fora": { "type": "string" },
           "assunto": { "type": "integer" },
           "marcada": { "type": "string" },
-          "gabarito": { "type": "string" }
+          "gabarito": { "type": "string" },
+          "banca": { "type": "string" }
         }
       }
     },

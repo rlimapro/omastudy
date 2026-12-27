@@ -256,6 +256,9 @@ void MockReader::answeredExam(const QJsonObject &answer) {
     const int count = qMax(0, m_options["questions"].toInt());
     const QStringList typed = parseKey(m_options["key"].toString(), count);
     const bool keyInPdf = answer["gabarito_no_pdf"].toBool();
+    // The board each question names (a TEC notebook mixes them), or the one
+    // typed for the whole exam.
+    const QString board = m_options["board"].toString().simplified().left(40);
     QMap<int, QVariantMap> byNumber;
     bool fromPdf = false, fromTyped = false;
     for (const QJsonValue &value : answer["questoes"].toArray()) {
@@ -291,13 +294,15 @@ void MockReader::answeredExam(const QJsonObject &answer) {
             fromTyped = true;
         }
         row["key"] = key;
+        const QString named = q["banca"].toString().simplified().left(40);
+        row["board"] = named.isEmpty() ? board : named;
         byNumber[number] = row;
     }
     // Every question has a row, the ones Claude missed too, to fill by hand.
     for (int n = 1; n <= count; ++n)
         if (!byNumber.contains(n))
             byNumber[n] = QVariantMap{{"number", n}, {"subject", 0}, {"subjectName", QString()}, {"outside", QString()}, {"topic", 0}, {"topicName", QString()},
-                                      {"marked", QString()}, {"key", n <= typed.size() ? typed[n - 1] : QString()}};
+                                      {"marked", QString()}, {"key", n <= typed.size() ? typed[n - 1] : QString()}, {"board", board}};
     m_busy = false;
     m_pages.reset();
     emit changed();

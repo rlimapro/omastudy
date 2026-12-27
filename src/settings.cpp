@@ -187,11 +187,19 @@ QVariantMap Settings::profileValues(const QString &name) {
 // What was chosen, while its values are still the ones in use; a change to
 // any of them makes it the user's own.
 QString Settings::profileNow() const {
-    const QVariantMap now = toMapPlain(), want = profileValues(profile);
-    if (want.isEmpty())
-        return "custom";
-    for (const QString &key : profileKeys())
-        if (now.value(key) != want.value(key))
-            return "custom";
-    return profile;
+    const QVariantMap now = toMapPlain();
+    auto holds = [&](const QString &name) {
+        const QVariantMap want = profileValues(name);
+        for (const QString &key : profileKeys())
+            if (now.value(key) != want.value(key))
+                return false;
+        return true;
+    };
+    if (!profile.isEmpty())
+        return holds(profile) ? profile : "custom";
+    // None chosen yet: values that match one are that one.
+    for (const QString &name : {"long", "balanced", "close"})
+        if (QString(name) != "close" && holds(name))
+            return name;
+    return "custom";
 }

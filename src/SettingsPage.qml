@@ -169,6 +169,70 @@ Item {
             }
 
             Part {
+                id: profilePart
+                title: qsTr("Profile")
+                glyph: G.flag
+                about: qsTr("Presets of the values below, for how far off the exam seems.")
+                readonly property string now: backend.settings.profileNow || "custom"
+                readonly property var horizon: backend.plan.horizon || null
+                property int months: 4
+                enabled: (backend.plan.id || 0) > 0
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Ui.px(6)
+                    Choice {
+                        Layout.fillWidth: true
+                        label: qsTr("Profile")
+                        options: [{ value: "long", text: qsTr("Long run") }, { value: "balanced", text: qsTr("Balanced") },
+                                  { value: "close", text: qsTr("Close in months") }, { value: "custom", text: qsTr("Custom") }]
+                        value: profilePart.now
+                        onPicked: v => backend.setProfile(v, profilePart.months)
+                    }
+                    HelpTip {
+                        title: qsTr("Profiles")
+                        body: qsTr("Long run: no notice in sight, depth first; 100 minutes of theory a hard topic, 3 subjects a day, reviews up to 40% of the day.\n\nBalanced: the notice may come within a year; 85 minutes, 5 subjects a day, reviews up to 50%.\n\nClose in months: you think the exam is near but has no date. 70 minutes, 5 subjects, reviews up to 50%, and the months you choose (1 to 36) size the plan: topics go to the essential where all of it wouldn't fit, the most valuable first. Nothing is left out, and nothing of an exam starts: no final stretch, no weekly mocks. An exam date, when you set it, takes over.\n\nCustom: your own values; it shows when you change one below, and they are kept when you pick a preset.\n\nA change starts a new cycle and plans the rest of today again. What you have done and your reviews stay.")
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: profilePart.now === "close" || profilePart.horizon !== null
+                    spacing: Ui.px(10)
+                    AppText { text: qsTr("All of it seen in"); small: true }
+                    Select {
+                        implicitWidth: Ui.px(140)
+                        enabled: !profilePart.horizon || profilePart.horizon.state !== "exam"
+                        options: [1, 2, 3, 4, 5, 6, 8, 10, 12, 18, 24, 36].map(m => ({ value: m, text: qsTr("%Ln months", "", m) }))
+                        value: profilePart.months
+                        onPicked: v => { profilePart.months = v; backend.setProfile("close", v) }
+                    }
+                    AppText {
+                        Layout.fillWidth: true
+                        visible: profilePart.horizon !== null
+                        small: true; muted: true; wrapMode: Text.Wrap
+                        text: !profilePart.horizon ? "" : qsTr("by %1").arg(profilePart.horizon.text)
+                    }
+                }
+                AppText {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    small: true; wrapMode: Text.Wrap
+                    color: profilePart.horizon && (profilePart.horizon.state === "short" || profilePart.horizon.state === "passed") ? roles.warning : roles.textMuted
+                    text: {
+                        const h = profilePart.horizon
+                        if (!h)
+                            return ""
+                        if (h.state === "exam")
+                            return qsTr("The exam date counts now, not this one.")
+                        if (h.state === "passed")
+                            return qsTr("This date has passed: what is left stays at the essential until you choose new months above, or another profile.")
+                        if (h.state === "short")
+                            return qsTr("Even with every topic at the essential, it doesn't all fit: about %Ln weeks more, or more hours a day. Nothing is left out; the end only comes later.", "", h.moreWeeks)
+                        return h.essential > 0 ? qsTr("It fits, with %Ln topics at the essential.", "", h.essential) : qsTr("It fits, every topic in full.")
+                    }
+                }
+            }
+
+            Part {
                 title: qsTr("Planning")
                 glyph: G.target
                 about: qsTr("The usual values are a good start.")

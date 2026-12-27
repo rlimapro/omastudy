@@ -78,6 +78,14 @@ const QMap<QString, Field> &fields() {
         f["sound"] = flag(&Settings::sound);
         f["notifyTimer"] = flag(&Settings::notifyTimer);
         f["notifyEvening"] = flag(&Settings::notifyEvening);
+        f["profile"] = {[](const Settings &s) { return s.profile; },
+                        [](Settings &s, const QVariant &v) {
+                            const QString name = v.toString();
+                            if (!name.isEmpty() && Settings::profileValues(name).isEmpty())
+                                return false;
+                            s.profile = name;
+                            return true;
+                        }};
         f["materials"] = {[](const Settings &s) { return s.materials; },
                           [](Settings &s, const QVariant &v) {
                               QString path = v.toString().trimmed();
@@ -153,5 +161,37 @@ QVariantMap Settings::toMap() const {
     QVariantMap map;
     for (auto it = fields().begin(); it != fields().end(); ++it)
         map[it.key()] = it->get(*this);
+    map["profileNow"] = profileNow();
     return map;
+}
+
+QVariantMap Settings::toMapPlain() const {
+    QVariantMap map;
+    for (auto it = fields().begin(); it != fields().end(); ++it)
+        map[it.key()] = it->get(*this);
+    return map;
+}
+
+QStringList Settings::profileKeys() { return {"hardTheory", "subjectsPerDay", "reviewPercent"}; }
+
+QVariantMap Settings::profileValues(const QString &name) {
+    if (name == "long")
+        return {{"hardTheory", 100}, {"subjectsPerDay", 3}, {"reviewPercent", 40}};
+    if (name == "balanced")
+        return {{"hardTheory", 85}, {"subjectsPerDay", 5}, {"reviewPercent", 50}};
+    if (name == "close")
+        return {{"hardTheory", 70}, {"subjectsPerDay", 5}, {"reviewPercent", 50}};
+    return {};
+}
+
+// What was chosen, while its values are still the ones in use; a change to
+// any of them makes it the user's own.
+QString Settings::profileNow() const {
+    const QVariantMap now = toMapPlain(), want = profileValues(profile);
+    if (want.isEmpty())
+        return "custom";
+    for (const QString &key : profileKeys())
+        if (now.value(key) != want.value(key))
+            return "custom";
+    return profile;
 }

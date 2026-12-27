@@ -20,6 +20,13 @@ struct Settings {
     bool notifyTimer = true, notifyEvening = true;
     QTime evening{21, 0};
     QString materials;  // the folder of course materials; empty is the standard one
+    QString profile;    // the preset last chosen: long, balanced, close; empty for none
+
+    // Profiles: presets of the planning values that shape the plan most.
+    static QStringList profileKeys();                       // the values a profile sets
+    static QVariantMap profileValues(const QString &name);  // empty for an unknown one
+    QString profileNow() const;
+    QVariantMap toMapPlain() const;  // the chosen one while its values hold, else custom
 
     static Settings load(const Database &database);
     // Returns false, writing nothing, for a key or value that makes no sense.

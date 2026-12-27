@@ -86,6 +86,7 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
     state.start = day(planRow["start_on"]);
     state.exam = day(planRow["exam_on"]);
     state.examKnown = planRow["exam_known_on"].isNull() ? NoDay : day(planRow["exam_known_on"]);
+    state.horizon = planRow["horizon_on"].isNull() ? NoDay : day(planRow["horizon_on"]);
 
     // Subjects, each with its share of the exam (T16).
     double known = 0;

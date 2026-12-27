@@ -146,6 +146,9 @@ struct State {
     QHash<Day, int> dayMinutes;
     Day start = NoDay, exam = NoDay;
     Day examKnown = NoDay;  // when the exam date came to be known (the notice); NoDay: from the start
+    // A date the user wants all of it seen by, with no exam date yet: it only
+    // sizes the depth (fit), never the exam's own features.
+    Day horizon = NoDay;
     Phase lastPhase = Phase::Normal;
     int cycle = 0;
     int nextTurnId = -1;
@@ -201,8 +204,13 @@ struct Forecast {
 struct Fit {
     int capacity = 0, needed = 0;
     int complete = 0, essential = 0, out = 0;
+    int short_ = 0;          // focuses still missing with everything essential (horizon only)
+    bool provisional = false; // sized for the horizon, not an exam
     QHash<int, Depth> depth;
 };
+// The day new topics should be done by: before the final stretch of a known
+// exam, or a margin before the horizon; NoDay when there is neither.
+Day fitEnd(const State &state, Day day, bool *provisional = nullptr);
 
 int focuses(const Config &config, int minutes);      // T1
 int rounded(const Config &config, int minutes);      // minutes to whole focuses, at least one

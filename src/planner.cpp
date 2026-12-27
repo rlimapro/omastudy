@@ -273,19 +273,39 @@ bool isFree(const State &state, const Topic &t) {
     });
 }
 
+Day fitEnd(const State &state, Day day, bool *provisional) {
+    if (provisional)
+        *provisional = false;
+    if (state.exam != NoDay)
+        return state.exam - finalStretch(state);
+    const Day from = std::max(day, state.start);
+    if (state.horizon == NoDay)
+        return NoDay;
+    if (provisional)
+        *provisional = true;
+    // Passed with topics still unseen: they stay at the essential, rather
+    // than slowing down when the hurry is greatest.
+    if (state.horizon <= from)
+        return from + 1;
+    // Room at the end for every topic to be reviewed at least once.
+    const int margin = std::clamp(int(.15 * (state.horizon - from)), 7, std::max(7, state.config.finalDays));
+    return std::max(from + 1, state.horizon - margin);
+}
+
 Fit fit(const State &state, Day day) {
     Fit result;
+    const Day end = fitEnd(state, day, &result.provisional);
     QList<int> open;
     for (int i = 0; i < state.topics.size(); ++i)
         if (!state.topics[i].memory && state.topics[i].weight > 0) {
             result.needed += cost(state, i, Depth::Complete);
             open << i;
         }
-    if (state.exam != NoDay) {
+    if (end != NoDay) {
         double available = 0;
-        for (Day d = std::max(day, state.start); d < state.exam - finalStretch(state); ++d)
+        for (Day d = std::max(day, state.start); d < end; ++d)
             available += capacity(state, d) * (1 - ReviewReserve);
-        const int days = std::max(0, state.exam - finalStretch(state) - std::max(day, state.start));
+        const int days = std::max(0, end - std::max(day, state.start));
         if (state.mocks.on)
             for (int week = 0; week < 7; ++week)
                 if (state.config.weekKind[week] == DayKind::Mock) {
@@ -318,11 +338,16 @@ Fit fit(const State &state, Day day) {
                 missing -= saved;
             }
         }
-        // ...then whole topics, the least valuable first.
+        // ...then whole topics, the least valuable first; never for a horizon,
+        // which is a guess: what doesn't fit is only told.
+        if (result.provisional && missing > available)
+            result.short_ = int(missing - available);
         std::sort(order.begin(), order.end(), [&](int x, int y) {
             return value(x) != value(y) ? value(x) < value(y) : x > y;
         });
         for (int t : order) {
+            if (result.provisional)
+                break;
             if (missing <= available)
                 break;
             missing -= cost(state, t, result.depth.value(t, Depth::Complete));
@@ -333,8 +358,8 @@ Fit fit(const State &state, Day day) {
     // plan holds: one with more to learn than that before the final stretch
     // learns all of it to the essential, and leaves out the lightest if still
     // short.
-    if (state.exam != NoDay) {
-        const int days = std::max(0, state.exam - finalStretch(state) - std::max(day, state.start));
+    if (end != NoDay) {
+        const int days = std::max(0, end - std::max(day, state.start));
         const double room = days * SubjectPace;
         for (int x = 0; x < state.subjects.size(); ++x) {
             QList<int> mine;
@@ -357,7 +382,7 @@ Fit fit(const State &state, Day day) {
                 }
             }
             for (int t : std::as_const(mine)) {
-                if (need <= room)
+                if (need <= room || result.provisional)
                     break;
                 need -= cost(state, t, result.depth.value(t, Depth::Complete));
                 result.depth[t] = Depth::Out;

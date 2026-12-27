@@ -205,6 +205,11 @@ public:
 
     // --- settings and data
     Q_INVOKABLE bool set(const QString &key, const QVariant &value);
+    // A preset of the planning values (long, balanced, close, custom); close
+    // takes months, 1 to 36, to see all of the plan in. The queue and the rest
+    // of today follow at once.
+    Q_INVOKABLE bool setProfile(const QString &name, int months = 0);
+    static constexpr int MinHorizonMonths = 1, MaxHorizonMonths = 36;
     // Pages that configure things: their changes become one step of undo, and
     // the queue is rebuilt once, on the way out (A18).
     Q_INVOKABLE void setVisiting(bool visiting);

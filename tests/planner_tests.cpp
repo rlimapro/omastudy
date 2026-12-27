@@ -246,6 +246,32 @@ private slots:
             QVERIFY(task.kind == Activity::Review);
     }
 
+    // A horizon sizes the depth like an exam would, but never leaves a topic
+    // out, only tells what doesn't fit; an exam date wins; a passed one is
+    // as if there were none; and nothing of an exam's phases starts.
+    void aHorizonOnlySizes() {
+        State state = makeState(bacen);
+        state.horizon = Base + 30;
+        const Fit tight = fit(state, Base);
+        QVERIFY(tight.provisional);
+        QCOMPARE(tight.out, 0);
+        QVERIFY(tight.essential > 0);
+        QVERIFY(tight.short_ > 0);
+        QVERIFY(phase(state, Base + 29) == Phase::Normal);
+        state.horizon = Base + 3000;
+        QCOMPARE(fit(state, Base).essential, 0);
+        QCOMPARE(fit(state, Base).short_, 0);
+        state.horizon = Base - 1;  // passed: what is left stays essential
+        QVERIFY(fit(state, Base).provisional);
+        QCOMPARE(fit(state, Base).out, 0);
+        QVERIFY(fit(state, Base).essential >= tight.essential);
+        State exam = makeState(bacen, Base + 30);
+        exam.horizon = Base + 3000;  // the exam's date counts
+        const Fit real = fit(exam, Base);
+        QVERIFY(!real.provisional);
+        QVERIFY(real.out > 0);
+    }
+
     void aPinnedTurnWaitsForItsDay() {
         State state = makeState(bacen);
         newCycle(state, Base);

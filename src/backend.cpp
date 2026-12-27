@@ -2238,12 +2238,65 @@ bool Backend::set(const QString &key, const QVariant &value) {
     return valid;
 }
 
+bool Backend::setProfile(const QString &name, int months) {
+    if (!m_db || (name != "custom" && Settings::profileValues(name).isEmpty()))
+        return false;
+    const QString before = m_settings.profileNow();
+    QVariantMap values = name == "custom" ? state("customProfile").toMap() : Settings::profileValues(name);
+    months = std::clamp(months, MinHorizonMonths, MaxHorizonMonths);
+    // Its own values are kept when leaving them, to come back to.
+    if (before == "custom" && name != "custom") {
+        QVariantMap own;
+        for (const QString &key : Settings::profileKeys())
+            own[key] = m_settings.toMap().value(key);
+        setState("customProfile", own);
+    }
+    const int depth = m_db->undoDepth();
+    const bool ok = performThenRestart("profile_changed", tr("profile"), [&] {
+        for (const QString &key : Settings::profileKeys())
+            if (values.contains(key))
+                Settings::store(*m_db, key, values[key]);
+        Settings::store(*m_db, "profile", name == "custom" ? QString() : name);
+        if (m_plan) {
+            // From today, or the plan's start if later; never under a month.
+            QDate from = openDate();
+            const QDate start = QDate::fromString(m_db->value("SELECT start_on FROM plans WHERE id = ?", {m_plan}).toString(), Qt::ISODate);
+            if (start.isValid() && start > from)
+                from = start;
+            m_db->run("UPDATE plans SET horizon_on = ? WHERE id = ?",
+                      {name == "close" ? QVariant(from.addMonths(months).toString(Qt::ISODate)) : QVariant(), m_plan});
+        }
+    });
+    if (!ok)
+        return false;
+    applyRhythm();
+    restartIfNeeded();
+    // The rest of today too: what is done, pinned or on the clock stays.
+    if (m_plan)
+        perform(tr("profile"), [&] {
+            m_db->run("DELETE FROM tasks WHERE planned_on = ? AND plan_id = ? AND status = 'planned' AND is_pinned = 0 AND id <> ?",
+                      {Store::iso(todayNumber()), m_plan, m_timer.taskId()});
+            loadState();
+            m_store->refill(m_plan, m_loaded.state, todayNumber(), "queue_low");
+            loadState();
+            fillToday();
+        });
+    if (m_db->undoDepth() - depth > 1)
+        m_db->mergeFrom(depth, tr("profile"));
+    emit settingsSaved();
+    emit toast(tr("Profile applied: a new cycle and the rest of today follow it. What you have done stays."), true);
+    return true;
+}
+
 void Backend::resetPlanning() {
     if (!m_db)
         return;
     perform(tr("settings"), [&] {
         for (const QString &key : Settings::planning())
             m_db->run("DELETE FROM settings WHERE key = ?", {key});
+        m_db->run("DELETE FROM settings WHERE key = 'profile'");
+        if (m_plan)
+            m_db->run("UPDATE plans SET horizon_on = NULL WHERE id = ?", {m_plan});
     }, tr("The plan is back to the usual values."));
     applyRhythm();  // which reads the settings again
     reload();

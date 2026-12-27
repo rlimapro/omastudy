@@ -178,6 +178,10 @@
     "one": "%Ln mistake",
     "other": "%Ln mistakes"
   },
+  "%Ln months": {
+    "one": "%Ln month",
+    "other": "%Ln months"
+  },
   "%Ln new subjects": {
     "one": "%Ln new subject",
     "other": "%Ln new subjects"
@@ -325,6 +329,7 @@
   "After today": "After today",
   "All checked": "All checked",
   "All done": "All done",
+  "All of it seen in": "All of it seen in",
   "Already saved. Set the level of each subject with + and −, then go on to your day.": "Already saved. Set the level of each subject with + and −, then go on to your day.",
   "An outline for the next version": "An outline for the next version",
   "Answer": "Answer",
@@ -359,6 +364,7 @@
   "Back to theory again: rereading hasn't held. Try commented questions on this topic (TEC or your materials) first": "Back to theory again: rereading hasn't held. Try commented questions on this topic (TEC or your materials) first",
   "Backup restored.": "Backup restored.",
   "Backups": "Backups",
+  "Balanced": "Balanced",
   "Before": "Before",
   "Before a change, %1": "Before a change, %1",
   "Before it is sent": "Before it is sent",
@@ -440,6 +446,7 @@
   "Close": "Close",
   "Close a cycle of the plan.": "Close a cycle of the plan.",
   "Close five cycles of the plan.": "Close five cycles of the plan.",
+  "Close in months": "Close in months",
   "Close the topics": "Close the topics",
   "Começou à chover.": "Começou à chover.",
   "Coming days": "Coming days",
@@ -458,6 +465,7 @@
   "Counts in your hours and keeps the streak, but not as focus: the cycle and the plan stay as they are.": "Counts in your hours and keeps the streak, but not as focus: the cycle and the plan stay as they are.",
   "Create another plan": "Create another plan",
   "Create the plan": "Create the plan",
+  "Custom": "Custom",
   "Cycle %1": "Cycle %1",
   "Dates": "Dates",
   "Day": "Day",
@@ -511,6 +519,10 @@
   "Essay prompts ready": "Essay prompts ready",
   "Essays": "Essays",
   "Estimated score": "Estimated score",
+  "Even with every topic at the essential, it doesn't all fit: about %Ln weeks more, or more hours a day. Nothing is left out; the end only comes later.": {
+    "one": "Even with every topic at the essential, it doesn't all fit: about %Ln weeks more, or more hours a day. Nothing is left out; the end only comes later.",
+    "other": "Even with every topic at the essential, it doesn't all fit: about %Ln weeks more, or more hours a day. Nothing is left out; the end only comes later."
+  },
   "Evening reminder": "Evening reminder",
   "Every 7 days in a row earns a freeze, up to 2; a missed day spends one instead of your streak.": "Every 7 days in a row earns a freeze, up to 2; a missed day spends one instead of your streak.",
   "Every PDF was already checked. Add one to the folders and check again.": "Every PDF was already checked. Add one to the folders and check again.",
@@ -643,6 +655,11 @@
   "It can't be pinned before tomorrow.": "It can't be pinned before tomorrow.",
   "It counts from tomorrow, in this same cycle. For today, Ctrl+R in Today.": "It counts from tomorrow, in this same cycle. For today, Ctrl+R in Today.",
   "It doesn't all fit: %1 focuses needed, about %2 available before the final stretch.": "It doesn't all fit: %1 focuses needed, about %2 available before the final stretch.",
+  "It fits, every topic in full.": "It fits, every topic in full.",
+  "It fits, with %Ln topics at the essential.": {
+    "one": "It fits, with %Ln topics at the essential.",
+    "other": "It fits, with %Ln topics at the essential."
+  },
   "It is already in today.": "It is already in today.",
   "It is being marked. You can leave this screen.": "It is being marked. You can leave this screen.",
   "It is being written": "It is being written",
@@ -719,6 +736,8 @@
   "Long": "Long",
   "Long break": "Long break",
   "Long break every": "Long break every",
+  "Long run": "Long run",
+  "Long run: no notice in sight, depth first; 100 minutes of theory a hard topic, 3 subjects a day, reviews up to 40% of the day.\n\nBalanced: the notice may come within a year; 85 minutes, 5 subjects a day, reviews up to 50%.\n\nClose in months: you think the exam is near but has no date. 70 minutes, 5 subjects, reviews up to 50%, and the months you choose (1 to 36) size the plan: topics go to the essential where all of it wouldn't fit, the most valuable first. Nothing is left out, and nothing of an exam starts: no final stretch, no weekly mocks. An exam date, when you set it, takes over.\n\nCustom: your own values; it shows when you change one below, and they are kept when you pick a preset.\n\nA change starts a new cycle and plans the rest of today again. What you have done and your reviews stay.": "Long run: no notice in sight, depth first; 100 minutes of theory a hard topic, 3 subjects a day, reviews up to 40% of the day.\n\nBalanced: the notice may come within a year; 85 minutes, 5 subjects a day, reviews up to 50%.\n\nClose in months: you think the exam is near but has no date. 70 minutes, 5 subjects, reviews up to 50%, and the months you choose (1 to 36) size the plan: topics go to the essential where all of it wouldn't fit, the most valuable first. Nothing is left out, and nothing of an exam starts: no final stretch, no weekly mocks. An exam date, when you set it, takes over.\n\nCustom: your own values; it shows when you change one below, and they are kept when you pick a preset.\n\nA change starts a new cycle and plans the rest of today again. What you have done and your reviews stay.",
   "Look back": "Look back",
   "Look for the same topics": "Look for the same topics",
   "Looking for the same topics under other names": "Looking for the same topics under other names",
@@ -728,6 +747,7 @@
   "MMM d": "MMM d",
   "MMM d, yyyy": "MMM d, yyyy",
   "MMMM d": "MMMM d",
+  "MMMM d, yyyy": "MMMM d, yyyy",
   "Make 25 flashcards.": "Make 25 flashcards.",
   "Make it again with %Ln new mistakes": {
     "one": "Make it again with %Ln new mistake",
@@ -919,6 +939,10 @@
   "Practice what you just learned": "Practice what you just learned",
   "Practise each subject a little to see your estimated score": "Practise each subject a little to see your estimated score",
   "Preferences": "Preferences",
+  "Presets of the values below, for how far off the exam seems.": "Presets of the values below, for how far off the exam seems.",
+  "Profile": "Profile",
+  "Profile applied: a new cycle and the rest of today follow it. What you have done stays.": "Profile applied: a new cycle and the rest of today follow it. What you have done stays.",
+  "Profiles": "Profiles",
   "Progress": "Progress",
   "Prompt": "Prompt",
   "Put the focus back": "Put the focus back",
@@ -1102,6 +1126,7 @@
     "other": "The exam can be at most %Ln years away."
   },
   "The exam can't come before the start.": "The exam can't come before the start.",
+  "The exam date counts now, not this one.": "The exam date counts now, not this one.",
   "The exam has passed. Back to “%1”?": "The exam has passed. Back to “%1”?",
   "The exam has passed. What now?": "The exam has passed. What now?",
   "The exam is tomorrow: only reviews, half the time.": "The exam is tomorrow: only reviews, half the time.",
@@ -1198,6 +1223,7 @@
   "This PDF has no text, only pictures of the pages: choose \"By hand\" so Claude looks at them.": "This PDF has no text, only pictures of the pages: choose \"By hand\" so Claude looks at them.",
   "This change couldn't be matched to the plan: “%1”": "This change couldn't be matched to the plan: “%1”",
   "This date has already passed.": "This date has already passed.",
+  "This date has passed: what is left stays at the essential until you choose new months above, or another profile.": "This date has passed: what is left stays at the essential until you choose new months above, or another profile.",
   "This document changes nothing that is in your plan.": "This document changes nothing that is in your plan.",
   "This document doesn't seem to be about the exam of this plan. If it is a whole new notice, read it as one.": "This document doesn't seem to be about the exam of this plan. If it is a whole new notice, read it as one.",
   "This document is too long to be read as a list of changes.": "This document is too long to be read as a list of changes.",
@@ -1352,6 +1378,7 @@
   "back to the goal": "back to the goal",
   "back to theory": "back to theory",
   "blank": "blank",
+  "by %1": "by %1",
   "call off the theory": "call off the theory",
   "card": "card",
   "change plan": "change plan",
@@ -1485,6 +1512,7 @@
   "post-notice": "post-notice",
   "postpone": "postpone",
   "pre-notice": "pre-notice",
+  "profile": "profile",
   "published": "published",
   "punctuation": "punctuation",
   "question you got wrong": "question you got wrong",

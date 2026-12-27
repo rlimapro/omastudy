@@ -2,6 +2,7 @@
 #include "backend.h"
 #include "essayrule.h"
 
+#include <numeric>
 #include <QSet>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -400,6 +401,24 @@ void Backend::buildCycle() {
     m_planView = {{"id", m_plan}, {"name", plan["name"]}, {"start", plan["start_on"]}, {"exam", plan["exam_on"].toString()}, {"hasExam", state.exam != NoDay}, {"notice", plan["notice_out"].toBool()}, {"board", plan["board_name"].toString()}, {"minutes", plan["exam_minutes"].toInt()},
                   {"penalty", -m_db->value("SELECT points_wrong FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toDouble()},
                   {"options", m_db->value("SELECT option_count FROM exam_parts WHERE plan_id = ? AND kind = 'objective' ORDER BY position LIMIT 1", {m_plan}).toInt()}};
+    // The profile's horizon: in force, waiting behind the exam date, or passed.
+    if (state.horizon != NoDay) {
+        const Day now = todayNumber();
+        const QDate on = QDate::fromJulianDay(state.horizon);
+        QVariantMap h{{"date", on.toString(Qt::ISODate)}, {"text", QLocale().toString(on, tr("MMMM d, yyyy"))}};
+        if (state.exam != NoDay)
+            h["state"] = "exam";
+        else if (state.horizon <= std::max(now, state.start))
+            h["state"] = "passed";
+        else {
+            const Fit f = fit(state, now);
+            h["state"] = f.short_ > 0 ? "short" : "fits";
+            h["essential"] = f.essential;
+            const int weekly = std::max(1, focuses(state.config, std::accumulate(std::begin(state.config.weekMinutes), std::end(state.config.weekMinutes), 0)));
+            h["moreWeeks"] = int(std::ceil(f.short_ / (weekly * .6)));
+        }
+        m_planView["horizon"] = h;
+    }
     QVariantList essays;
     for (const Row &row : m_db->rows("SELECT id, name, essay_rule FROM exam_parts WHERE plan_id = ? AND kind = 'essay' ORDER BY position", {m_plan})) {
         const EssayRule rule = EssayRule::read(row["essay_rule"].toString());

@@ -492,6 +492,9 @@ private slots:
         const int subjects = qEnvironmentVariableIntValue("OMASTUDY_PROJECT_SUBJECTS");
         if (subjects > 0 && subjects != app->currentSettings().study.subjectsPerDay)
             QVERIFY(app->set("subjectsPerDay", subjects));
+        // A profile, as name or close:months.
+        if (const QString profile = qEnvironmentVariable("OMASTUDY_PROJECT_PROFILE"); !profile.isEmpty())
+            QVERIFY(app->setProfile(profile.section(':', 0, 0), profile.section(':', 1).toInt()));
         // Any setting, as key=value,key=value (minutes0..6 for Monday..Sunday).
         for (const QString &pair : qEnvironmentVariable("OMASTUDY_PROJECT_SET").split(',', Qt::SkipEmptyParts)) {
             const QString key = pair.section('=', 0, 0).trimmed(), value = pair.section('=', 1).trimmed();
@@ -842,6 +845,105 @@ private slots:
         const QVariantMap moved = app->trailRows()->at(app->trailRows()->indexOf("turn" + QString::number(turn)));
         QCOMPARE(moved["date"].toString(), Monday.date().addDays(5).toString(Qt::ISODate));
         sane();
+    }
+
+    // Profiles are presets: a switch sets the values, starts a new cycle and
+    // plans the rest of today again, keeping what is done and every review.
+    void aProfileIsAPreset() {
+        withPlan();
+        Database *db = app->database();
+        QVERIFY(logIt(firstOpen()["task"].toInt()));
+        const QString memory = db->value("SELECT group_concat(topic_id || ':' || COALESCE(due_on, '') || ':' || COALESCE(stability, ''), ' ') FROM topic_memory").toString();
+        const int done = count("SELECT COUNT(*) FROM tasks WHERE status = 'done'");
+        const int cycles = count("SELECT COUNT(*) FROM cycles");
+        QVERIFY(app->setProfile("long"));
+        QCOMPARE(app->settings()["hardTheory"].toInt(), 100);
+        QCOMPARE(app->settings()["subjectsPerDay"].toInt(), 3);
+        QCOMPARE(app->settings()["reviewPercent"].toInt(), 40);
+        QCOMPARE(app->settings()["profileNow"].toString(), QString("long"));
+        QCOMPARE(count("SELECT COUNT(*) FROM cycles"), cycles + 1);
+        QCOMPARE(count("SELECT COUNT(*) FROM tasks WHERE status = 'done'"), done);
+        QCOMPARE(db->value("SELECT group_concat(topic_id || ':' || COALESCE(due_on, '') || ':' || COALESCE(stability, ''), ' ') FROM topic_memory").toString(), memory);
+        QVERIFY(!firstOpen().isEmpty());  // today still has a plan
+        QVERIFY(app->plan()["horizon"].isNull());
+
+        // A value changed by hand makes it custom; picking a preset keeps it.
+        QVERIFY(app->set("hardTheory", 120));
+        QCOMPARE(app->settings()["profileNow"].toString(), QString("custom"));
+        QVERIFY(app->setProfile("balanced"));
+        QCOMPARE(app->settings()["hardTheory"].toInt(), 85);
+        QCOMPARE(app->settings()["subjectsPerDay"].toInt(), 5);
+        QVERIFY(app->setProfile("custom"));
+        QCOMPARE(app->settings()["hardTheory"].toInt(), 120);
+        QCOMPARE(app->settings()["subjectsPerDay"].toInt(), 3);
+        QCOMPARE(app->settings()["profileNow"].toString(), QString("custom"));
+        QVERIFY(!app->setProfile("nonsense"));
+
+        // The task on the clock survives a switch.
+        const int running = firstOpen()["task"].toInt();
+        QVERIFY(app->startTask(running));
+        QVERIFY(app->setProfile("close", 3));
+        QCOMPARE(app->database()->value("SELECT status FROM tasks WHERE id = ?", {running}).toString(), QString("planned"));
+        QCOMPARE(app->timer()->taskId(), running);
+    }
+
+    // Close in months: never under a month nor over 36, from the plan's start
+    // when later; an exam date takes over and gives it back when removed.
+    void aHorizonHasBounds() {
+        withPlan();
+        const QDate today = clock->today();
+        auto horizon = [&] { return app->plan()["horizon"].toMap(); };
+        QVERIFY(app->setProfile("close", 0));
+        QCOMPARE(horizon()["date"].toString(), today.addMonths(1).toString(Qt::ISODate));
+        QVERIFY(app->setProfile("close", -5));
+        QCOMPARE(horizon()["date"].toString(), today.addMonths(1).toString(Qt::ISODate));
+        QVERIFY(app->setProfile("close", 500));
+        QCOMPARE(horizon()["date"].toString(), today.addMonths(36).toString(Qt::ISODate));
+        QCOMPARE(horizon()["state"].toString(), QString("fits"));
+        QVERIFY(app->setProfile("close", 1));
+        auto inForce = [&] { const QString st = horizon()["state"].toString(); return st == "fits" || st == "short"; };
+        QVERIFY(inForce());
+        QCOMPARE(app->settings()["profileNow"].toString(), QString("close"));
+
+        // No exam features: no phase, no notice snapshot.
+        Database *db = app->database();
+        QVERIFY(db->value("SELECT exam_on FROM plans WHERE id = ?", {app->plan()["id"]}).isNull());
+        QVERIFY(db->value("SELECT exam_known_on FROM plans WHERE id = ?", {app->plan()["id"]}).isNull());
+
+        // The notice out, with no date: both stand, nothing of the exam starts.
+        QVariantMap values{{"name", "BACEN"}, {"options", 5}, {"start", app->plan()["start"]}, {"exam", ""}, {"notice", true}};
+        QVERIFY(app->updatePlan(values));
+        QVERIFY(app->plan()["notice"].toBool());
+        QVERIFY(inForce());
+        QVERIFY(db->value("SELECT exam_known_on FROM plans WHERE id = ?", {app->plan()["id"]}).isNull());
+        QVERIFY(db->value("SELECT notice_summary FROM plans WHERE id = ?", {app->plan()["id"]}).isNull());
+
+        // A date: it counts; removed, the horizon is back.
+        values["exam"] = today.addMonths(8).toString(Qt::ISODate);
+        QVERIFY(app->updatePlan(values));
+        QCOMPARE(horizon()["state"].toString(), QString("exam"));
+        QVERIFY(!db->value("SELECT exam_known_on FROM plans WHERE id = ?", {app->plan()["id"]}).isNull());
+        values["exam"] = "";
+        QVERIFY(app->updatePlan(values));
+        QVERIFY(inForce());
+        QVERIFY(app->plan()["notice"].toBool());  // the notice untouched
+
+        // Passed: as if there were none.
+        clock->jumpTo(clock->now().addMonths(2));
+        app->dayMayHaveTurned();
+        QCOMPARE(horizon()["state"].toString(), QString("passed"));
+
+        // Another profile drops it.
+        QVERIFY(app->setProfile("balanced"));
+        QVERIFY(app->plan()["horizon"].isNull());
+    }
+
+    // A plan that starts later counts its months from its start.
+    void aHorizonFromALaterStart() {
+        const QDate start = clock->today().addDays(20);
+        QVERIFY(app->createPlan("Later", 5, start.toString(Qt::ISODate), {}) > 0);
+        QVERIFY(app->setProfile("close", 2));
+        QCOMPARE(app->plan()["horizon"].toMap()["date"].toString(), start.addMonths(2).toString(Qt::ISODate));
     }
 
     void aPlanKnowsItsNotice() {

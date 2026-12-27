@@ -455,8 +455,14 @@ QList<Turn> newCycle(State &state, Day day) {
     double total = 0;
     for (int x : alive) {
         double sum = 0;
-        for (int t : state.subjects[x].topics)
-            sum += state.topics[t].weight * state.topics[t].need() * state.topics[t].reuse;
+        for (int t : state.subjects[x].topics) {
+            const Topic &topic = state.topics[t];
+            // Questions on a topic in review feed the mastery, not the memory:
+            // its reviews keep it, so only what is not yet in review asks for
+            // turns. A subject all in review still has its one turn a volta.
+            if (!topic.memory)
+                sum += topic.weight * topic.need() * topic.reuse;
+        }
         // After a notice that came out late, what it brought that is still
         // unseen weighs double: the new comes first, the firm still has turns.
         if (state.exam != NoDay && state.examKnown != NoDay && state.examKnown > state.start) {
@@ -471,6 +477,11 @@ QList<Turn> newCycle(State &state, Day day) {
         share[x] = sum;
         total += sum;
     }
+    if (total <= 0)  // all in review and none asks: equal turns
+        for (int x : alive) {
+            share[x] = 1;
+            total += 1;
+        }
     const int size = std::clamp(CyclePerSubject * int(alive.size()), CycleMin, CycleMax);
     QHash<int, double> ideal;
     QHash<int, int> minimum, count;

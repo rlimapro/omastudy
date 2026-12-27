@@ -113,7 +113,10 @@ def nova_volta(e,d):
     e.prof,_,_=ajusta(e,d); fs=fase(e,d)
     vivas=[x for x in e.pd if sum(t.peso for t in e.pd[x])>0 and atividade(e,d,x,set(),fs)]
     if not vivas: return
-    p={x:sum(t.peso*max(.10,1-dom(t))*t.reap for t in e.pd[x]) for x in vivas}; s=sum(p.values()); cota={x:v/s for x,v in p.items()} if s else {}
+    # so o que ainda nao esta em revisao pede vezes; disciplina toda em revisao fica com 1
+    p={x:sum(t.peso*max(.10,1-dom(t))*t.reap for t in e.pd[x] if t.S is None) for x in vivas}
+    if not sum(p.values()): p={x:1 for x in vivas}
+    s=sum(p.values()); cota={x:v/s for x,v in p.items()}
     V=round(min(VOLTA_MAX,max(VOLTA_MIN,VOLTA_POR_DISC*len(vivas))))
     mn={x:max(1,min(MIN_VOLTA[e.niv[x]],round(2*V*cota[x]))) if fraca(e,x) else 1 for x in vivas}   # vezes minimas
     f={x:max(mn[x],int(V*cota[x])) for x in vivas}

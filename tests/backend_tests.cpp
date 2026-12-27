@@ -463,6 +463,19 @@ private slots:
         Q_UNUSED(b3);
     }
 
+    // The pace of new topics comes from the days studied, not four weeks
+    // when there have been fewer, and only after a week of them.
+    void thePaceFollowsTheDaysStudied() {
+        withPlan();
+        QVERIFY(logIt(firstOpen("theory")["task"].toInt()));
+        auto pace = [&] { return app->progress()["syllabus"].toMap()["pace"].toString(); };
+        QVERIFY(pace().startsWith("After a week of study"));
+        clock->jumpTo(Monday.addDays(6));
+        app->dayMayHaveTurned();
+        // One topic begun in seven days: one a week, not a quarter.
+        QVERIFY2(pace().startsWith("At 1 new topics a week"), qPrintable(pace()));
+    }
+
     // The last task of the day ends its break saying so, and nothing nudges
     // for a next focus that isn't planned.
     void theLastTaskEndsTheDay() {

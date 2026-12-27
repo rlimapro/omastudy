@@ -851,21 +851,30 @@ void Backend::buildProgress() {
         for (const Topic &topic : m_loaded.state.topics)
             ++counts[int(planner::status(topic))];
         const int total = int(m_loaded.state.topics.size()), fresh = counts[int(Status::New)];
+        // The last four weeks, or the days since study began when fewer: a
+        // plan five days old has five days of pace, not four weeks'.
+        const QDate first = QDate::fromString(m_db->value("SELECT MIN(study_on) FROM sessions WHERE topic_id IS NOT NULL").toString(), Qt::ISODate);
+        const int window = first.isValid() ? int(std::min<qint64>(28, first.daysTo(today) + 1)) : 0;
         const int recent = m_db->value("SELECT COUNT(*) FROM (SELECT topic_id, MIN(study_on) AS first FROM sessions WHERE topic_id IS NOT NULL GROUP BY topic_id) WHERE first > ?",
-                                       {today.addDays(-28).toString(Qt::ISODate)}).toInt();
+                                       {today.addDays(-window).toString(Qt::ISODate)}).toInt();
         QString pace;
+        bool late = false;
         if (fresh == 0)
             pace = tr("Every topic has been seen.");
+        else if (window < 7)
+            pace = tr("After a week of study, this says when all of it will have been seen.");
         else if (recent > 0) {
-            const QDate done = today.addDays(qCeil(fresh * 28. / recent));
-            pace = tr("At %1 new topics a week, all of it seen by %2.").arg(QLocale().toString(recent / 4., 'f', recent % 4 ? 1 : 0), QLocale().toString(done, tr("MMMM d")));
-            if (m_loaded.state.exam != NoDay && done.toJulianDay() > m_loaded.state.exam)
+            const double weekly = recent * 7. / window;
+            const QDate done = today.addDays(qCeil(fresh * 7. / weekly));
+            pace = tr("At %1 new topics a week, all of it seen by %2.").arg(QLocale().toString(weekly, 'f', weekly == std::floor(weekly) ? 0 : 1), QLocale().toString(done, tr("MMMM d")));
+            late = m_loaded.state.exam != NoDay && done.toJulianDay() > m_loaded.state.exam;
+            if (late)
                 pace += " " + tr("That is after the exam.");
         } else
             pace = tr("No new topic in the last four weeks.");
         syllabus = {{"total", total}, {"seen", total - fresh}, {"mastered", counts[int(Status::Mastered)]}, {"reviewing", counts[int(Status::Reviewing)]},
                     {"studying", counts[int(Status::Studying)]}, {"new", fresh}, {"share", double(total - fresh) / total}, {"pace", pace},
-                    {"late", m_loaded.state.exam != NoDay && recent > 0 && today.addDays(qCeil(fresh * 28. / recent)).toJulianDay() > m_loaded.state.exam}};
+                    {"late", late}};
     }
 
     // Hours by week, the last eight, against what was planned.

@@ -324,7 +324,7 @@
   "Back to it": "Back to it",
   "Back to the routine, %1": "Back to the routine, %1",
   "Back to the usual values": "Back to the usual values",
-  "Back to theory after three hard reviews": "Back to theory after three hard reviews",
+  "Back to theory after several hard reviews": "Back to theory after several hard reviews",
   "Backup restored.": "Backup restored.",
   "Backups": "Backups",
   "Before": "Before",
@@ -934,6 +934,10 @@
   "Sessions": "Sessions",
   "Set for this topic": "Set for this topic",
   "Settings": "Settings",
+  "Several hard reviews in a row. Reviews wait for %Ln min of theory.": {
+    "one": "Several hard reviews in a row. Reviews wait for %Ln min of theory.",
+    "other": "Several hard reviews in a row. Reviews wait for %Ln min of theory."
+  },
   "Share of right answers in the questions you logged, mock exams included. Click a subject to see its topics, the weakest first; a topic opens its page.": "Share of right answers in the questions you logged, mock exams included. Click a subject to see its topics, the weakest first; a topic opens its page.",
   "Sharp": "Sharp",
   "Short": "Short",
@@ -1135,10 +1139,6 @@
   "This version of Claude Code doesn't work with Omastudy. Update both and try again.": "This version of Claude Code doesn't work with Omastudy. Update both and try again.",
   "This week": "This week",
   "Those topics would wait for each other forever.": "Those topics would wait for each other forever.",
-  "Three reviews without recall. Reviews wait for %Ln min of theory.": {
-    "one": "Three reviews without recall. Reviews wait for %Ln min of theory.",
-    "other": "Three reviews without recall. Reviews wait for %Ln min of theory."
-  },
   "Time": "Time",
   "Time by subject": "Time by subject",
   "Time spent": "Time spent",

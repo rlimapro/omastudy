@@ -343,6 +343,18 @@ void Store::rebuild(int topic) {
     const int askMin = info["theory_ask_min"].toInt();
     const qint64 askAt = info["theory_ask_at"].toLongLong();
     bool askPending = askMin > 0;
+    // The exams ahead of the topic's subject: no review lands past half the
+    // time left to the next one, so the last weeks still go over everything.
+    QList<Day> exams;
+    for (const Row &row : m_db.rows("SELECT DISTINCT p.exam_on FROM plans p JOIN plan_subjects ps ON ps.plan_id = p.id JOIN topics x ON x.subject_id = ps.subject_id "
+                                    "WHERE x.id = ? AND p.exam_on IS NOT NULL ORDER BY p.exam_on", {topic}))
+        exams << day(row["exam_on"]);
+    auto capped = [&](Day on, int interval) {
+        for (Day exam : std::as_const(exams))
+            if (exam > on)
+                return std::min(interval, std::max(1, int(exam - on) / 2));
+        return interval;
+    };
     auto ask = [&] {
         if (!askPending)
             return;
@@ -386,9 +398,9 @@ void Store::rebuild(int topic) {
         const int own = s["user_rating"].toInt(), rating = combinedRating(own, n, score);
         now.memory = review(now.memory, now.reviewedOn == NoDay ? 0 : on - now.reviewedOn, rating);
         now.reviewedOn = on;
-        now.dueOn = on + interval(now.memory->stability, state.config.recallPercent);
-        now.failStreak = rating == 1 ? now.failStreak + 1 : 0;
-        if (now.failStreak >= 3) {
+        now.dueOn = on + capped(on, interval(now.memory->stability, state.config.recallPercent));
+        now.failStreak = failStep(now.failStreak, rating);
+        if (now.failStreak >= FailLimit) {
             now.reinforceMin = 50;
             now.dueOn = NoDay;
         }

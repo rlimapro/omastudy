@@ -7,7 +7,7 @@ FOCO, PAUSA, LONGA, CICLO = 25, 5, 15, 4
 CAP = {0:270,1:270,2:270,3:270,4:270,5:300,6:120}   # min por dia da semana
 TIPO = {0:'N',1:'N',2:'N',3:'N',4:'N',5:'S',6:'L'}  # Normal, Simulado, Leve
 TETO_REV, TETO_REV_CHEIO, TETO_REV_FINAL, ACUMULO = .40, .60, .60, 3
-ATRASO_MAX, FALHAS, REFORCO = 7, 3, 50
+ATRASO_MAX, FALHAS, REFORCO = 7, 6, 50
 MIN_REV, MAX_DISC, REAP = 12, 4, 1.15
 # ciclo: volta = 3 focos por disciplina (12 a 40); minimo de focos por volta conforme a nota 0..5
 VOLTA_POR_DISC, VOLTA_MIN, VOLTA_MAX, MIN_VOLTA, MAXF_FRACA = 3, 12, 40, (4,4,2,1,1,1), 2
@@ -246,10 +246,12 @@ def registra(e,d,a,n,q,auto,feito=1):
     if tipo=='questoes' and t.S is None:
         t.fix+=m
         if t.fix<metas(e,t)[1]: return
+    elif tipo=='questoes': return  # em revisão, prática alimenta o domínio, não a memória
     if t.rev==d: return
     g=nota(auto,n,q); t.S,t.D=fsrs(t.S,t.D,0 if t.rev is None else d-t.rev,g); t.rev=d
     t.due=d+intervalo(t.S)
-    t.falhas=t.falhas+1 if g==1 else 0
+    if e.prova and e.prova>d: t.due=d+min(intervalo(t.S),max(1,(e.prova-d)//2))  # nunca além de metade do tempo até a prova
+    t.falhas=t.falhas+2 if g==1 else t.falhas+1 if g==2 else 0  # "errei" pesa 2, "difícil" 1
     if t.falhas>=FALHAS: t.ref=REFORCO; t.due=None
 def novo_est(edital,niveis,prova=None,base=False,ini=0):
     e=Est();e.niv=niveis;e.volta=[];e.vnum=0;e.ult={};e.acoes_prot=0;e.fs_ant='';e.licao=0;e.prof={};e.ordem={x[0]:i for i,x in enumerate(edital)};e.ts=mk(edital,niveis);e.pd=defaultdict(list)

@@ -11,7 +11,7 @@ constexpr double W[21] = {0.212,  1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194
                           1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542};
 constexpr int MaxInterval = 60;
 constexpr double PriorWeight = 15, Decay = .98;
-constexpr int FailLimit = 3, ReinforceMin = 50;
+constexpr int ReinforceMin = 50;
 constexpr int CyclePerSubject = 3, CycleMin = 12, CycleMax = 40, RefillBelow = 9;
 constexpr int MinTurns[6] = {4, 4, 2, 1, 1, 1};
 constexpr double ReviewShareFull = .60;
@@ -465,7 +465,9 @@ Extras extras(const State &state, Day day, const Used &used) {
 
     const Mocks &m = state.mocks;
     const bool ready = now != Phase::Normal || coverage(state) >= MockCoverage;
-    if (m.on && !used.mock && kind == DayKind::Mock && ready && day - std::max(m.last, state.start) >= m.every
+    // Weekly in the last six weeks, the last one a week before the exam.
+    const int mockEvery = state.exam != NoDay && state.exam - day <= 42 ? std::min(m.every, 7) : m.every;
+    if (m.on && !used.mock && kind == DayKind::Mock && ready && day - std::max(m.last, state.start) >= mockEvery
         && (state.exam == NoDay || state.exam - day > 6)) {
         out.full = now != Phase::Normal || mockSize(state, false) >= m.questions;
         out.questions = mockSize(state, out.full);
@@ -755,14 +757,18 @@ void record(State &state, Day day, const Task &task, int minutes, double questio
         t.practiceMin += minutes;
         if (t.practiceMin < practiceGoal(state, task.topic))
             return;
+    } else if (task.kind == Activity::Questions) {
+        return;  // in review, practice feeds the mastery, not the memory
     }
     if (t.reviewedOn == day)
         return;
     const int final = combinedRating(rating, int(questions), score);
     t.memory = review(t.memory, t.reviewedOn == NoDay ? 0 : day - t.reviewedOn, final);
     t.reviewedOn = day;
-    t.dueOn = day + interval(t.memory->stability, state.config.recallPercent);
-    t.failStreak = final == 1 ? t.failStreak + 1 : 0;
+    // As in the store: never past half the time left to the exam.
+    const int gap = interval(t.memory->stability, state.config.recallPercent);
+    t.dueOn = day + (state.exam != NoDay && state.exam > day ? std::min(gap, std::max(1, int(state.exam - day) / 2)) : gap);
+    t.failStreak = failStep(t.failStreak, final);
     if (t.failStreak >= FailLimit) {
         t.reinforceMin = ReinforceMin;
         t.dueOn = NoDay;

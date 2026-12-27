@@ -494,7 +494,7 @@ int Backend::addTask(const Task &task, Day day, int position, const State &state
         code = topic.dueOn > day ? "soon" : "due";
         args["days"] = day - topic.reviewedOn;
     } else if (task.kind == Activity::Theory) {
-        code = topic.reinforceMin > 0 ? (topic.failStreak >= 3 ? "reinforce" : "asked") : now == Status::Studying ? "continue" : task.weak ? "new_weak" : "new";
+        code = topic.reinforceMin > 0 ? (topic.failStreak >= FailLimit ? "reinforce" : "asked") : now == Status::Studying ? "continue" : task.weak ? "new_weak" : "new";
     } else {
         code = topic.memory ? "practice" : topic.theoryGoal == 0 ? "known" : "fix";
         if (code == "fix")
@@ -958,6 +958,10 @@ QVariantMap Backend::ratingFor(const QVariantMap &form) const {
         if (index < 0)
             return none;
         const Topic &t = m_loaded.state.topics[index];
+        // Once in review, practice feeds the mastery, not the memory: only a
+        // review task rates it, so early practice doesn't inflate the intervals.
+        if (t.memory)
+            return none;
         // Extra questions never start the reviews before the theory is over,
         // and their minutes don't bring them on.
         if (form["extra"].toBool() && !t.memory) {
@@ -2204,7 +2208,7 @@ QVariantMap Backend::topicBank(int topic) const {
             {"noteOn", t["note"].isNull() ? QString() : QLocale().toString(QDate::fromString(t["note_on"].toString(), Qt::ISODate), tr("MMM d"))},
             // Theory may be asked for once the topic has moved past it.
             {"canAsk", !t["theory_done_on"].isNull() || !t["stability"].isNull()},
-            {"asked", t["theory_ask_min"].toInt() > 0 && t["fail_streak"].toInt() < 3 ? t["reinforce_min"].toInt() : 0}};
+            {"asked", t["theory_ask_min"].toInt() > 0 && t["fail_streak"].toInt() < FailLimit ? t["reinforce_min"].toInt() : 0}};
 }
 
 bool Backend::setTopicNote(int topic, const QString &text) {

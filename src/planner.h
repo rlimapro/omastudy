@@ -45,6 +45,8 @@ struct Memory {
 double retrievability(double days, double stability);
 Memory review(std::optional<Memory> before, int days, int rating);
 int interval(double stability, int recallPercent = 90);
+constexpr int FailLimit = 6;
+inline int failStep(int streak, int rating) { return rating == 1 ? streak + 2 : rating == 2 ? streak + 1 : 0; }
 
 double netScore(int correct, int wrong, int blank, int options);  // T14
 int ratingFromScore(double score);                                // T23
@@ -66,6 +68,8 @@ struct Topic {
     bool theoryMore = false;  // past its goal, and the user said it isn't over
     std::optional<Memory> memory;
     Day reviewedOn = NoDay, dueOn = NoDay, contactOn = NoDay;
+    // Hard reviews in a row, in points: a "forgot" weighs 2, a "hard" 1; at
+    // FailLimit the topic goes back to theory (reinforcement).
     int failStreak = 0, reinforceMin = 0;
     double reuse = 1;
     bool blockedOutside = false;

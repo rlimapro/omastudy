@@ -41,7 +41,7 @@ QString Backend::reason(const QString &code, const QVariantMap &args) const {
     else if (code == "continue")
         text = tr("Continues what you started");
     else if (code == "reinforce")
-        text = tr("Back to theory after three hard reviews");
+        text = tr("Back to theory after several hard reviews");
     else if (code == "asked")
         text = tr("The theory you asked for");
     else if (code == "fix") {
@@ -73,7 +73,7 @@ QString Backend::reason(const QString &code, const QVariantMap &args) const {
 
 QString Backend::statusName(const Topic &topic) const {
     if (topic.reinforceMin > 0)
-        return topic.failStreak >= 3 ? tr("back to theory") : tr("theory asked");
+        return topic.failStreak >= FailLimit ? tr("back to theory") : tr("theory asked");
     switch (status(topic)) {
     case Status::New: return tr("not seen");
     case Status::Studying: return tr("studying");
@@ -848,7 +848,7 @@ void Backend::buildProgress() {
                                          {today.addDays(-30).toString(Qt::ISODate), today.toString(Qt::ISODate)}).toInt() * m_settings.study.focusMin;
     const int doneMonth = m_db->value("SELECT COALESCE(SUM(focus_secs), 0) / 60 FROM sessions WHERE study_on >= ? AND study_on < ? AND is_extra = 0 AND " + counted(),
                                       {today.addDays(-30).toString(Qt::ISODate), today.toString(Qt::ISODate)}).toInt();
-    const QVariantMap kept = plannedMonth > 0 ? QVariantMap{{"share", std::min(1., double(doneMonth) / plannedMonth)}, {"text", tr("%1 of %2 planned").arg(duration(doneMonth), duration(plannedMonth))}}
+    const QVariantMap kept = plannedMonth > 0 ? QVariantMap{{"share", double(doneMonth) / plannedMonth}, {"text", tr("%1 of %2 planned").arg(duration(doneMonth), duration(plannedMonth))}}
                                               : QVariantMap();
     // Reviews: what is due, and how the last 30 days of them went.
     const int due = m_db->value("SELECT COUNT(*) FROM topic_memory WHERE due_on <= ?", {today.toString(Qt::ISODate)}).toInt();
@@ -1120,7 +1120,7 @@ QVariantMap Backend::topicView(int id) const {
         needs << QVariantMap{{"topic", m_loaded.state.topics[r].id}, {"name", m_loaded.topics[r].name}};
     QString ahead;
     if (t.reinforceMin > 0)
-        ahead = t.failStreak >= 3 ? tr("Three reviews without recall. Reviews wait for %Ln min of theory.", "", t.reinforceMin)
+        ahead = t.failStreak >= FailLimit ? tr("Several hard reviews in a row. Reviews wait for %Ln min of theory.", "", t.reinforceMin)
                                   : tr("Theory asked for: the reviews wait for %Ln min of it.", "", t.reinforceMin);
     else if (t.memory && t.dueOn <= todayNumber())
         ahead = tr("Review due now.");

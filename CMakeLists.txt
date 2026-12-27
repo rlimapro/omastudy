@@ -31,6 +31,9 @@ foreach(name planner database backend importer essays notebook goal agent mocks 
   target_link_libraries(${name}_tests PRIVATE omastudy_core Qt6::Test)
   add_test(NAME ${name}_tests COMMAND ${name}_tests)
 endforeach()
+# Six months of use written out for review; not a test, so not in ctest.
+add_executable(simulation tests/simulation.cpp src/resources.qrc)
+target_link_libraries(simulation PRIVATE omastudy_core)
 add_executable(omastudy_tests tests/omastudy_tests.cpp src/resources.qrc)
 target_link_libraries(omastudy_tests PRIVATE omastudy_core Qt6::Test)
 add_test(NAME omastudy_tests COMMAND omastudy_tests)

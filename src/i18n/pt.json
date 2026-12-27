@@ -375,7 +375,7 @@
   "Back to it": "Voltar para ele",
   "Back to the routine, %1": "Voltar à rotina, %1",
   "Back to the usual values": "Voltar aos valores usuais",
-  "Back to theory after three hard reviews": "Reforço de teoria, após três revisões sem lembrar",
+  "Back to theory after several hard reviews": "De volta à teoria depois de várias revisões difíceis",
   "Backup restored.": "Backup restaurado.",
   "Backups": "Backup",
   "Before": "Antes",
@@ -994,6 +994,11 @@
   "Sessions": "Sessões",
   "Set for this topic": "Definido para este assunto",
   "Settings": "Configurações",
+  "Several hard reviews in a row. Reviews wait for %Ln min of theory.": {
+    "one": "Várias revisões difíceis seguidas. As revisões esperam %Ln min de teoria.",
+    "many": "Várias revisões difíceis seguidas. As revisões esperam %Ln min de teoria.",
+    "other": "Várias revisões difíceis seguidas. As revisões esperam %Ln min de teoria."
+  },
   "Share of right answers in the questions you logged, mock exams included. Click a subject to see its topics, the weakest first; a topic opens its page.": "Parcela de acertos nas questões registradas, simulados incluídos. Clique numa disciplina para ver os assuntos dela, do mais fraco ao mais forte; um assunto abre a página dele.",
   "Sharp": "Mira certa",
   "Short": "Curto",
@@ -1203,11 +1208,6 @@
   "This version of Claude Code doesn't work with Omastudy. Update both and try again.": "Esta versão do Claude Code não funciona com o Omastudy. Atualize os dois e tente de novo.",
   "This week": "Esta semana",
   "Those topics would wait for each other forever.": "Esses assuntos esperariam um pelo outro para sempre.",
-  "Three reviews without recall. Reviews wait for %Ln min of theory.": {
-    "one": "3 revisões sem lembrar. As revisões esperam %Ln min de reforço.",
-    "many": "3 revisões sem lembrar. As revisões esperam %Ln min de reforço.",
-    "other": "3 revisões sem lembrar. As revisões esperam %Ln min de reforço."
-  },
   "Time": "Tempo",
   "Time by subject": "Tempo por disciplina",
   "Time spent": "Tempo gasto",

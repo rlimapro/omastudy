@@ -476,6 +476,47 @@ private slots:
         QVERIFY2(pace().startsWith("At 1 new topics a week"), qPrintable(pace()));
     }
 
+    // Not a check: with OMASTUDY_PROJECT_DB, does every task of every day on
+    // a copy of that database, at OMASTUDY_PROJECT_SUBJECTS subjects a day,
+    // and says when the last topic is first seen.
+    void projectTheSyllabus() {
+        const QString given = qEnvironmentVariable("OMASTUDY_PROJECT_DB");
+        if (given.isEmpty())
+            QSKIP("OMASTUDY_PROJECT_DB not set");
+        app.reset();
+        QFile::remove(dir->path() + "/omastudy.db");
+        QVERIFY(QFile::copy(given, dir->path() + "/omastudy.db"));
+        QDateTime at(QDate::currentDate(), QTime(10, 0));
+        clock->jumpTo(at);
+        start();
+        const int subjects = qEnvironmentVariableIntValue("OMASTUDY_PROJECT_SUBJECTS");
+        if (subjects > 0 && subjects != app->currentSettings().study.subjectsPerDay)
+            QVERIFY(app->set("subjectsPerDay", subjects));
+        const QString unseen = "SELECT COUNT(*) FROM topics t JOIN plan_subjects ps ON ps.subject_id = t.subject_id "
+                               "WHERE t.id NOT IN (SELECT topic_id FROM sessions WHERE topic_id IS NOT NULL)";
+        int focuses = 0;
+        for (int day = 0; day < 1000; ++day) {
+            for (int guard = 0; guard < 40; ++guard) {
+                const QVariantMap row = firstOpen();
+                if (row.isEmpty())
+                    break;
+                const int task = row["task"].toInt();
+                const bool mock = app->database()->value("SELECT kind FROM tasks WHERE id = ?", {task}) == "mock";
+                focuses += row["focuses"].toInt();
+                if (!logIt(task, 7, 3, 3) && !mock)
+                    app->database()->run("UPDATE tasks SET status = 'skipped', closed_at = 1 WHERE id = ?", {task});
+            }
+            const int left = app->database()->value(unseen).toInt();
+            if (day % 14 == 0 || left == 0)
+                qInfo("%s: %d topics never seen", qPrintable(at.date().toString(Qt::ISODate)), left);
+            if (left == 0)
+                break;
+            at = at.addDays(1);
+            clock->jumpTo(at);
+            app->dayMayHaveTurned();
+        }
+    }
+
     // The last task of the day ends its break saying so, and nothing nudges
     // for a next focus that isn't planned.
     void theLastTaskEndsTheDay() {

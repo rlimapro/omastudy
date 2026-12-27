@@ -1,0 +1,12 @@
+{
+  "questoes": [
+    { "numero": 1, "disciplina": 1, "fora": "", "assunto": 2, "marcada": "c", "gabarito": "" },
+    { "numero": 2, "disciplina": 0, "fora": "Direito Penal", "assunto": 0, "marcada": "A", "gabarito": "" },
+    { "numero": 3, "disciplina": 2, "fora": "", "assunto": 0, "marcada": "B", "gabarito": "" },
+    { "numero": 3, "disciplina": 1, "fora": "", "assunto": 1, "marcada": "E", "gabarito": "" },
+    { "numero": 9, "disciplina": 7, "fora": "", "assunto": 1, "marcada": "Z", "gabarito": "" }
+  ],
+  "gabarito_no_pdf": false,
+  "marcas_encontradas": true,
+  "observacao": "A questão 4 não foi lida."
+}

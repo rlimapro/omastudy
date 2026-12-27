@@ -21,6 +21,9 @@ public:
         QString model, effort, system, prompt, schema;
         int minutes = 5;
         bool search = false;  // may look things up, and nothing else
+        // Pictures to look at (pages of a PDF): copied into the question's own
+        // folder, the only place it may read from.
+        QStringList images = {};
     };
     explicit Agent(QObject *parent = nullptr) : QObject(parent) {}
     ~Agent() override;
@@ -50,6 +53,7 @@ signals:
 private:
     enum Who { Claude, Codex };
     void measure();
+    QStringList copyImages();
     void choose();
     void start(Who who);
     bool passOn(const QString &code);

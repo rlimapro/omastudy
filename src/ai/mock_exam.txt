@@ -1,0 +1,13 @@
+Abaixo está uma prova (ou simulado) que a pessoa resolveu, extraída de um PDF, e a lista das disciplinas e assuntos do plano de estudos dela. A prova pode ser de outro concurso: nem toda questão será de uma disciplina do plano.
+
+Para cada questão da prova, na ordem, diga:
+- "numero": o número da questão na prova.
+- "disciplina": o número da disciplina do plano a que a questão pertence (em D3, é 3), pelo assunto que ela cobra, não pelo título da seção; 0 se não for de nenhuma disciplina do plano.
+- "fora": quando "disciplina" for 0, o nome da matéria da questão (por exemplo, "Direito Penal"); senão, texto vazio.
+- "assunto": o número do assunto dentro da disciplina (em D3.5, é 5) que a questão mais cobra; 0 se nenhum servir ou se a disciplina for 0.
+- "marcada": a alternativa que a pessoa marcou ("A" a "E", ou "C"/"E" em prova de certo ou errado); texto vazio se ela não marcou nada nessa questão.
+- "gabarito": a resposta certa, se o próprio PDF trouxer o gabarito (no fim da prova, numa tabela, ou junto da questão); texto vazio se não trouxer.
+
+A pessoa explica abaixo como marcou as respostas, em COMO MARQUEI. Siga isso: a marcação é dela, não confunda com o gabarito do PDF nem com destaques do próprio material. Quando houver uma seção ANOTAÇÕES, ela lista os grifos e as notas que a pessoa fez no PDF, com a página e o texto grifado; use-a para achar a alternativa marcada. Quando houver imagens das páginas, leia todas elas, em ordem, e procure a marcação nelas.
+
+"gabarito_no_pdf" é verdadeiro só se o PDF trouxer o gabarito de pelo menos metade das questões. "marcas_encontradas" é verdadeiro se você achou a marcação da pessoa em pelo menos metade das questões. A prova tem as questões dadas em QUESTÕES; se você achar outro número, diga isso em "observacao". Em "observacao", uma ou duas frases curtas, em português, sobre o que encontrou e o que não conseguiu ler. Nunca invente uma marcação nem um gabarito: na dúvida, texto vazio.

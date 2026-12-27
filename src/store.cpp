@@ -315,10 +315,10 @@ void Store::rebuild(int topic) {
     // asked about; a topic the user marked as weak comes back sooner (T46).
     const Rows mocks = m_db.rows(
         "SELECT m.taken_on, x.is_weak, q.correct_count, q.wrong_count, q.blank_count, q.option_count, "
-        "(SELECT COUNT(*) FROM mock_exam_topics o JOIN topics p ON p.id = o.topic_id WHERE o.mock_exam_id = m.id AND p.subject_id = t.subject_id) AS shares, "
+        "CASE WHEN q.topic_id IS NULL THEN (SELECT COUNT(*) FROM mock_exam_topics o JOIN topics p ON p.id = o.topic_id WHERE o.mock_exam_id = m.id AND p.subject_id = t.subject_id) ELSE 1 END AS shares, "
         "(SELECT COUNT(*) FROM mock_exam_topics w WHERE w.mock_exam_id = m.id AND w.is_weak = 1 AND w.id <= x.id) AS place "
         "FROM mock_exam_topics x JOIN mock_exams m ON m.id = x.mock_exam_id JOIN topics t ON t.id = x.topic_id "
-        "LEFT JOIN question_results q ON q.mock_exam_id = m.id AND q.subject_id = t.subject_id "
+        "LEFT JOIN question_results q ON q.mock_exam_id = m.id AND q.subject_id = t.subject_id AND (q.topic_id IS NULL OR q.topic_id = x.topic_id) "
         "WHERE x.topic_id = ? AND m.taken_on IS NOT NULL ORDER BY m.taken_on, m.id", {topic});
     if (sessions.isEmpty() && mocks.isEmpty()) {
         m_db.run("DELETE FROM topic_memory WHERE topic_id = ?", {topic});

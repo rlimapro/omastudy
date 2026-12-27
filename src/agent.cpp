@@ -204,15 +204,34 @@ void Agent::checkLogin() {
     m_process->start();
 }
 
+QStringList Agent::copyImages() {
+    QStringList copied;
+    for (int i = 0; i < m_request.images.size(); ++i) {
+        const QString to = m_folder->filePath(QString("page-%1.png").arg(i + 1, 3, 10, QChar('0')));
+        if (QFile::exists(to) || QFile::copy(m_request.images[i], to))
+            copied << to;
+    }
+    return copied;
+}
+
 void Agent::run() {
     QFile system(m_folder->filePath("system.txt"));
     if (!system.open(QIODevice::WriteOnly) || system.write(m_request.system.toUtf8()) < 0)
         return fail("network", system.errorString());
     system.close();
+    // With pictures it may read files, those of its own folder only.
+    const QStringList images = copyImages();
+    QString tools = m_request.search ? "WebSearch" : "", allowed = tools;
+    QString prompt = m_request.prompt;
+    if (!images.isEmpty()) {
+        tools = "Read";
+        allowed = "Read(/" + m_folder->path() + "/**)";
+        prompt += "\nIMAGENS DAS PÁGINAS (leia cada uma com a ferramenta Read):\n" + images.join('\n') + "\n";
+    }
     m_process = process(program(), {"-p", "--output-format", "stream-json", "--verbose", "--model", m_request.model, "--effort", m_request.effort,
                          "--safe-mode", "--restricted", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
-                         "--no-chrome", "--tools", m_request.search ? "WebSearch" : "", "--permission-mode", "dontAsk", "--permission-prompts", "none",
-                         "--allowedTools", m_request.search ? "WebSearch" : "", "--no-session-persistence", "--system-prompt-file", system.fileName(), "--json-schema", m_request.schema});
+                         "--no-chrome", "--tools", tools, "--permission-mode", "dontAsk", "--permission-prompts", "none",
+                         "--allowedTools", allowed, "--no-session-persistence", "--system-prompt-file", system.fileName(), "--json-schema", m_request.schema});
     connect(m_process, &QProcess::readyReadStandardOutput, this, &Agent::read);
     connect(m_process, &QProcess::readyReadStandardError, this, [this] { m_errors += m_process->readAllStandardError(); });
     connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
@@ -221,7 +240,7 @@ void Agent::run() {
     });
     connect(m_process, &QProcess::finished, this, &Agent::finish);
     m_process->start();
-    m_process->write(m_request.prompt.toUtf8());
+    m_process->write(prompt.toUtf8());
     m_process->closeWriteChannel();
 }
 
@@ -242,6 +261,8 @@ void Agent::runCodex() {
     // For the heavier work, whatever model the plan has as its standard.
     if (light)
         arguments << "-m" << "gpt-6-luna";
+    for (const QString &image : copyImages())
+        arguments << "-i" << image;
     arguments << "--output-schema" << schema.fileName() << "-o" << m_folder->filePath("answer.json") << "-";
     m_process = process(program("codex"), arguments);
     connect(m_process, &QProcess::readyReadStandardOutput, this, &Agent::read);

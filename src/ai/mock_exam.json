@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["questoes", "gabarito_no_pdf", "marcas_encontradas", "observacao"],
+  "properties": {
+    "questoes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["numero", "disciplina", "fora", "assunto", "marcada", "gabarito"],
+        "properties": {
+          "numero": { "type": "integer" },
+          "disciplina": { "type": "integer" },
+          "fora": { "type": "string" },
+          "assunto": { "type": "integer" },
+          "marcada": { "type": "string" },
+          "gabarito": { "type": "string" }
+        }
+      }
+    },
+    "gabarito_no_pdf": { "type": "boolean" },
+    "marcas_encontradas": { "type": "boolean" },
+    "observacao": { "type": "string" }
+  }
+}

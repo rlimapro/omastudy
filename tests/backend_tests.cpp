@@ -402,6 +402,38 @@ private slots:
         QCOMPARE(timer->phaseName(), QString("focus"));
         QCOMPARE(timer->addedMin(), 0);
     }
+    // An exam read question by question: each topic keeps its own answers,
+    // what has no topic stays with the subject, and questions of subjects
+    // outside the plan are only counted.
+    void aMockByTopic() {
+        withPlan();
+        const QVariantList all = app->mockSubjectsAll();
+        QVERIFY(!all.isEmpty());
+        const QVariantMap subject = all.first().toMap();
+        const int topic = subject["topics"].toList().first().toMap()["topic"].toInt();
+        QVariantMap exam = app->mockForm(0);
+        QVariantMap one = subject;
+        one["correct"] = 4;
+        one["wrong"] = 2;
+        one["blank"] = 1;
+        one["byTopic"] = QVariantList{QVariantMap{{"topic", topic}, {"correct", 3}, {"wrong", 2}, {"blank", 0}}, QVariantMap{{"topic", 999999}, {"correct", 1}}};
+        exam["results"] = QVariantList{one};
+        exam["outside"] = 3;
+        exam["minutes"] = 60;
+        QVERIFY(app->saveMock(exam));
+        Database *db = app->database();
+        const int mock = db->value("SELECT MAX(id) FROM mock_exams").toInt();
+        QCOMPARE(db->value("SELECT outside_count FROM mock_exams WHERE id = ?", {mock}).toInt(), 3);
+        QCOMPARE(db->value("SELECT question_count FROM mock_exams WHERE id = ?", {mock}).toInt(), 7);
+        const Row mine = db->row("SELECT correct_count AS c, wrong_count AS w FROM question_results WHERE mock_exam_id = ? AND topic_id = ?", {mock, topic});
+        QCOMPARE(mine["c"].toInt(), 3);
+        QCOMPARE(mine["w"].toInt(), 2);
+        const Row rest = db->row("SELECT correct_count AS c, blank_count AS b FROM question_results WHERE mock_exam_id = ? AND topic_id IS NULL", {mock});
+        QCOMPARE(rest["c"].toInt(), 1);
+        QCOMPARE(rest["b"].toInt(), 1);
+        QCOMPARE(db->value("SELECT COUNT(*) FROM question_results WHERE mock_exam_id = ?", {mock}).toInt(), 2);
+    }
+
     void extraQuestionsStayOutOfThePlan() {
         withPlan();
         const int task = firstOpen()["task"].toInt();

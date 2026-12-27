@@ -14,6 +14,7 @@
         <file>TopicBank.qml</file>
         <file>TopicNote.qml</file>
         <file>NoticeCard.qml</file>
+        <file>ExamImport.qml</file>
         <file>HelpTip.qml</file>
         <file>CycleRing.qml</file>
         <file>Pill.qml</file>
@@ -93,6 +94,8 @@
         <file>ai/coverage.txt</file>
         <file>ai/mock.txt</file>
         <file>ai/mock.json</file>
+        <file>ai/mock_exam.json</file>
+        <file>ai/mock_exam.txt</file>
         <file>ai/coverage.json</file>
         <file>ai/equivalences.json</file>
         <file>ai/equivalences.txt</file>

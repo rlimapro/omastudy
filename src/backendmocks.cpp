@@ -74,6 +74,26 @@ QVariantMap Backend::nextLesson() const {
 
 // --- mock exams
 
+// Every subject of the plan with all its topics, for the questions of an
+// exam taken from a PDF, which may ask about anything in the plan.
+QVariantList Backend::mockSubjectsAll() const {
+    QVariantList list;
+    const planner::State &state = m_loaded.state;
+    for (int s = 0; s < state.subjects.size(); ++s) {
+        if (m_loaded.subjects[s].weight <= 0 || state.subjects[s].topics.isEmpty())
+            continue;
+        QVariantList topics;
+        QStringList names;
+        for (int t : state.subjects[s].topics) {
+            topics << QVariantMap{{"topic", state.topics[t].id}, {"name", m_loaded.topics[t].name}};
+            names << m_loaded.topics[t].name;
+        }
+        list << QVariantMap{{"subject", m_loaded.subjects[s].id}, {"planSubject", m_loaded.subjects[s].planSubject}, {"name", m_loaded.subjects[s].name},
+                            {"count", 0}, {"countText", QString()}, {"topics", topics}, {"names", names.join(", ")}};
+    }
+    return list;
+}
+
 QVariantMap Backend::mockForm(int task) const {
     const State &state = m_loaded.state;
     const Row row = task ? m_db->row("SELECT * FROM tasks WHERE id = ? AND kind = 'mock' AND status = 'planned'", {task}) : Row();
@@ -202,13 +222,30 @@ bool Backend::saveMock(const QVariantMap &form) {
     QStringList missed;
     const bool ok = perform(tr("mock exam"), [&] {
         const int mock = m_db->insert("mock_exams", {{"plan_id", m_plan}, {"scope", form["full"].toBool() ? "full" : "partial"}, {"question_count", score.total},
-                                                     {"taken_on", date}, {"score_points", score.points}, {"max_points", score.most}});
+                                                     {"taken_on", date}, {"score_points", score.points}, {"max_points", score.most},
+                                                     {"outside_count", qBound(0, form["outside"].toInt(), 500)}});
         for (const QVariant &value : std::as_const(results)) {
             const QVariantMap one = value.toMap();
             const int options = m_db->value("SELECT e.option_count FROM plan_subjects ps JOIN exam_parts e ON e.id = ps.exam_part_id WHERE ps.plan_id = ? AND ps.subject_id = ?",
                                             {m_plan, one["subject"]}).toInt();
-            m_db->insert("question_results", {{"mock_exam_id", mock}, {"subject_id", one["subject"]}, {"answered_on", date}, {"option_count", qMax(2, options)},
-                                              {"correct_count", one["correct"].toInt()}, {"wrong_count", one["wrong"].toInt()}, {"blank_count", one["blank"].toInt()}});
+            // Question by question (an imported exam), each topic gets its own
+            // answers; what has no topic stays with the subject.
+            int c = one["correct"].toInt(), w = one["wrong"].toInt(), b = one["blank"].toInt();
+            for (const QVariant &part : one["byTopic"].toList()) {
+                const QVariantMap t = part.toMap();
+                const int tc = qBound(0, t["correct"].toInt(), c), tw = qBound(0, t["wrong"].toInt(), w), tb = qBound(0, t["blank"].toInt(), b);
+                const bool mine = !m_db->value("SELECT 1 FROM topics WHERE id = ? AND subject_id = ?", {t["topic"], one["subject"]}).isNull();
+                if (!mine || tc + tw + tb == 0)
+                    continue;
+                m_db->insert("question_results", {{"mock_exam_id", mock}, {"subject_id", one["subject"]}, {"topic_id", t["topic"]}, {"answered_on", date},
+                                                  {"option_count", qMax(2, options)}, {"correct_count", tc}, {"wrong_count", tw}, {"blank_count", tb}});
+                c -= tc;
+                w -= tw;
+                b -= tb;
+            }
+            if (c + w + b > 0)
+                m_db->insert("question_results", {{"mock_exam_id", mock}, {"subject_id", one["subject"]}, {"answered_on", date}, {"option_count", qMax(2, options)},
+                                                  {"correct_count", c}, {"wrong_count", w}, {"blank_count", b}});
             const QVariantList weak = one["weak"].toList();
             int marked = 0;
             for (const QVariant &topic : one["topics"].toList()) {

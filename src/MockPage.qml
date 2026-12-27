@@ -136,11 +136,13 @@ Item {
                         AppText { Layout.fillWidth: true; text: page.note || qsTr("Import its result and the form fills itself."); muted: page.note === ""; small: true; wrapMode: Text.Wrap }
                     }
                     AppButton { visible: !mockReader.busy; primary: !page.answered; glyph: G.pdf; text: qsTr("Import the result"); onClicked: mockReader.choose(page.subjects) }
-                    AppButton { visible: mockReader.busy; text: qsTr("Cancel"); onClicked: mockReader.cancel() }
+                    AppButton { visible: mockReader.busy && !examImport.mine; text: qsTr("Cancel"); onClicked: mockReader.cancel() }
                 }
-                Loading { Layout.fillWidth: true; visible: running; running: mockReader.busy; kind: "mock-read"; guess: 40; name: qsTr("Claude is reading the result") }
+                Loading { Layout.fillWidth: true; visible: running; running: mockReader.busy && !examImport.mine; kind: "mock-read"; guess: 40; name: qsTr("Claude is reading the result") }
                 AppText { Layout.fillWidth: true; visible: mockReader.problem !== ""; text: mockReader.problem; color: roles.danger; small: true; wrapMode: Text.Wrap }
             }
+
+            ExamImport { id: examImport; Layout.fillWidth: true; host: page }
 
             Repeater {
                 model: page.subjects

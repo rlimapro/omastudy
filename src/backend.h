@@ -141,6 +141,7 @@ public:
 
     // --- mock exams
     Q_INVOKABLE QVariantMap mockForm(int task) const;  // 0: one out of the plan
+    Q_INVOKABLE QVariantList mockSubjectsAll() const;
     Q_INVOKABLE QString mockScore(const QVariantList &results) const;
     Q_INVOKABLE bool saveMock(const QVariantMap &form);
     Q_INVOKABLE bool removeMock(int mock);

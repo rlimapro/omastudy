@@ -42,7 +42,7 @@ void BarStatus::write(bool open) {
             const QVariantMap task = m_backend->sessionTask();
             // A countdown in Pomodoro, a stopwatch otherwise; the widget moves it on.
             out["session"] = QJsonObject{{"title", task["title"].toString()}, {"subject", task["subject"].toString()}, {"kind", task["kindName"].toString()},
-                                         {"phase", timer->phaseName()}, {"paused", timer->paused()}, {"running", timer->running()},
+                                         {"phase", timer->phaseName()}, {"paused", timer->paused()}, {"running", timer->running() || timer->resting()},
                                          {"down", timer->pomodoro()}, {"secs", timer->shownSecs()}, {"focus", timer->focusNumber()}, {"of", timer->target()}};
         }
         const RowsModel *rows = m_backend->todayRows();

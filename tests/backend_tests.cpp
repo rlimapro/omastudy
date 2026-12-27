@@ -654,7 +654,7 @@ private slots:
         QCOMPARE(boards.first().toMap()["name"].toString(), QString("FGV"));
     }
 
-    void extraQuestionsStayOutOfThePlan() {
+    void extraQuestionsAreTheTopicsPractice() {
         withPlan();
         const int task = firstOpen()["task"].toInt();
         const int topic = app->logForm(task)["topic"].toInt();
@@ -677,12 +677,15 @@ private slots:
         QCOMPARE(app->topicBank(topic)["errors"].toInt(), 6);
         QCOMPARE(app->studiedToday().size(), 1);
 
-        // With time, it counts in the hours but not as the topic's practice.
+        // On a topic's first pass they are its practice: 3 minutes a question
+        // with no time given (20 above), the time given otherwise; and they
+        // count in the hours apart from the plan's.
+        QCOMPARE(count("SELECT COALESCE(practice_done_min, 0) FROM topic_memory WHERE topic_id = " + QString::number(topic)), 60);
         QVariantMap more = app->logFormForExtra(topic);
         more["correct"] = 10;
         more["minutes"] = 40;
         QVERIFY(app->save(more));
-        QCOMPARE(count("SELECT COALESCE(practice_done_min, 0) FROM topic_memory WHERE topic_id = " + QString::number(topic)), 0);
+        QCOMPARE(count("SELECT COALESCE(practice_done_min, 0) FROM topic_memory WHERE topic_id = " + QString::number(topic)), 100);
         const QVariantList weeks = app->progress()["weeks"].toList();
         QCOMPARE(weeks.last().toMap()["extra"].toInt(), 40);
         QCOMPARE(weeks.last().toMap()["done"].toInt(), 0);

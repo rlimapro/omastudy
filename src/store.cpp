@@ -9,6 +9,7 @@
 using namespace planner;
 
 namespace {
+constexpr int ExtraMinutesEach = 3;  // a question logged with no time
 
 const QStringList phases{"normal", "final", "last", "eve", "eve"};
 
@@ -393,9 +394,10 @@ void Store::rebuild(int topic) {
         // longer speaks (T13).
         if (n > 0 && s["started_at"].toLongLong() >= levelSet)
             answer(now, n, score);
-        // Extra questions count as answers, not as the topic's practice time.
-        if (s["kind"] == "questions" && !now.memory && !s["is_extra"].toBool())
-            now.practiceMin += minutes;
+        // Questions on a topic's first pass are its practice, the ones done
+        // away from the app too; with no time given, 3 minutes each.
+        if (s["kind"] == "questions" && !now.memory)
+            now.practiceMin += s["is_extra"].toBool() && minutes == 0 ? n * ExtraMinutesEach : minutes;
         if (s["review_id"].isNull())
             continue;
         const int own = s["user_rating"].toInt(), rating = combinedRating(own, n, score);

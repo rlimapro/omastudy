@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 
 // The topic's question notebooks on another site (TecConcursos): links to
-// open them, how far through the main one is, how many wrong ones wait, and
-// the word left for next time. All optional; the plan never depends on it.
+// open them, how far through the main one is, how many wrong ones wait. All
+// optional; the plan never depends on it.
 Card {
     id: card
     property int topic: 0
@@ -59,13 +59,5 @@ Card {
             AppText { visible: text !== ""; text: (card.bank.totalOn || "") !== "" ? qsTr("as of %1").arg(card.bank.totalOn) : ""; muted: true; small: true }
             AppText { visible: card.bank.over || false; text: qsTr("more done than it has: check the number"); color: roles.danger; small: true }
         }
-    }
-    AppText {
-        visible: (card.bank.note || "") !== ""
-        Layout.fillWidth: true
-        text: qsTr("Note of %1: %2").arg(card.bank.noteOn || "").arg(card.bank.note || "")
-        muted: true
-        small: true
-        wrapMode: Text.Wrap
     }
 }

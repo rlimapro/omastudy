@@ -100,8 +100,13 @@ public:
     Q_INVOKABLE QVariantMap logForm(int task);
     Q_INVOKABLE QVariantMap logFormForTopic(int topic);
     Q_INVOKABLE QVariantMap logFormForExtra(int topic);
+    Q_INVOKABLE bool setTopicNote(int topic, const QString &text);
+    // Theory again after the topic moved on: 1 to 3 focuses, 0 calls it off.
+    Q_INVOKABLE bool askTheory(int topic, int focuses, const QString &why);
     // The plan's topics studied today, for the extra questions.
     Q_INVOKABLE QVariantList studiedToday() const;
+    // Right answers of each topic of a subject, the weakest first.
+    Q_INVOKABLE QVariantList topicAnswers(int subject) const;
     Q_INVOKABLE QVariantMap logFormForSession(int session);
     // "none", or the rating suggested by the answers: 0 when none is, so the user must choose.
     Q_INVOKABLE QVariantMap ratingFor(const QVariantMap &form) const;

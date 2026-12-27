@@ -42,8 +42,14 @@ QString Backend::reason(const QString &code, const QVariantMap &args) const {
         text = tr("Continues what you started");
     else if (code == "reinforce")
         text = tr("Back to theory after three hard reviews");
-    else if (code == "fix")
-        text = tr("Practice what you just learned");
+    else if (code == "asked")
+        text = tr("The theory you asked for");
+    else if (code == "fix") {
+        // Planned behind the topic's last theory focus: it waits for the
+        // user to say the theory is over.
+        const int index = m_loaded.topicIndex.value(args["topic"].toInt(), -1);
+        text = index >= 0 && !m_loaded.state.topics[index].theoryDone ? tr("Once the theory is over") : tr("Practice what you just learned");
+    }
     else if (code == "known")
         text = tr("You know this well: straight to questions");
     else if (code == "practice")
@@ -67,7 +73,7 @@ QString Backend::reason(const QString &code, const QVariantMap &args) const {
 
 QString Backend::statusName(const Topic &topic) const {
     if (topic.reinforceMin > 0)
-        return tr("back to theory");
+        return topic.failStreak >= 3 ? tr("back to theory") : tr("theory asked");
     switch (status(topic)) {
     case Status::New: return tr("not seen");
     case Status::Studying: return tr("studying");
@@ -709,10 +715,10 @@ void Backend::buildProgress() {
 
     // How much is right, by subject, and what is weakest among what was seen.
     QVariantList right, weak, mocks;
-    for (const Row &row : m_db->rows("SELECT s.name, SUM(q.correct_count) AS c, SUM(q.correct_count + q.wrong_count + q.blank_count) AS n FROM question_results q "
+    for (const Row &row : m_db->rows("SELECT s.id, s.name, SUM(q.correct_count) AS c, SUM(q.correct_count + q.wrong_count + q.blank_count) AS n FROM question_results q "
                                      "JOIN subjects s ON s.id = q.subject_id GROUP BY s.id ORDER BY n DESC")) {
         const int n = row["n"].toInt(), c = row["c"].toInt();
-        right << QVariantMap{{"name", row["name"]}, {"share", double(c) / n}, {"enough", n >= 10},
+        right << QVariantMap{{"subject", row["id"]}, {"name", row["name"]}, {"share", double(c) / n}, {"enough", n >= 10},
                              {"text", n >= 10 ? tr("%1% of %2").arg(qRound(100. * c / n)).arg(n) : tr("%Ln questions", "", n)}};
     }
     // This week against the one before, by subject: whether practice moves it.
@@ -1114,7 +1120,8 @@ QVariantMap Backend::topicView(int id) const {
         needs << QVariantMap{{"topic", m_loaded.state.topics[r].id}, {"name", m_loaded.topics[r].name}};
     QString ahead;
     if (t.reinforceMin > 0)
-        ahead = tr("Three reviews without recall. Reviews wait for %Ln min of theory.", "", t.reinforceMin);
+        ahead = t.failStreak >= 3 ? tr("Three reviews without recall. Reviews wait for %Ln min of theory.", "", t.reinforceMin)
+                                  : tr("Theory asked for: the reviews wait for %Ln min of it.", "", t.reinforceMin);
     else if (t.memory && t.dueOn <= todayNumber())
         ahead = tr("Review due now.");
     else if (t.memory)
@@ -1137,6 +1144,20 @@ QVariantList Backend::otherTopics(int id) const {
                                      "ORDER BY b.position, l.position"))
         if (!m_loaded.topicIndex.contains(row["id"].toInt()) && row["id"].toInt() != id)
             list << QVariantMap{{"topic", row["id"]}, {"name", row["name"]}, {"subject", row["track"]}};
+    return list;
+}
+
+QVariantList Backend::topicAnswers(int subject) const {
+    QVariantList list;
+    if (!m_db)
+        return list;
+    for (const Row &row : m_db->rows("SELECT t.id, t.name, SUM(q.correct_count) AS c, SUM(q.correct_count + q.wrong_count + q.blank_count) AS n "
+                                     "FROM question_results q JOIN topics t ON t.id = q.topic_id WHERE t.subject_id = ? AND q.mock_exam_id IS NULL "
+                                     "GROUP BY t.id HAVING n > 0 ORDER BY 1.0 * c / n, n DESC", {subject})) {
+        const int n = row["n"].toInt(), c = row["c"].toInt();
+        list << QVariantMap{{"topic", row["id"]}, {"name", row["name"]}, {"share", double(c) / n}, {"enough", n >= 5},
+                            {"text", tr("%1 of %2").arg(c).arg(n)}, {"percent", QString("%1%").arg(qRound(100. * c / n))}};
+    }
     return list;
 }
 

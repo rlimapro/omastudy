@@ -28,6 +28,8 @@ Panel {
     readonly property bool practising: (form.topic || 0) > 0 && (kind === "questions" || kind === "review")
     readonly property var bank: opened && (form.topic || 0) > 0 ? backend.topicBank(form.topic) : ({})
     readonly property int again: Number(redoneWrong.text) || 0
+    // Theory may be asked for again once the topic has moved past it.
+    readonly property bool canAskHere: (form.topic || 0) > 0 && (bank.canAsk || false) && note.text.trim() !== "" && !editing && kind !== "theory"
     readonly property var need: {
         if (!opened)
             return { needed: false, suggested: 0 }
@@ -42,7 +44,7 @@ Panel {
     function result(chosen) {
         return Object.assign({}, form, { kind: kind, minutes: spent, correct: right, wrong: wrongs, blank: blanks, rating: chosen, theoryDone: finished.checked, date: date },
                              practising ? { redone: redone.text, redoneWrong: redoneWrong.text, newErrors: newErrors.text } : {},
-                             (form.topic || 0) > 0 ? { note: note.text } : {})
+                             (form.topic || 0) > 0 ? { note: note.text, askTheory: askBox.checked && canAskHere ? 1 : 0 } : {})
     }
     function openFor(values, session) {
         if (!values || !values.kind || (!values.topic && values.kind !== "mock_fix" && values.kind !== "practice"))
@@ -63,7 +65,10 @@ Panel {
         blank.text = values.blank || ""
         time.text = values.minutes || ""
         day.text = backend.dateText(values.date)
-        finished.checked = values.theoryDone || false
+        // At its planned length the theory is likely over, but only the user
+        // says so: the box comes unticked, with the question.
+        finished.checked = (values.theoryDone || false) && !values.goalReached
+        askBox.checked = false
         askQuestions = (values.correct || 0) + (values.wrong || 0) + (values.blank || 0) > 0
         rating = values.rating || 0
         touched = rating > 0
@@ -132,10 +137,38 @@ Panel {
         AppField { id: day; readonly property string iso: backend.parseDate(text); implicitWidth: Ui.px(120); placeholderText: backend.dateHint(); wrong: iso === "" || iso > backend.today.date }
     }
 
+    // The planned length is reached: is the theory over?
+    Rectangle {
+        visible: finished.visible && (panel.form.goalReached || false)
+        Layout.fillWidth: true
+        implicitHeight: goalRow.implicitHeight + Ui.px(20)
+        radius: Ui.corner
+        color: Qt.alpha(roles.kindTheory, .1)
+        border.width: 1
+        border.color: Qt.alpha(roles.kindTheory, .3)
+        RowLayout {
+            id: goalRow
+            anchors.fill: parent
+            anchors.margins: Ui.px(10)
+            anchors.leftMargin: Ui.px(12)
+            spacing: Ui.px(10)
+            Icon { glyph: G.flag; color: roles.kindTheory; size: Ui.base + 2; Layout.alignment: Qt.AlignVCenter }
+            AppText {
+                Layout.fillWidth: true
+                text: qsTr("You reached the %1 min planned for this theory. Is it over?").arg(panel.form.theoryGoal || 0)
+                font.weight: Font.DemiBold
+                wrapMode: Text.Wrap
+            }
+            HelpTip {
+                title: qsTr("Theory over?")
+                body: qsTr("The planned minutes are an estimate from the topic's weight and your level. Tick it when you have seen what you meant to: questions come next. Unticked, the topic keeps one focus of theory at a time until you say it is over.")
+            }
+        }
+    }
     AppCheck {
         id: finished
         visible: panel.kind === "lesson" || panel.kind === "theory" && !panel.form.reinforce
-        text: panel.kind === "lesson" ? (checked ? qsTr("Lesson finished: the next one comes next time") : qsTr("Lesson finished. Unchecked, it goes on next time.")) : checked ? qsTr("Theory finished: questions come next") : qsTr("Theory finished. Unchecked, the topic goes on next time.")
+        text: panel.kind === "lesson" ? (checked ? qsTr("Lesson finished: the next one comes next time") : qsTr("Lesson finished. Unchecked, it goes on next time.")) : panel.form.goalReached ? (checked ? qsTr("Yes, it is over: questions come next") : qsTr("Yes, it is over")) : checked ? qsTr("Theory finished: questions come next") : qsTr("Theory finished. Unchecked, the topic goes on next time.")
         Layout.fillWidth: true
     }
     AppText {
@@ -176,16 +209,33 @@ Panel {
         small: true
         wrapMode: Text.Wrap
     }
+    // The first rating starts the reviews: it is about the whole topic.
+    RowLayout {
+        visible: panel.need.needed && (panel.need.first || false)
+        Layout.fillWidth: true
+        spacing: Ui.px(8)
+        AppText {
+            Layout.fillWidth: true
+            text: qsTr("%1 enters the reviews: how well do you know it?").arg(panel.form.title || "")
+            font.weight: Font.DemiBold
+            wrapMode: Text.Wrap
+        }
+        HelpTip {
+            title: qsTr("Into the reviews")
+            body: qsTr("The topic has had its theory and its practice, so it now comes back in spaced reviews. Rate the whole topic as you feel it today, not only this focus: the lower, the sooner it returns. The suggestion comes from your answers.")
+        }
+    }
     FormRow {
         visible: panel.need.needed
-        label: qsTr("Recall")
+        label: panel.need.first ? qsTr("Mastery") : qsTr("Recall")
         Choice {
             id: recall
             objectName: "recall"
             Layout.fillWidth: true
             numbered: true
             label: qsTr("Recall")
-            options: [{ value: 1, text: qsTr("Forgot") }, { value: 2, text: qsTr("Hard") }, { value: 3, text: qsTr("Good") }, { value: 4, text: qsTr("Easy") }]
+            options: panel.need.first ? [{ value: 1, text: qsTr("Weak") }, { value: 2, text: qsTr("Fair") }, { value: 3, text: qsTr("Good") }, { value: 4, text: qsTr("Strong") }]
+                                      : [{ value: 1, text: qsTr("Forgot") }, { value: 2, text: qsTr("Hard") }, { value: 3, text: qsTr("Good") }, { value: 4, text: qsTr("Easy") }]
             value: panel.rating || undefined
             onPicked: v => { panel.rating = v; panel.touched = true; panel.missing = false }
         }
@@ -202,6 +252,25 @@ Panel {
         visible: (panel.form.topic || 0) > 0
         label: qsTr("Next time")
         AppField { id: note; objectName: "note"; Layout.fillWidth: true; placeholderText: qsTr("A word for when this topic comes back (optional)"); maximumLength: 300 }
+        HelpTip {
+            title: qsTr("Next time")
+            body: qsTr("Stays with the topic until you change it here or on its page. It shows the next time the topic comes on another day, or in the theory you ask for.")
+        }
+    }
+    RowLayout {
+        visible: panel.canAskHere
+        Layout.fillWidth: true
+        spacing: Ui.px(8)
+        AppCheck {
+            id: askBox
+            objectName: "askTheory"
+            Layout.fillWidth: true
+            text: qsTr("Ask for a focus of theory for this")
+        }
+        HelpTip {
+            title: qsTr("Theory again")
+            body: qsTr("For when the questions show something you want to study properly. The topic gets a focus of theory the next time its subject comes, with this note; its reviews wait until then and go on afterwards.")
+        }
     }
     FormRow {
         label: panel.extra ? qsTr("Time spent") : qsTr("Time")

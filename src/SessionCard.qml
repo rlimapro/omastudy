@@ -24,6 +24,9 @@ Rectangle {
     // question, the whole focus at most; what doesn't fit waits for next time.
     readonly property int errorsMin: Math.round((bank.errors || 0) * 2.5)
     readonly property bool errorsFill: errorsMin >= backend.settings.focus
+    // The word for next time: in the theory asked for, or on a later day than
+    // the one it was written, never in the focuses right after it.
+    readonly property bool noteShown: (bank.note || "") !== "" && (kindNow === "theory" && (bank.asked || 0) > 0 || (bank.noteIso || "") < (backend.today.date || ""))
     readonly property string state_: !timer.active ? (timer.resting ? "rest" : next ? "ready" : "none")
                                      : timer.paused ? "paused"
                                      : timer.phase === "waiting" ? (over ? "done" : "waiting") : timer.phase === "focus" ? (timer.pomodoro ? "focus" : "free") : "break"
@@ -147,7 +150,7 @@ Rectangle {
                 wrapMode: Text.Wrap
             }
             AppText {
-                visible: (card.bank.note || "") !== ""
+                visible: card.noteShown
                 Layout.fillWidth: true
                 Layout.topMargin: Ui.px(card.errorsFirst || (!card.practising && (card.bank.errors || 0) > 0) ? 2 : 8)
                 text: qsTr("Note of %1: %2").arg(card.bank.noteOn || "").arg(card.bank.note || "")

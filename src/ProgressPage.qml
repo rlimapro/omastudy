@@ -457,40 +457,140 @@ Item {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
                     spacing: Ui.px(14)
-                    SectionHead { title: qsTr("Right answers by subject") }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(8)
+                        AppText { text: qsTr("Right answers by subject"); font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                        HelpTip { body: qsTr("Share of right answers in the questions you logged, mock exams included. Click a subject to see its topics, the weakest first; a topic opens its page.") }
+                        Item { Layout.fillWidth: true }
+                    }
                     Repeater {
                         model: backend.progress.right || []
                         delegate: ColumnLayout {
                             id: rightRow
                             required property var modelData
                             readonly property int trend: modelData.trend || 0
+                            property bool open: false
+                            property var topics: []
                             Layout.fillWidth: true
                             spacing: Ui.px(6)
-                            RowLayout {
+                            Item {
                                 Layout.fillWidth: true
-                                spacing: Ui.px(8)
-                                AppText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: rightRow.modelData.name; small: true }
-                                AppText {
-                                    visible: text !== ""
-                                    text: rightRow.modelData.trendText || ""
-                                    font.pixelSize: Ui.caption
-                                    font.weight: Font.DemiBold
-                                    color: rightRow.trend > 0 ? roles.success : rightRow.trend < 0 ? roles.danger : roles.textMuted
+                                implicitHeight: subjectLine.implicitHeight + Ui.px(8)
+                                RowGround {
+                                    anchors.margins: -Ui.px(6)
+                                    onClicked: {
+                                        rightRow.open = !rightRow.open
+                                        if (rightRow.open)
+                                            rightRow.topics = backend.topicAnswers(rightRow.modelData.subject)
+                                    }
                                 }
-                                AppText { text: rightRow.modelData.text; muted: true; small: true }
+                                ColumnLayout {
+                                    id: subjectLine
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: Ui.px(6)
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Ui.px(8)
+                                        Icon {
+                                            glyph: G.chevronRight
+                                            size: Ui.base
+                                            color: roles.textMuted
+                                            rotation: rightRow.open ? 90 : 0
+                                            Behavior on rotation { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
+                                        }
+                                        AppText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: rightRow.modelData.name; small: true; font.weight: rightRow.open ? Font.DemiBold : Font.Normal }
+                                        AppText {
+                                            visible: text !== ""
+                                            text: rightRow.modelData.trendText || ""
+                                            font.pixelSize: Ui.caption
+                                            font.weight: Font.DemiBold
+                                            color: rightRow.trend > 0 ? roles.success : rightRow.trend < 0 ? roles.danger : roles.textMuted
+                                        }
+                                        AppText { text: rightRow.modelData.text; muted: true; small: true }
+                                    }
+                                    Rectangle {
+                                        visible: rightRow.modelData.enough
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: Ui.px(22)
+                                        implicitHeight: Ui.px(6)
+                                        radius: height / 2
+                                        color: Qt.alpha(roles.text, .08)
+                                        Rectangle {
+                                            visible: rightRow.modelData.share > 0
+                                            width: Math.max(parent.height, parent.width * Math.min(1, rightRow.modelData.share))
+                                            height: parent.height
+                                            radius: height / 2
+                                            color: roles.kindQuestions
+                                        }
+                                    }
+                                }
                             }
-                            Rectangle {
-                                visible: rightRow.modelData.enough
+                            // Its topics, a thin line on the left tying them to the subject.
+                            Item {
+                                visible: rightRow.open
                                 Layout.fillWidth: true
-                                implicitHeight: Ui.px(6)
-                                radius: height / 2
-                                color: Qt.alpha(roles.text, .08)
-                                Rectangle {
-                                    visible: rightRow.modelData.share > 0
-                                    width: Math.max(parent.height, parent.width * Math.min(1, rightRow.modelData.share))
-                                    height: parent.height
-                                    radius: height / 2
-                                    color: roles.kindQuestions
+                                Layout.leftMargin: Ui.px(6)
+                                implicitHeight: topicColumn.implicitHeight
+                                Rectangle { width: 2; height: parent.height; radius: 1; color: Qt.alpha(roles.kindQuestions, .3) }
+                                ColumnLayout {
+                                    id: topicColumn
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Ui.px(14)
+                                    anchors.right: parent.right
+                                    spacing: 0
+                                    AppText { visible: rightRow.topics.length === 0; text: qsTr("Only mock exams so far: no topic of its own."); muted: true; small: true }
+                                    Repeater {
+                                        model: rightRow.topics
+                                        delegate: Item {
+                                            id: topicLine
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: Ui.px(38)
+                                            RowGround { onClicked: page.app.openTopic(topicLine.modelData.topic) }
+                                            AppText {
+                                                id: topicName
+                                                anchors.left: parent.left
+                                                anchors.leftMargin: Ui.px(8)
+                                                anchors.right: topicBar.left
+                                                anchors.rightMargin: Ui.px(12)
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: topicLine.modelData.name
+                                                small: true
+                                                elide: Text.ElideRight
+                                            }
+                                            Rectangle {
+                                                id: topicBar
+                                                anchors.right: topicCount.left
+                                                anchors.rightMargin: Ui.px(10)
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: Ui.px(70)
+                                                height: Ui.px(5)
+                                                radius: height / 2
+                                                color: Qt.alpha(roles.text, .08)
+                                                Rectangle {
+                                                    width: Math.max(parent.height, parent.width * topicLine.modelData.share)
+                                                    height: parent.height
+                                                    radius: height / 2
+                                                    color: !topicLine.modelData.enough ? roles.textMuted : topicLine.modelData.share >= .8 ? roles.success : topicLine.modelData.share >= .6 ? roles.kindQuestions : roles.warning
+                                                }
+                                            }
+                                            AppText {
+                                                id: topicCount
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: Ui.px(8)
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: Ui.px(96)
+                                                horizontalAlignment: Text.AlignRight
+                                                text: topicLine.modelData.percent + " · " + topicLine.modelData.text
+                                                muted: true
+                                                small: true
+                                                font.features: { "tnum": 1 }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

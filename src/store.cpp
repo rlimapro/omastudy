@@ -291,7 +291,7 @@ QString Store::relevant(const QString &topic, bool keepGoal) {
 
 void Store::rebuild(int topic) {
     const Row info = m_db.row(
-        "SELECT t.size, t.initial_level, t.level_set_at, t.theory_done_on, s.initial_level AS subject_level, "
+        "SELECT t.size, t.initial_level, t.level_set_at, t.theory_done_on, t.theory_ask_min, t.theory_ask_at, s.initial_level AS subject_level, "
         "s.level_set_at AS subject_set_at FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = ?", {topic});
     const bool own = !info["initial_level"].isNull();
     const int level = (own ? info["initial_level"] : info["subject_level"]).toInt();
@@ -338,9 +338,24 @@ void Store::rebuild(int topic) {
                 now.dueOn = std::min(now.dueOn, on + m["place"].toInt());
         }
     };
+    // Theory asked for again: from that moment it is gone over like a
+    // reinforcement, and the reviews wait until it is done.
+    const int askMin = info["theory_ask_min"].toInt();
+    const qint64 askAt = info["theory_ask_at"].toLongLong();
+    bool askPending = askMin > 0;
+    auto ask = [&] {
+        if (!askPending)
+            return;
+        askPending = false;
+        now.reinforceMin = std::max(0, now.reinforceMin) + askMin;
+        if (now.memory)
+            now.dueOn = NoDay;
+    };
     for (const Row &s : sessions) {
         const Day on = day(s["study_on"]);
         mocksBefore(on);
+        if (askPending && s["started_at"].toLongLong() >= askAt)
+            ask();
         const int minutes = int(std::lround(s["focus_secs"].toInt() / 60.0));
         const int n = s["correct_count"].toInt() + s["wrong_count"].toInt() + s["blank_count"].toInt();
         const double score = n ? netScore(s["correct_count"].toInt(), s["wrong_count"].toInt(), s["blank_count"].toInt(),
@@ -384,6 +399,7 @@ void Store::rebuild(int topic) {
                          {"stability", now.memory->stability}, {"difficulty", now.memory->difficulty}});
     }
 
+    ask();
     mocksBefore(std::numeric_limits<Day>::max());
 
     auto date = [](Day d) { return d == NoDay ? QVariant() : QVariant(iso(d)); };

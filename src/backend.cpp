@@ -494,9 +494,11 @@ int Backend::addTask(const Task &task, Day day, int position, const State &state
         code = topic.dueOn > day ? "soon" : "due";
         args["days"] = day - topic.reviewedOn;
     } else if (task.kind == Activity::Theory) {
-        code = topic.reinforceMin > 0 ? "reinforce" : now == Status::Studying ? "continue" : task.weak ? "new_weak" : "new";
+        code = topic.reinforceMin > 0 ? (topic.failStreak >= 3 ? "reinforce" : "asked") : now == Status::Studying ? "continue" : task.weak ? "new_weak" : "new";
     } else {
         code = topic.memory ? "practice" : topic.theoryGoal == 0 ? "known" : "fix";
+        if (code == "fix")
+            args["topic"] = topic.id;
     }
     if (task.pinned)
         args["pinned"] = true;
@@ -770,14 +772,14 @@ void Backend::discardSession() {
 // --- logging
 
 QVariantMap Backend::formFor(int topicId, const QString &kind) const {
-    const Row topic = m_db->row("SELECT t.name, t.theory_done_on, s.name AS subject, m.theory_done_min, m.practice_done_min, "
+    const Row topic = m_db->row("SELECT t.name, t.theory_done_on, t.note, s.name AS subject, m.theory_done_min, m.practice_done_min, "
                                 "m.reinforce_min, m.stability, m.last_reviewed_on FROM topics t JOIN subjects s ON s.id = t.subject_id "
                                 "LEFT JOIN topic_memory m ON m.topic_id = t.id WHERE t.id = ?", {topicId});
     const bool mock = !topicId;
     return {{"task", 0}, {"session", 0}, {"topic", topicId}, {"title", mock ? kindName(kind) : topic["name"]}, {"subject", topic["subject"]},
             {"kind", kind}, {"kindName", kindName(kind)}, {"date", openDate().toString(Qt::ISODate)}, {"minutes", 0},
             {"secs", 0}, {"correct", 0}, {"wrong", 0}, {"blank", 0}, {"rating", 0},
-            {"reinforce", topic["reinforce_min"].toInt()}, {"theoryDone", kind == "lesson"}, {"manual", true}};
+            {"reinforce", topic["reinforce_min"].toInt()}, {"theoryDone", kind == "lesson"}, {"manual", true}, {"note", topic["note"].toString()}};
 }
 
 QVariantMap Backend::logForm(int id) {
@@ -803,7 +805,11 @@ QVariantMap Backend::logForm(int id) {
     if (topic >= 0) {
         const Topic &t = m_loaded.state.topics[topic];
         const int goal = m_loaded.state.depth.value(topic, Depth::Complete) == Depth::Essential ? qMin(25, t.theoryGoal) : t.theoryGoal;
+        // Reaching the goal makes it likely over; the window asks rather
+        // than ticks it (goalReached), so only the user says so.
         form["theoryDone"] = t.theoryDone || t.theoryMin + form["minutes"].toInt() >= goal;
+        form["theoryGoal"] = goal;
+        form["goalReached"] = !t.theoryDone && goal > 0 && t.theoryMin + form["minutes"].toInt() >= goal;
     }
     return form;
 }
@@ -966,7 +972,9 @@ QVariantMap Backend::ratingFor(const QVariantMap &form) const {
                 return none;
         }
     }
-    return {{"needed", true}, {"suggested", suggested}};
+    // The first one starts the reviews: it rates the topic, not the session.
+    const int index = m_loaded.topicIndex.value(topic, -1);
+    return {{"needed", true}, {"suggested", suggested}, {"first", index >= 0 && !m_loaded.state.topics[index].memory}};
 }
 
 bool Backend::save(const QVariantMap &form) {
@@ -1079,6 +1087,14 @@ bool Backend::save(const QVariantMap &form) {
         auto count = [&](const char *key) { const QVariant v = form.value(key); return v.isNull() || v.toString().isEmpty() || v.toInt() < 0 ? QVariant() : QVariant(v.toInt()); };
         if (form.contains("redone") || form.contains("newErrors") || form.contains("note")) {
             const QVariant redone = count("redone"), again = count("redoneWrong");
+            // The topic keeps the word for next time, as the new log leaves it.
+            if (!sessionId && topic && form.contains("note")) {
+                const QString word = form["note"].toString().trimmed();
+                if (word != m_db->value("SELECT COALESCE(note, '') FROM topics WHERE id = ?", {topic}).toString())
+                    m_db->run("UPDATE topics SET note = ?, note_on = ? WHERE id = ?", {word.isEmpty() ? QVariant() : QVariant(word), word.isEmpty() ? QVariant() : QVariant(date), topic});
+            }
+            if (topic && form["askTheory"].toInt() > 0)
+                m_db->run("UPDATE topics SET theory_ask_min = ?, theory_ask_at = ? WHERE id = ?", {form["askTheory"].toInt() * m_settings.study.focusMin, m_clock->secs() + 1, topic});
             m_db->update("sessions", session, {{"redone", redone}, {"redone_wrong", redone.isNull() || again.isNull() ? QVariant() : QVariant(qMin(again.toInt(), redone.toInt()))},
                                                {"new_errors", count("newErrors")}, {"note", form["note"].toString().trimmed().isEmpty() ? QVariant() : QVariant(form["note"].toString().trimmed())}});
         }
@@ -2162,12 +2178,12 @@ bool Backend::restoreBackup(const QString &name) {
 QVariantMap Backend::topicBank(int topic) const {
     if (!m_db || !topic)
         return {};
-    const Row t = m_db->row("SELECT bank_link, bank_errors_link, bank_total, bank_total_on FROM topics WHERE id = ?", {topic});
+    const Row t = m_db->row("SELECT t.bank_link, t.bank_errors_link, t.bank_total, t.bank_total_on, t.note, t.note_on, t.theory_done_on, t.theory_ask_min, "
+                            "m.reinforce_min, m.fail_streak, m.stability FROM topics t LEFT JOIN topic_memory m ON m.topic_id = t.id WHERE t.id = ?", {topic});
     const Row q = m_db->row("SELECT COALESCE(SUM(q.correct_count + q.wrong_count + q.blank_count), 0) AS n, COALESCE(SUM(s.redone), 0) AS redone, "
                             "COALESCE(SUM(s.redone - COALESCE(s.redone_wrong, 0)), 0) AS cleared, COALESCE(SUM(s.new_errors), 0) AS added, "
                             "COALESCE(SUM(CASE WHEN q.session_id IS NOT NULL THEN s.focus_secs END), 0) AS secs "
                             "FROM sessions s LEFT JOIN question_results q ON q.session_id = s.id WHERE s.topic_id = ?", {topic});
-    const Row note = m_db->row("SELECT note, study_on FROM sessions WHERE topic_id = ? ORDER BY study_on DESC, started_at DESC LIMIT 1", {topic});
     const int total = t["bank_total"].toInt(), done = qMax(0, q["n"].toInt() - q["redone"].toInt());
     const int errors = qMax(0, q["added"].toInt() - q["cleared"].toInt());
     const double focusSecs = m_settings.study.focusMin * 60.0;
@@ -2184,8 +2200,34 @@ QVariantMap Backend::topicBank(int topic) const {
     return {{"link", t["bank_link"].toString()}, {"errorsLink", t["bank_errors_link"].toString()}, {"total", total},
             {"totalOn", t["bank_total_on"].isNull() ? QString() : QLocale().toString(QDate::fromString(t["bank_total_on"].toString(), Qt::ISODate), tr("MMM d"))},
             {"done", done}, {"errors", errors}, {"perFocus", perFocus}, {"progress", progress}, {"over", total && done > total},
-            {"note", note["note"].toString()},
-            {"noteOn", note["note"].isNull() ? QString() : QLocale().toString(QDate::fromString(note["study_on"].toString(), Qt::ISODate), tr("MMM d"))}};
+            {"note", t["note"].toString()}, {"noteIso", t["note_on"].toString()},
+            {"noteOn", t["note"].isNull() ? QString() : QLocale().toString(QDate::fromString(t["note_on"].toString(), Qt::ISODate), tr("MMM d"))},
+            // Theory may be asked for once the topic has moved past it.
+            {"canAsk", !t["theory_done_on"].isNull() || !t["stability"].isNull()},
+            {"asked", t["theory_ask_min"].toInt() > 0 && t["fail_streak"].toInt() < 3 ? t["reinforce_min"].toInt() : 0}};
+}
+
+bool Backend::setTopicNote(int topic, const QString &text) {
+    if (!m_db || !topic)
+        return false;
+    const QString word = text.simplified().left(300);
+    return perform(tr("change the note"), [&] {
+        m_db->run("UPDATE topics SET note = ?, note_on = ? WHERE id = ?",
+                  {word.isEmpty() ? QVariant() : QVariant(word), word.isEmpty() ? QVariant() : QVariant(openDate().toString(Qt::ISODate)), topic});
+    });
+}
+
+bool Backend::askTheory(int topic, int focuses, const QString &why) {
+    if (!m_db || !topic || focuses < 0 || focuses > 3)
+        return false;
+    const QString word = why.simplified().left(300);
+    return perform(focuses ? tr("ask for theory") : tr("call off the theory"), [&] {
+        m_db->run("UPDATE topics SET theory_ask_min = ?, theory_ask_at = ? WHERE id = ?",
+                  {focuses ? QVariant(focuses * m_settings.study.focusMin) : QVariant(), focuses ? QVariant(m_clock->secs()) : QVariant(), topic});
+        if (focuses && !word.isEmpty())
+            m_db->run("UPDATE topics SET note = ?, note_on = ? WHERE id = ?", {word, openDate().toString(Qt::ISODate), topic});
+        m_store->rebuild(topic);
+    }, focuses ? tr("Asked: %Ln focuses of theory, the next time the subject comes.", "", focuses) : tr("Theory called off."));
 }
 
 bool Backend::setTopicBank(int topic, const QString &link, const QString &errorsLink, int total) {

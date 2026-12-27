@@ -272,7 +272,7 @@ private slots:
         bank = app->topicBank(topic);
         QCOMPARE(bank["errors"].toInt(), 9);
         QCOMPARE(bank["done"].toInt(), 60);
-        QCOMPARE(bank["note"].toString(), QString());  // the last time left none
+        QCOMPARE(bank["note"].toString(), QString("Revisar crase"));  // kept with the topic until changed
         const int session = count("SELECT MAX(id) FROM sessions");
         QCOMPARE(app->logFormForSession(session)["redoneWrong"].toInt(), 3);
 
@@ -334,10 +334,37 @@ private slots:
         QCOMPARE(kinds(), QStringList({"theory", "questions"}));
         const int theory = count("SELECT id FROM tasks WHERE status = 'planned' AND kind = 'theory' AND topic_id = " + QString::number(topic));
         QVariantMap last = app->logForm(theory);
-        QVERIFY(last["theoryDone"].toBool());  // the goal is reached: ticked
+        QVERIFY(last["goalReached"].toBool());  // the goal is reached: the window asks
         last["theoryDone"] = false;            // not over after all
         QVERIFY(app->save(last));
         QCOMPARE(kinds(), QStringList({"theory"}));
+    }
+    void theoryAskedForAgain() {
+        withPlan();
+        const int topic = app->logForm(firstOpen("theory")["task"].toInt())["topic"].toInt();
+        QVERIFY(!app->topicBank(topic)["canAsk"].toBool());  // still in its theory
+        QVariantMap form = app->logFormForTopic(topic);
+        form["kind"] = "theory";
+        form["minutes"] = 30;
+        form["theoryDone"] = true;
+        QVERIFY(app->save(form));
+        QVERIFY(app->topicBank(topic)["canAsk"].toBool());
+        QVERIFY(app->askTheory(topic, 2, " dupla grafia "));
+        QCOMPARE(app->topicBank(topic)["asked"].toInt(), 50);
+        QCOMPARE(app->topicBank(topic)["note"].toString(), QString("dupla grafia"));
+        QCOMPARE(app->topicView(topic)["status"].toString(), QString("theory asked"));
+        QVERIFY(app->setTopicNote(topic, "plural dos compostos"));
+        QCOMPARE(app->topicBank(topic)["note"].toString(), QString("plural dos compostos"));
+        // Doing it, after asking, clears the request.
+        clock->advance(2 * 3600);
+        QVariantMap more = app->logFormForTopic(topic);
+        more["kind"] = "theory";
+        more["minutes"] = 50;
+        QVERIFY(app->save(more));
+        QCOMPARE(app->topicBank(topic)["asked"].toInt(), 0);
+        QVERIFY(app->askTheory(topic, 1, ""));
+        QVERIFY(app->askTheory(topic, 0, ""));  // called off
+        QCOMPARE(app->topicBank(topic)["asked"].toInt(), 0);
     }
     void fiveMoreMinutesForThisFocusOnly() {
         withPlan();

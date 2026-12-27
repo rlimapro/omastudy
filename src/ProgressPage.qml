@@ -450,6 +450,12 @@ Item {
                         AppText { Layout.alignment: Qt.AlignBaseline; text: qsTr("of %1").arg(estimate.e.most || ""); muted: true }
                     }
                     Meter { visible: estimate.known; share: estimate.e.share || 0 }
+                    RowLayout {
+                        visible: estimate.known && (estimate.e.range || "") !== ""
+                        spacing: Ui.px(4)
+                        AppText { text: estimate.e.range || ""; small: true; font.weight: Font.DemiBold }
+                        HelpTip { title: qsTr("Score range"); body: qsTr("The low end is what you would score if each subject went as badly as its recent answers still allow. Subjects you haven't practised count as guessed: a fifth of the points with five options, nothing where wrong answers cost points.") }
+                    }
                     AppText { Layout.fillWidth: true; visible: text !== ""; text: estimate.known ? estimate.e.text || "" : qsTr("Practise each subject a little to see your estimated score"); muted: true; small: true; wrapMode: Text.Wrap }
                 }
                 Card {

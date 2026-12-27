@@ -51,6 +51,7 @@ Item {
 
         PageHead { visible: !Ui.low; eyebrow: qsTr("Today"); title: backend.today.title || ""; subtitle: list.count > 0 ? backend.today.summary || "" : "" }
         SessionCard { app: page.app; Layout.fillWidth: true }
+        NoticeCard { Layout.fillWidth: true }
 
         RowLayout {
             Layout.fillWidth: true

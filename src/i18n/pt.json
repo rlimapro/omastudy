@@ -202,6 +202,16 @@
     "many": "%Ln erros",
     "other": "%Ln erros"
   },
+  "%Ln new subjects": {
+    "one": "%Ln nova disciplina",
+    "many": "%Ln novas disciplinas",
+    "other": "%Ln novas disciplinas"
+  },
+  "%Ln new topics": {
+    "one": "%Ln assunto novo",
+    "many": "%Ln assuntos novos",
+    "other": "%Ln assuntos novos"
+  },
   "%Ln pages": {
     "one": "%Ln página",
     "many": "%Ln páginas",
@@ -262,6 +272,11 @@
     "many": "%Ln disciplinas",
     "other": "%Ln disciplinas"
   },
+  "%Ln subjects left the plan": {
+    "one": "%Ln disciplina saiu do plano",
+    "many": "%Ln disciplinas saíram do plano",
+    "other": "%Ln disciplinas saíram do plano"
+  },
   "%Ln to go": {
     "one": "falta %Ln",
     "many": "faltam %Ln",
@@ -276,6 +291,11 @@
     "one": "%Ln assunto encontrado nos seus PDFs.",
     "many": "%Ln assuntos encontrados nos seus PDFs.",
     "other": "%Ln assuntos encontrados nos seus PDFs."
+  },
+  "%Ln topics left the plan": {
+    "one": "%Ln assunto saiu do plano",
+    "many": "%Ln assuntos saíram do plano",
+    "other": "%Ln assuntos saíram do plano"
   },
   "%Ln turns done": {
     "one": "%Ln vez feita",
@@ -341,6 +361,7 @@
   "Add one with New topic, below.": "Adicione um em Novo assunto, abaixo.",
   "Add to the plan": "Adicionar ao plano",
   "After": "Depois",
+  "After the notice": "Depois do edital",
   "After today": "Depois de hoje",
   "All checked": "Tudo verificado",
   "All done": "Tudo feito",
@@ -364,7 +385,7 @@
   },
   "At %1 new topics a week, all of it seen by %2.": "No ritmo de %1 assuntos novos por semana, tudo visto até %2.",
   "At your rate of the last 30 days, with the exam's points and penalty.": "No seu ritmo dos últimos 30 dias, com os pontos e o desconto da prova.",
-  "At your rate of the last 30 days. Not practised enough yet: %1.": "No seu ritmo dos últimos 30 dias. Ainda sem questões bastantes: %1.",
+  "At your rate of the last 30 days. Counted as guessed, not practised enough yet: %1.": "No seu ritmo dos últimos 30 dias. Contadas como chute, ainda sem prática suficiente: %1.",
   "Attach mistakes": "Anexar erros",
   "Attach questions": "Anexar questões",
   "Attach questions you got wrong": "Anexar questões que você errou",
@@ -388,6 +409,7 @@
     "many": "Recorde: %Ln dias",
     "other": "Recorde: %Ln dias"
   },
+  "Between %1 and %2": "Entre %1 e %2",
   "Board": "Banca",
   "Break": "Intervalo",
   "Break over": "Fim do intervalo",
@@ -529,6 +551,7 @@
   "Every 7 days in a row earns a freeze, up to 2; a missed day spends one instead of your streak.": "A cada 7 dias seguidos você ganha um bloqueio, até 2; um dia perdido gasta um em vez da sua ofensiva.",
   "Every PDF was already checked. Add one to the folders and check again.": "Todos os PDFs já foram verificados. Ponha um novo nas pastas e verifique de novo.",
   "Every topic has been seen.": "Todos os assuntos já foram vistos.",
+  "Everything fits before the final stretch.": "Tudo cabe antes da reta final.",
   "Everything fits.": "Cabe tudo.",
   "Everything fits: %Ln topics in full.": {
     "one": "Cabe tudo: %Ln assunto completo.",
@@ -590,6 +613,7 @@
   "Free": "Livre",
   "Free timer": "Cronômetro livre",
   "Freezes": "Bloqueios",
+  "From the notice on, mock exams are weekly and the final stretch is a fifth of the time left. What the notice brought and you haven't seen yet gets more turns, and the firm subjects keep a few. What doesn't fit is left out, the lightest first; the heaviest of it may still come in short in the final stretch.": "A partir do edital, os simulados ficam semanais e a reta final é um quinto do tempo que resta. O que o edital trouxe e você ainda não viu ganha mais vezes no ciclo, e as disciplinas firmes mantêm algumas. O que não couber fica de fora, o mais leve primeiro; o mais pesado ainda pode entrar curto na reta final.",
   "Full circle": "Volta completa",
   "Full week": "Semana cheia",
   "Give up": "Desistir",
@@ -649,6 +673,7 @@
   "Is this your role?": "Este é o seu cargo?",
   "It can't be pinned before tomorrow.": "Só é possível fixar a partir de amanhã.",
   "It counts from tomorrow, in this same cycle. For today, Ctrl+R in Today.": "Vale a partir de amanhã, neste mesmo ciclo. Para hoje, use Ctrl+R em Hoje.",
+  "It doesn't all fit: %1 focuses needed, about %2 available before the final stretch.": "Não cabe tudo: são %1 focos necessários e cerca de %2 disponíveis antes da reta final.",
   "It is already in today.": "Já está em Hoje.",
   "It is being marked. You can leave this screen.": "Está sendo corrigida. Você pode sair desta tela.",
   "It is being written": "Está sendo escrito",
@@ -681,6 +706,7 @@
   "Leave 10 notes for next time.": "Deixe 10 recados para a próxima vez.",
   "Leave this out": "Deixar de fora",
   "Leaves the plan": "Sai do plano",
+  "Left out for now, the lightest first: %1.": "Fora por enquanto, o mais leve primeiro: %1.",
   "Left out of the reading": "Ficou de fora da leitura",
   "Length": "Duração",
   "Less": "Menos",
@@ -974,6 +1000,7 @@
   "Saved.": "Salvo.",
   "Saved. A new cycle starts tomorrow; your progress stays.": "Salvo. Começa uma nova volta a partir de amanhã; seu progresso não muda.",
   "Schedule": "Trilha",
+  "Score range": "Faixa da nota",
   "Search the PDFs of your folders": "Procurar nos PDFs das suas pastas",
   "Search, or type the role as the syllabus names it": "Busque, ou digite o cargo como o edital o chama",
   "See every topic of one subject.": "Veja todos os assuntos de uma disciplina.",
@@ -1107,12 +1134,14 @@
   "The focus is “%1” again.": "O foco é “%1” de novo.",
   "The heavier in the exam first": "Primeiro o que pesa mais na prova",
   "The import isn't being saved: %1": "A importação não está sendo salva: %1",
+  "The low end is what you would score if each subject went as badly as its recent answers still allow. Subjects you haven't practised count as guessed: a fifth of the points with five options, nothing where wrong answers cost points.": "O mínimo é o que você faria se cada disciplina fosse tão mal quanto seus acertos recentes ainda permitem. Disciplinas sem prática contam como chute: um quinto dos pontos com cinco alternativas, nada quando o erro desconta pontos.",
   "The most of a normal day reviews can take.": "O máximo de um dia normal que as revisões podem ocupar.",
   "The name of the topic and what is chosen here go to Claude, through your own plan, and use part of its limit. The result comes without a source, so check what matters.": "O nome do assunto e o que você escolher aqui vão para o Claude, pelo seu próprio plano, e usam parte do limite. O resultado vem sem fonte, então confira o que for importante.",
   "The name, dates and board of the plan are asked once, when it is made.": "O nome, as datas e a banca do plano são pedidos uma vez só, quando ele é criado.",
   "The new summary takes the place of the one there is.": "O novo resumo substitui o atual.",
   "The next focus is waiting": "O próximo foco está esperando",
   "The notice couldn't be read": "Não foi possível ler o edital",
+  "The notice is out": "O edital saiu",
   "The notice is read: check its syllabus": "Edital lido: confira as disciplinas",
   "The notice is read: choose your role": "Edital lido: escolha o seu cargo",
   "The notice, or an amendment to it": "O edital, ou uma retificação dele",
@@ -1132,6 +1161,7 @@
   "The subject's turn in the cycle": "Vez da disciplina na volta",
   "The subjects and topics of the exam show up here, once you import its notice or write them.": "As disciplinas e os assuntos da prova aparecem aqui quando você importar o edital ou escrevê-los.",
   "The syllabus couldn't be read": "Não foi possível ler o edital",
+  "The syllabus didn't change.": "O conteúdo programático não mudou.",
   "The syllabus doesn't say how mistakes count, so this is the app's own rule.": "O edital não diz como os erros descontam, então este é o critério padrão do app.",
   "The syllabus is ready to check": "O edital está pronto para conferir",
   "The task you leave comes first on your next day.": "A tarefa que você deixa volta no começo do próximo dia.",
@@ -1451,6 +1481,7 @@
   "nothing logged": "nada registrado",
   "nothing planned": "nada previsto",
   "nothing to change": "nada a mudar",
+  "notice": "edital",
   "of %1": "de %1",
   "of %1, estimated": "de %1, nota estimada",
   "of focus": "de foco",
@@ -1472,6 +1503,7 @@
   "plan today again": "replanejar hoje",
   "points": "pontos",
   "points taken off": "pontos descontados",
+  "post-notice": "pós-edital",
   "postpone": "adiar",
   "pre-notice": "pré-edital",
   "published": "publicado",

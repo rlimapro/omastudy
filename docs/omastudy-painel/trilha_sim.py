@@ -75,7 +75,7 @@ def fase(e,d):
     f=e.prova-d
     if f<=0: return 'fim'
     if f==1: return 'vespera'
-    reta=min(21,int(.25*(e.prova-e.ini)))
+    reta=min(21,max(7,int(.2*(e.prova-e.ini))) if e.prova-e.ini>=28 else int(.25*(e.prova-e.ini)))  # um quinto do tempo com a prova conhecida, uma semana ao menos
     return 'ultima' if f<=min(7,reta) else 'final' if f<=reta else 'normal'
 def media_dom(e,x): return sum(dom(t)*t.peso for t in e.pd[x])/sum(t.peso for t in e.pd[x])
 def fraca(e,x): return e.niv[x]<=2 and media_dom(e,x)<.66      # nota 0 a 2, ate a faixa alta
@@ -86,7 +86,7 @@ def custo(t,prof):                                              # focos que falt
     return arr(mt-t.teo)+max(1 if t.fix<mq else 0,arr(mq-t.fix))
 def capacidade(e,d):
     """focos de conteudo entre d e o inicio da reta final"""
-    ini=max(d,e.ini); reta=min(21,int(.25*(e.prova-e.ini))); C=0; s=e.ult_sim
+    ini=max(d,e.ini); reta=min(21,max(7,int(.2*(e.prova-e.ini))) if e.prova-e.ini>=28 else int(.25*(e.prova-e.ini))); C=0; s=e.ult_sim
     for k in range(ini,e.prova-reta):
         if TIPO[k%7]=='L': continue
         c=focos(e.cap.get(k,CAP[k%7]))
@@ -130,8 +130,12 @@ def atividade(e,d,x,usados,fs):
     """proxima atividade da disciplina: (tipo, topico, focos)"""
     tt=e.pd[x]
     ab=[t for t in tt if t.S is None and estado(t)=='estudo']
-    if not ab and fs=='normal':
-        ab=sorted([t for t in tt if estado(t)=='novo' and e.prof[t.id]!='fora' and liberado(e,t)],key=lambda t:(-prio(t,d),t.i))[:1]
+    tarde=fs=='final' and e.prova-d>5   # na reta final, só o terço mais pesado dos não vistos, até 5 dias antes
+    if not ab and (fs=='normal' or tarde):
+        if tarde:
+            pp=sorted([t.peso for t in e.ts if estado(t)=='novo' and t.peso>0],reverse=True)
+            corte=pp[(len(pp)-1)//3] if pp else 1e9
+        ab=sorted([t for t in tt if estado(t)=='novo' and (tarde or e.prof[t.id]!='fora') and (not tarde or t.peso>=corte) and liberado(e,t)],key=lambda t:(-prio(t,d),t.i))[:1]
     lim=1 if faixa(media_dom(e,x))=='baixa' else 2
     for t in tt:
         if t.ref>0 and t.id not in usados: return ('teoria',t,min(lim,arr(t.ref)))
@@ -144,7 +148,7 @@ def atividade(e,d,x,usados,fs):
     if cand:
         t=max(cand,key=lambda t:(prio(t,d),-t.i)); return ('questoes',t,lim)
     return None
-def metas(e,t): return (min(t.mt,EXPRESSO[0]),min(t.mq,EXPRESSO[1])) if e.prof[t.id]=='expressa' else (t.mt,t.mq)
+def metas(e,t): return (min(t.mt,EXPRESSO[0]),min(t.mq,EXPRESSO[1])) if e.prof[t.id] in ('expressa','fora') else (t.mt,t.mq)
 def repoe(e,d):
     """garante fila para o dia; chamada uma vez, na abertura do dia"""
     fs=fase(e,d)
@@ -188,9 +192,23 @@ def monta(e,d):
     teto=TETO_REV_FINAL if fs!='normal' else TETO_REV
     if len(venc)>ACUMULO*porf*max(1,int(Cd*teto)): teto=max(teto,TETO_REV_CHEIO)
     if tipo=='L': teto=1
-    nf=min(C,max(1,int(Cd*teto)),math.ceil(len(venc)/porf)); rv=venc[:nf*porf]
-    if len(rv)<nf*porf:
-        rv+=sorted([t for t in e.ts if vale(t) and d<t.due<=d+2 and t.rev<d-1],key=lambda t:(t.due,t.id))[:nf*porf-len(rv)]
+    # varredura das 3 últimas semanas: quem não foi revisto nelas, ou estaria fraco na prova
+    varr=[]
+    if e.prova and fs!='vespera' and tipo!='L' and 3<=e.prova-d<=21:
+        varr=sorted([t for t in e.ts if t.S is not None and t.ref<=0 and t.peso>0 and t not in venc and t.rev!=d
+                     and (t.rev<e.prova-21 or R_(e.prova-t.rev,.7*t.S)<.9)],key=lambda t:(R_(e.prova-t.rev,.7*t.S),t.id))
+    breve=sorted([t for t in e.ts if vale(t) and d<t.due<=d+2 and t.rev<d-1],key=lambda t:(t.due,t.id))
+    nf=min(C,max(1,int(Cd*teto)),math.ceil((len(venc)+len(varr))/porf)); vagas=nf*porf
+    # nenhuma disciplina passa de 35% das revisões do dia (45% se tem revisão atrasada); as outras esperam
+    discs={t.d for t in venc+breve+varr}; pega=Counter(); rv=[]
+    def cabe(t):
+        if len(discs)<2: return True
+        atras=any(o.d==t.d and d-o.due>ACUMULO for o in venc)
+        return pega[t.d]<max(1,math.ceil(vagas*(.45 if atras else .35)))
+    for lista in (venc,breve,varr):
+        for t in lista:
+            if len(rv)<vagas and t not in rv and cabe(t): rv.append(t); pega[t.d]+=1
+    nf=min(nf,math.ceil(len(rv)/porf)) if rv else 0
     for t in rv: plano.append(('revisao',t,nf/len(rv)))
     C-=nf; usados={t.id for t in rv}
     if tipo=='L': return plano
@@ -239,7 +257,7 @@ def registra(e,d,a,n,q,auto,feito=1):
     if tipo=='teoria':
         if t.ref>0:
             t.ref-=m
-            if t.ref<=0: t.ref=0; t.falhas=0; t.due=d+1
+            if t.ref<=0: t.ref=0; t.falhas=0; t.reforcado=d; t.due=d+1
         else: t.teo+=m
         return
     if n: novo_resultado(t,n,q)
@@ -250,9 +268,20 @@ def registra(e,d,a,n,q,auto,feito=1):
     if t.rev==d: return
     g=nota(auto,n,q); t.S,t.D=fsrs(t.S,t.D,0 if t.rev is None else d-t.rev,g); t.rev=d
     t.due=d+intervalo(t.S)
-    if e.prova and e.prova>d: t.due=d+min(intervalo(t.S),max(1,(e.prova-d)//2))  # nunca além de metade do tempo até a prova
-    t.falhas=t.falhas+2 if g==1 else t.falhas+1 if g==2 else 0  # "errei" pesa 2, "difícil" 1
-    if t.falhas>=FALHAS: t.ref=REFORCO; t.due=None
+    if e.prova and e.prova>d:  # metade do tempo até a prova; quem será lembrado nela espera até 3 semanas ou a metade
+        meio=max(1,(e.prova-d)//2)
+        t.due=d+min(intervalo(t.S),max(21,meio) if R_(e.prova-d,.7*t.S)>=.9 else meio)
+    # "errei" pesa 2; "difícil" 1, a menos que o score tenha subido; reforço no máximo a cada 14 dias
+    ant=getattr(t,'ult_q',None); subiu=n>=5 and ant is not None and q>ant+.05
+    rec=getattr(t,'rec',[])
+    if n>=5: t.ult_q=q; rec=(rec+[q])[-3:]
+    t.rec=rec
+    t.falhas=t.falhas+(1 if subiu else 2) if g==1 else t.falhas+(0 if subiu else 1) if g==2 else 0
+    baixo=len(rec)==3 and sum(rec)/3<.45 and rec[2]-rec[0]<=.1  # três scores baixos e sem subir
+    if t.falhas>=FALHAS or baixo:
+        ref=getattr(t,'reforcado',None)
+        if ref is not None and d-ref<14: t.falhas=FALHAS-1
+        else: t.ref=REFORCO; t.due=None; t.rec=[]; t.falhas=max(t.falhas,FALHAS)
 def novo_est(edital,niveis,prova=None,base=False,ini=0):
     e=Est();e.niv=niveis;e.volta=[];e.vnum=0;e.ult={};e.acoes_prot=0;e.fs_ant='';e.licao=0;e.prof={};e.ordem={x[0]:i for i,x in enumerate(edital)};e.ts=mk(edital,niveis);e.pd=defaultdict(list)
     for t in e.ts:e.pd[t.d].append(t)

@@ -212,6 +212,7 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void dismissNotice();
+    Q_INVOKABLE void dismissNoticeCard();
     Q_INVOKABLE QVariant state(const QString &key) const;  // small things the window remembers
     Q_INVOKABLE void setState(const QString &key, const QVariant &value);
     Q_INVOKABLE void shutdown();  // pauses and saves
@@ -253,6 +254,8 @@ private:
     void openDay();
     void closeDays(const QDate &last);
     void needRestart(const QString &reason);
+    void examKnown(int plan);
+    void noticeSettled();
     void restartIfNeeded();
     void reload();
     void loadState();

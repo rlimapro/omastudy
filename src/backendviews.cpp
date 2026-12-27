@@ -195,6 +195,36 @@ void Backend::buildToday() {
         summary = tr("The exam is tomorrow: only reviews, half the time.");
     m_todayView = {{"title", longDay(QDate::fromJulianDay(now))}, {"date", Store::iso(now)}, {"summary", summary}, {"kind", kind}, {"message", message},
                    {"action", action}, {"left", left}, {"planned", planned}, {"done", done}, {"doneMinutes", doneMinutes}};
+    // What the notice changed, until it is dismissed.
+    const QJsonObject told = QJsonDocument::fromJson(m_db->value("SELECT notice_summary FROM plans WHERE id = ?", {m_plan}).toString().toUtf8()).object();
+    if (told.contains("left")) {
+        auto names = [](const QJsonValue &list) {
+            QStringList out;
+            for (const QJsonValue &v : list.toArray())
+                out << v.toString();
+            return out;
+        };
+        QVariantList lines;
+        auto add = [&](const QStringList &list, const QString &label, const QString &tone) {
+            if (!list.isEmpty())
+                lines << QVariantMap{{"label", label}, {"names", QLocale().createSeparatedList(list)}, {"tone", tone}};
+        };
+        const QStringList subjectsIn = names(told["subjectsIn"]), subjectsOut = names(told["subjectsOut"]);
+        const QStringList topicsIn = names(told["topicsIn"]), topicsOut = names(told["topicsOut"]);
+        add(subjectsIn, tr("%Ln new subjects", "", subjectsIn.size()), "in");
+        add(subjectsOut, tr("%Ln subjects left the plan", "", subjectsOut.size()), "out");
+        add(topicsIn, tr("%Ln new topics", "", topicsIn.size()), "in");
+        add(topicsOut, tr("%Ln topics left the plan", "", topicsOut.size()), "out");
+        const QStringList out = names(told["left"]);
+        const bool fits = out.isEmpty();
+        m_todayView["notice"] = QVariantMap{
+            {"lines", lines},
+            {"fits", fits},
+            {"fitText", fits ? tr("Everything fits before the final stretch.")
+                             : tr("It doesn't all fit: %1 focuses needed, about %2 available before the final stretch.").arg(told["needed"].toInt()).arg(told["capacity"].toInt())},
+            {"left", fits ? QString() : tr("Left out for now, the lightest first: %1.").arg(QLocale().createSeparatedList(out))},
+            {"same", lines.isEmpty()}};
+    }
 }
 
 void Backend::buildCycle() {
@@ -383,8 +413,8 @@ void Backend::buildCycle() {
         m_planView["daysLeft"] = std::max(0, left);
         m_planView["elapsed"] = state.exam > state.start ? std::clamp(double(now - state.start) / (state.exam - state.start), 0., 1.) : 0.;
         const Phase p = phase(state, now);
-        fase = p == Phase::Final ? tr("final stretch") : p == Phase::Last || p == Phase::Eve ? tr("last week") : QString();
-        const int stretch = std::min(state.config.finalDays, (state.exam - state.start) / 4);
+        fase = p == Phase::Final ? tr("final stretch") : p == Phase::Last || p == Phase::Eve ? tr("last week") : out ? tr("post-notice") : QString();
+        const int stretch = finalStretch(state);
         m_planView["examTitle"] = p == Phase::Final  ? tr("Final stretch. Nothing new.")
                                   : p == Phase::Last ? tr("Last week. Only reviews and questions.")
                                   : left > 0         ? tr("Exam in %Ln days", "", left) + ", " + shortDay(state.exam)
@@ -716,7 +746,7 @@ void Backend::buildProgress() {
     // How much is right, by subject, and what is weakest among what was seen.
     QVariantList right, weak, mocks;
     for (const Row &row : m_db->rows("SELECT s.id, s.name, SUM(q.correct_count) AS c, SUM(q.correct_count + q.wrong_count + q.blank_count) AS n FROM question_results q "
-                                     "JOIN subjects s ON s.id = q.subject_id GROUP BY s.id ORDER BY n DESC")) {
+                                     "JOIN subjects s ON s.id = q.subject_id WHERE s.id IN (SELECT subject_id FROM plan_subjects WHERE plan_id = ?) GROUP BY s.id ORDER BY n DESC", {m_plan})) {
         const int n = row["n"].toInt(), c = row["c"].toInt();
         right << QVariantMap{{"subject", row["id"]}, {"name", row["name"]}, {"share", double(c) / n}, {"enough", n >= 10},
                              {"text", n >= 10 ? tr("%1% of %2").arg(qRound(100. * c / n)).arg(n) : tr("%Ln questions", "", n)}};
@@ -739,11 +769,14 @@ void Backend::buildProgress() {
 
     // The score the exam would give today: each subject's questions at the
     // rate of the last 30 days, with the exam's points and penalty.
-    double got = 0, ceiling = 0;
+    // A subject without enough answers yet counts as guessed: a fifth of a
+    // five-option exam, nothing where a wrong answer costs a right one. The
+    // low end takes each rate's margin of error.
+    double got = 0, low = 0, ceiling = 0;
     int practised = 0, all = 0;
     QStringList missing;
     for (const Row &row : m_db->rows("SELECT ps.label, ps.subject_id, COALESCE(ps.question_count, 0) AS q, COALESCE(ps.points_right, e.points_right, 1) AS r, "
-                                     "COALESCE(e.points_wrong, 0) AS w FROM plan_subjects ps LEFT JOIN exam_parts e ON e.id = ps.exam_part_id "
+                                     "COALESCE(e.points_wrong, 0) AS w, COALESCE(e.option_count, 5) AS o FROM plan_subjects ps LEFT JOIN exam_parts e ON e.id = ps.exam_part_id "
                                      "WHERE ps.plan_id = ? AND ps.scope <> 'essay'", {m_plan})) {
         const int q = row["q"].toInt();
         if (q <= 0)
@@ -752,20 +785,28 @@ void Backend::buildProgress() {
         ceiling += q * row["r"].toDouble();
         const Row rate = m_db->row("SELECT SUM(correct_count) AS c, SUM(correct_count + wrong_count + blank_count) AS n FROM question_results WHERE subject_id = ? AND answered_on > ?",
                                    {row["subject_id"], today.addDays(-30).toString(Qt::ISODate)});
+        auto worth = [&](double p) { return q * (p * row["r"].toDouble() + (1 - p) * row["w"].toDouble()); };
         if (rate["n"].toInt() < 10) {
             missing << row["label"].toString();
+            const double guess = qMax(0., worth(1. / qMax(2, row["o"].toInt())));
+            got += guess;
+            low += guess;
             continue;
         }
         const double p = rate["c"].toDouble() / rate["n"].toInt();
-        got += q * (p * row["r"].toDouble() + (1 - p) * row["w"].toDouble());
+        got += worth(p);
+        low += worth(qMax(0., p - 1.64 * std::sqrt(p * (1 - p) / rate["n"].toInt())));
         practised += q;
     }
     QVariantMap estimate;
-    if (ceiling > 0 && practised * 2 >= all) {
-        got = qMax(0., got * all / practised);  // the subjects not practised yet, at the same rate
+    if (ceiling > 0 && practised > 0) {
+        got = qMax(0., got);
+        low = qBound(0., low, got);
         estimate = {{"points", QLocale().toString(got, 'f', 1)}, {"most", QLocale().toString(ceiling, 'g', 4)}, {"share", got / ceiling},
+                    {"low", QLocale().toString(low, 'f', 1)}, {"lowShare", low / ceiling},
+                    {"range", tr("Between %1 and %2").arg(QLocale().toString(low, 'f', 0), QLocale().toString(got, 'f', 0))},
                     {"text", missing.isEmpty() ? tr("At your rate of the last 30 days, with the exam's points and penalty.")
-                                               : tr("At your rate of the last 30 days. Not practised enough yet: %1.").arg(QLocale().createSeparatedList(missing))}};
+                                               : tr("At your rate of the last 30 days. Counted as guessed, not practised enough yet: %1.").arg(QLocale().createSeparatedList(missing))}};
     }
 
     QList<int> order;

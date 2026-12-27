@@ -636,6 +636,7 @@ void Backend::restartIfNeeded() {
             loadState();
             m_store->restartCycle(m_plan, m_loaded, todayNumber(), why, turnsInUse());
             loadState();
+            noticeSettled();
             if (m_db->value("SELECT 1 FROM tasks WHERE planned_on = ? AND plan_id = ? LIMIT 1", {Store::iso(todayNumber()), m_plan}).isNull())
                 fillToday();
         }))
@@ -1412,7 +1413,8 @@ int Backend::createPlan(const QString &name, int options, const QString &start, 
         m_db->run("DELETE FROM tasks WHERE status = 'planned' AND planned_on = ?", {Store::iso(todayNumber())});
         m_db->run("UPDATE plans SET is_active = 0 WHERE is_active = 1");
         id = m_db->insert("plans", {{"name", name.trimmed()}, {"start_on", from.toString(Qt::ISODate)},
-                                    {"exam_on", exam.isEmpty() ? QVariant() : exam}, {"notice_out", noticeOut}, {"is_active", 1}, {"created_at", m_clock->secs()}});
+                                    {"exam_on", exam.isEmpty() ? QVariant() : exam}, {"exam_known_on", exam.isEmpty() ? QVariant() : QVariant(from.toString(Qt::ISODate))},
+                                    {"notice_out", noticeOut}, {"is_active", 1}, {"created_at", m_clock->secs()}});
         m_db->insert("exam_parts", {{"plan_id", id}, {"position", 1}, {"name", "P1"}, {"kind", "objective"}, {"option_count", options}});
         settleGoal();
     });
@@ -1468,6 +1470,7 @@ bool Backend::amendPlan(const Amendment &amendment, int plan, int document, int 
                         // The plan can't start after its exam.
                         m_db->run("UPDATE plans SET start_on = ? WHERE id = ? AND start_on > ?", {qMin(now, Store::iso(todayNumber())), plan, now});
                         m_db->update("plans", plan, {{"exam_on", now}, {"exam_is_tentative", 0}});
+                        examKnown(plan);
                     } else if (field == "edital_publicado") {
                         m_db->update("plans", plan, {{"notice_out", 1}});
                     } else {
@@ -1607,6 +1610,7 @@ bool Backend::importPlan(const Proposal &proposal, const QJsonObject &overview, 
                                         {"board_name", text(values.contains("board") ? values["board"].toString() : proposal.board)}, {"start_on", start.toString(Qt::ISODate)},
                                         {"exam_on", exam.isValid() ? QVariant(exam.toString(Qt::ISODate)) : QVariant()},
                                         {"exam_is_tentative", exam.isValid() && proposal.tentative},
+                                        {"exam_known_on", exam.isValid() ? QVariant(start.toString(Qt::ISODate)) : QVariant()},
                                         {"notice_out", values["notice"].toBool()},
                                         {"exam_minutes", proposal.minutes ? QVariant(proposal.minutes) : QVariant()},
                                         {"min_total_points", known(proposal.least)}, {"min_essay_points", known(proposal.leastEssay)},
@@ -1701,6 +1705,89 @@ void Backend::setBoard(const QString &board) {
     refresh();
 }
 
+// The day the exam date came to be known stays put while the date is edited,
+// and goes with it when it is taken away.
+void Backend::examKnown(int plan) {
+    m_db->run("UPDATE plans SET exam_known_on = NULL, notice_summary = NULL WHERE id = ? AND exam_on IS NULL", {plan});
+    const Row row = m_db->row("SELECT exam_on, exam_known_on FROM plans WHERE id = ?", {plan});
+    if (row["exam_on"].isNull() || !row["exam_known_on"].isNull())
+        return;
+    // The date arrives with the notice: what the plan held until now is kept,
+    // so the change can be told once the syllabus settles (noticeSettled).
+    QJsonArray subjects, topics;
+    if (plan == m_plan) {
+        for (const Store::SubjectInfo &s : std::as_const(m_loaded.subjects))
+            subjects << s.id;
+        for (const planner::Topic &t : std::as_const(m_loaded.state.topics))
+            topics << t.id;
+    }
+    m_db->run("UPDATE plans SET exam_known_on = ?, notice_summary = ? WHERE id = ?",
+              {Store::iso(todayNumber()), QString::fromUtf8(QJsonDocument(QJsonObject{{"pending", true}, {"subjects", subjects}, {"topics", topics}}).toJson(QJsonDocument::Compact)), plan});
+}
+
+// On the day the exam date came, after each change of the plan: what entered
+// and left since, and whether it all fits, for the card on the Today page.
+void Backend::noticeSettled() {
+    const Row row = m_db->row("SELECT exam_known_on, notice_summary FROM plans WHERE id = ?", {m_plan});
+    if (row["notice_summary"].isNull())
+        return;
+    QJsonObject before = QJsonDocument::fromJson(row["notice_summary"].toString().toUtf8()).object();
+    if (!before.contains("subjects"))
+        return;  // already told
+    if (row["exam_known_on"].toString() != Store::iso(todayNumber())) {
+        before.remove("subjects");
+        before.remove("topics");
+        before.remove("pending");
+        m_db->update("plans", m_plan, {{"notice_summary", QString::fromUtf8(QJsonDocument(before).toJson(QJsonDocument::Compact))}});
+        return;
+    }
+    QSet<int> oldSubjects, oldTopics, nowSubjects, nowTopics;
+    for (const QJsonValue &v : before["subjects"].toArray())
+        oldSubjects << v.toInt();
+    for (const QJsonValue &v : before["topics"].toArray())
+        oldTopics << v.toInt();
+    QJsonArray subjectsIn, subjectsOut, topicsIn, topicsOut, left;
+    for (const Store::SubjectInfo &s : std::as_const(m_loaded.subjects)) {
+        nowSubjects << s.id;
+        if (!oldSubjects.isEmpty() && !oldSubjects.contains(s.id))
+            subjectsIn << s.name;
+    }
+    for (int id : std::as_const(oldSubjects))
+        if (!nowSubjects.contains(id))
+            subjectsOut << m_db->value("SELECT name FROM subjects WHERE id = ?", {id}).toString();
+    const planner::Fit fitted = planner::fit(m_loaded.state, todayNumber());
+    for (int t = 0; t < m_loaded.state.topics.size(); ++t) {
+        const planner::Topic &topic = m_loaded.state.topics[t];
+        nowTopics << topic.id;
+        const bool newSubject = !oldSubjects.isEmpty() && !oldSubjects.contains(m_loaded.subjects[topic.subject].id);
+        if (!oldTopics.isEmpty() && !oldTopics.contains(topic.id) && !newSubject)
+            topicsIn << m_loaded.topics[t].name;
+        if (fitted.depth.value(t, planner::Depth::Complete) == planner::Depth::Out)
+            left << m_loaded.topics[t].name;
+    }
+    for (int id : std::as_const(oldTopics))
+        if (!nowTopics.contains(id)) {
+            const Row topic = m_db->row("SELECT t.name, t.subject_id FROM topics t WHERE t.id = ?", {id});
+            if (nowSubjects.contains(topic["subject_id"].toInt()))
+                topicsOut << topic["name"].toString();
+        }
+    before["subjectsIn"] = subjectsIn;
+    before["subjectsOut"] = subjectsOut;
+    before["topicsIn"] = topicsIn;
+    before["topicsOut"] = topicsOut;
+    before["left"] = left;
+    before["needed"] = fitted.needed;
+    before["capacity"] = fitted.capacity;
+    m_db->update("plans", m_plan, {{"notice_summary", QString::fromUtf8(QJsonDocument(before).toJson(QJsonDocument::Compact))}});
+}
+
+void Backend::dismissNoticeCard() {
+    if (!m_db || !m_plan)
+        return;
+    perform(tr("notice"), [&] { m_db->update("plans", m_plan, {{"notice_summary", QVariant()}}); });
+    refresh();
+}
+
 bool Backend::updatePlan(const QVariantMap &values) {
     const QDate start = QDate::fromString(values["start"].toString(), Qt::ISODate), exam = QDate::fromString(values["exam"].toString(), Qt::ISODate);
     const int options = values["options"].toInt();
@@ -1717,6 +1804,7 @@ bool Backend::updatePlan(const QVariantMap &values) {
             updateEssays(values["essays"].toList());
         m_db->update("plans", m_plan, {{"name", values["name"].toString().trimmed()}, {"start_on", start.toString(Qt::ISODate)}, {"exam_on", examText},
                                        {"notice_out", values.value("notice", before["notice_out"]).toBool()}});
+        examKnown(m_plan);
         if (values.contains("board"))
             m_db->update("plans", m_plan, {{"board_name", values["board"].toString().trimmed().isEmpty() ? QVariant() : QVariant(values["board"].toString().trimmed())}});
         m_db->run("UPDATE exam_parts SET option_count = ? WHERE plan_id = ? AND kind = 'objective'", {options, m_plan});

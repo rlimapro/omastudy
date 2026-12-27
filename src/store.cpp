@@ -84,6 +84,7 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
     const Row planRow = m_db.row("SELECT * FROM plans WHERE id = ?", {plan});
     state.start = day(planRow["start_on"]);
     state.exam = day(planRow["exam_on"]);
+    state.examKnown = planRow["exam_known_on"].isNull() ? NoDay : day(planRow["exam_known_on"]);
 
     // Subjects, each with its share of the exam (T16).
     double known = 0;
@@ -349,10 +350,10 @@ void Store::rebuild(int topic) {
     for (const Row &row : m_db.rows("SELECT DISTINCT p.exam_on FROM plans p JOIN plan_subjects ps ON ps.plan_id = p.id JOIN topics x ON x.subject_id = ps.subject_id "
                                     "WHERE x.id = ? AND p.exam_on IS NOT NULL ORDER BY p.exam_on", {topic}))
         exams << day(row["exam_on"]);
-    auto capped = [&](Day on, int interval) {
+    auto capped = [&](Day on, double stability, int interval) {
         for (Day exam : std::as_const(exams))
             if (exam > on)
-                return std::min(interval, std::max(1, int(exam - on) / 2));
+                return examGap(on, exam, stability, interval);
         return interval;
     };
     auto ask = [&] {
@@ -380,6 +381,7 @@ void Store::rebuild(int topic) {
                 now.reinforceMin = std::max(0, now.reinforceMin - minutes);
                 if (now.reinforceMin == 0) {
                     now.failStreak = 0;
+                    now.reinforcedOn = on;
                     now.dueOn = on + 1;
                 }
             } else {
@@ -398,9 +400,8 @@ void Store::rebuild(int topic) {
         const int own = s["user_rating"].toInt(), rating = combinedRating(own, n, score);
         now.memory = review(now.memory, now.reviewedOn == NoDay ? 0 : on - now.reviewedOn, rating);
         now.reviewedOn = on;
-        now.dueOn = on + capped(on, interval(now.memory->stability, state.config.recallPercent));
-        now.failStreak = failStep(now.failStreak, rating);
-        if (now.failStreak >= FailLimit) {
+        now.dueOn = on + capped(on, now.memory->stability, interval(now.memory->stability, state.config.recallPercent));
+        if (hardReview(now, on, rating, n, score)) {
             now.reinforceMin = 50;
             now.dueOn = NoDay;
         }
@@ -484,7 +485,8 @@ void Store::restartCycle(int plan, Loaded &loaded, Day day, const QString &reaso
     m_db.run("UPDATE cycle_turns SET status = 'dropped' WHERE status = 'waiting' AND cycle_id IN "
              "(SELECT id FROM cycles WHERE plan_id = ?) AND subject_id NOT IN "
              "(SELECT subject_id FROM plan_subjects WHERE plan_id = ?)", {plan, plan});
-    m_db.run("UPDATE cycles SET closed_on = ? WHERE plan_id = ? AND closed_on IS NULL", {iso(day), plan});
+    // Only the cycle in progress ends early; those before it ran their course.
+    m_db.run("UPDATE cycles SET closed_on = ? WHERE id = (SELECT MAX(id) FROM cycles WHERE plan_id = ?) AND closed_on IS NULL", {iso(day), plan});
     const bool first = state.cycle == 0;
     const QList<Turn> turns = newCycle(state, day);
     state.lastPhase = phase(state, day);

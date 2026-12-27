@@ -173,6 +173,14 @@
     "one": "%Ln mistake",
     "other": "%Ln mistakes"
   },
+  "%Ln new subjects": {
+    "one": "%Ln new subject",
+    "other": "%Ln new subjects"
+  },
+  "%Ln new topics": {
+    "one": "%Ln new topic",
+    "other": "%Ln new topics"
+  },
   "%Ln pages": {
     "one": "%Ln pag",
     "other": "%Ln pages"
@@ -221,6 +229,10 @@
     "one": "%Ln subject",
     "other": "%Ln subjects"
   },
+  "%Ln subjects left the plan": {
+    "one": "%Ln subject left the plan",
+    "other": "%Ln subjects left the plan"
+  },
   "%Ln to go": {
     "one": "%Ln to go",
     "other": "%Ln to go"
@@ -232,6 +244,10 @@
   "%Ln topics found in your PDFs.": {
     "one": "%Ln topic found in your PDFs.",
     "other": "%Ln topics found in your PDFs."
+  },
+  "%Ln topics left the plan": {
+    "one": "%Ln topic left the plan",
+    "other": "%Ln topics left the plan"
   },
   "%Ln turns done": {
     "one": "%Ln turn done",
@@ -291,6 +307,7 @@
   "Add one with New topic, below.": "Add one with New topic, below.",
   "Add to the plan": "Add to the plan",
   "After": "After",
+  "After the notice": "After the notice",
   "After today": "After today",
   "All checked": "All checked",
   "All done": "All done",
@@ -313,7 +330,7 @@
   },
   "At %1 new topics a week, all of it seen by %2.": "At %1 new topics a week, all of it seen by %2.",
   "At your rate of the last 30 days, with the exam's points and penalty.": "At your rate of the last 30 days, with the exam's points and penalty.",
-  "At your rate of the last 30 days. Not practised enough yet: %1.": "At your rate of the last 30 days. Not practised enough yet: %1.",
+  "At your rate of the last 30 days. Counted as guessed, not practised enough yet: %1.": "At your rate of the last 30 days. Counted as guessed, not practised enough yet: %1.",
   "Attach mistakes": "Attach mistakes",
   "Attach questions": "Attach questions",
   "Attach questions you got wrong": "Attach questions you got wrong",
@@ -336,6 +353,7 @@
     "one": "Best: %Ln day",
     "other": "Best: %Ln days"
   },
+  "Between %1 and %2": "Between %1 and %2",
   "Board": "Board",
   "Break": "Break",
   "Break over": "Break over",
@@ -476,6 +494,7 @@
   "Every 7 days in a row earns a freeze, up to 2; a missed day spends one instead of your streak.": "Every 7 days in a row earns a freeze, up to 2; a missed day spends one instead of your streak.",
   "Every PDF was already checked. Add one to the folders and check again.": "Every PDF was already checked. Add one to the folders and check again.",
   "Every topic has been seen.": "Every topic has been seen.",
+  "Everything fits before the final stretch.": "Everything fits before the final stretch.",
   "Everything fits.": "Everything fits.",
   "Everything fits: %Ln topics in full.": {
     "one": "Everything fits: %Ln topic in full.",
@@ -534,6 +553,7 @@
   "Free": "Free",
   "Free timer": "Free timer",
   "Freezes": "Freezes",
+  "From the notice on, mock exams are weekly and the final stretch is a fifth of the time left. What the notice brought and you haven't seen yet gets more turns, and the firm subjects keep a few. What doesn't fit is left out, the lightest first; the heaviest of it may still come in short in the final stretch.": "From the notice on, mock exams are weekly and the final stretch is a fifth of the time left. What the notice brought and you haven't seen yet gets more turns, and the firm subjects keep a few. What doesn't fit is left out, the lightest first; the heaviest of it may still come in short in the final stretch.",
   "Full circle": "Full circle",
   "Full week": "Full week",
   "Give up": "Give up",
@@ -593,6 +613,7 @@
   "Is this your role?": "Is this your role?",
   "It can't be pinned before tomorrow.": "It can't be pinned before tomorrow.",
   "It counts from tomorrow, in this same cycle. For today, Ctrl+R in Today.": "It counts from tomorrow, in this same cycle. For today, Ctrl+R in Today.",
+  "It doesn't all fit: %1 focuses needed, about %2 available before the final stretch.": "It doesn't all fit: %1 focuses needed, about %2 available before the final stretch.",
   "It is already in today.": "It is already in today.",
   "It is being marked. You can leave this screen.": "It is being marked. You can leave this screen.",
   "It is being written": "It is being written",
@@ -624,6 +645,7 @@
   "Leave 10 notes for next time.": "Leave 10 notes for next time.",
   "Leave this out": "Leave this out",
   "Leaves the plan": "Leaves the plan",
+  "Left out for now, the lightest first: %1.": "Left out for now, the lightest first: %1.",
   "Left out of the reading": "Left out of the reading",
   "Length": "Length",
   "Less": "Less",
@@ -914,6 +936,7 @@
   "Saved.": "Saved.",
   "Saved. A new cycle starts tomorrow; your progress stays.": "Saved. A new cycle starts tomorrow; your progress stays.",
   "Schedule": "Schedule",
+  "Score range": "Score range",
   "Search the PDFs of your folders": "Search the PDFs of your folders",
   "Search, or type the role as the syllabus names it": "Search, or type the role as the syllabus names it",
   "See every topic of one subject.": "See every topic of one subject.",
@@ -1042,12 +1065,14 @@
   "The focus is “%1” again.": "The focus is “%1” again.",
   "The heavier in the exam first": "The heavier in the exam first",
   "The import isn't being saved: %1": "The import isn't being saved: %1",
+  "The low end is what you would score if each subject went as badly as its recent answers still allow. Subjects you haven't practised count as guessed: a fifth of the points with five options, nothing where wrong answers cost points.": "The low end is what you would score if each subject went as badly as its recent answers still allow. Subjects you haven't practised count as guessed: a fifth of the points with five options, nothing where wrong answers cost points.",
   "The most of a normal day reviews can take.": "The most of a normal day reviews can take.",
   "The name of the topic and what is chosen here go to Claude, through your own plan, and use part of its limit. The result comes without a source, so check what matters.": "The name of the topic and what is chosen here go to Claude, through your own plan, and use part of its limit. The result comes without a source, so check what matters.",
   "The name, dates and board of the plan are asked once, when it is made.": "The name, dates and board of the plan are asked once, when it is made.",
   "The new summary takes the place of the one there is.": "The new summary takes the place of the one there is.",
   "The next focus is waiting": "The next focus is waiting",
   "The notice couldn't be read": "The notice couldn't be read",
+  "The notice is out": "The notice is out",
   "The notice is read: check its syllabus": "The notice is read: check its syllabus",
   "The notice is read: choose your role": "The notice is read: choose your role",
   "The notice, or an amendment to it": "The notice, or an amendment to it",
@@ -1067,6 +1092,7 @@
   "The subject's turn in the cycle": "The subject's turn in the cycle",
   "The subjects and topics of the exam show up here, once you import its notice or write them.": "The subjects and topics of the exam show up here, once you import its notice or write them.",
   "The syllabus couldn't be read": "The syllabus couldn't be read",
+  "The syllabus didn't change.": "The syllabus didn't change.",
   "The syllabus doesn't say how mistakes count, so this is the app's own rule.": "The syllabus doesn't say how mistakes count, so this is the app's own rule.",
   "The syllabus is ready to check": "The syllabus is ready to check",
   "The task you leave comes first on your next day.": "The task you leave comes first on your next day.",
@@ -1377,6 +1403,7 @@
   "nothing logged": "nothing logged",
   "nothing planned": "nothing planned",
   "nothing to change": "nothing to change",
+  "notice": "notice",
   "of %1": "of %1",
   "of %1, estimated": "of %1, estimated",
   "of focus": "of focus",
@@ -1398,6 +1425,7 @@
   "plan today again": "plan today again",
   "points": "points",
   "points taken off": "points taken off",
+  "post-notice": "post-notice",
   "postpone": "postpone",
   "pre-notice": "pre-notice",
   "published": "published",

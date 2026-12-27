@@ -46,13 +46,23 @@ double retrievability(double days, double stability);
 Memory review(std::optional<Memory> before, int days, int rating);
 int interval(double stability, int recallPercent = 90);
 constexpr int FailLimit = 6;
-inline int failStep(int streak, int rating) { return rating == 1 ? streak + 2 : rating == 2 ? streak + 1 : 0; }
+// The next review after one on day on: never past half the time left to the
+// exam, unless the topic will still be recalled on the exam day.
+int examGap(Day on, Day exam, double stability, int gap);
+struct State;
+int finalStretch(const State &state);
 
 double netScore(int correct, int wrong, int blank, int options);  // T14
 int ratingFromScore(double score);                                // T23
 int combinedRating(int own, int questions, double score);         // T24
 Band band(double mastery);                                        // T10
 double startingMastery(int level);                                // T13
+
+struct Topic;
+// Counts a rated review into the topic's hard streak: "forgot" adds 2, "hard"
+// 1 unless the score rose since the last review. True when the topic goes
+// back to theory, at most once in two weeks.
+bool hardReview(Topic &t, Day day, int rating, int questions, double score);
 
 struct Topic {
     int id = 0;
@@ -71,6 +81,9 @@ struct Topic {
     // Hard reviews in a row, in points: a "forgot" weighs 2, a "hard" 1; at
     // FailLimit the topic goes back to theory (reinforcement).
     int failStreak = 0, reinforceMin = 0;
+    Day reinforcedOn = NoDay;  // when its last reinforcement ended
+    double lastScore = -1;     // the net score of its last rated review
+    QList<double> recent;      // the last three of those scores
     double reuse = 1;
     bool blockedOutside = false;
     QList<int> requires_;  // indexes into State::topics
@@ -132,6 +145,7 @@ struct State {
     QHash<int, Depth> depth;  // by topic index; missing means complete
     QHash<Day, int> dayMinutes;
     Day start = NoDay, exam = NoDay;
+    Day examKnown = NoDay;  // when the exam date came to be known (the notice); NoDay: from the start
     Phase lastPhase = Phase::Normal;
     int cycle = 0;
     int nextTurnId = -1;

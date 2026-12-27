@@ -18,6 +18,11 @@ constexpr double ReviewShareFull = .60;
 constexpr int BacklogDays = 3, VeryLateDays = 7, ReviewMin = 12;
 constexpr double ReviewReserve = .30, Slack = .25;
 constexpr int EssentialMin = 25;
+constexpr int SweepDays = 21, LateNewDays = 5;
+constexpr double SubjectPace = 1.6;
+constexpr double LowScore = .45;  // net score, guessing taken off: about 56% right with five options  // focuses a day one subject can take, on average
+constexpr double SafeStability = .7;          // the user's ratings are noisy
+constexpr double SubjectReviewShare = .35, SubjectReviewLate = .45;
 constexpr int PracticeEnough = 5;
 constexpr double MockCoverage = .20;
 
@@ -31,14 +36,16 @@ int roundEven(double value) { return int(std::nearbyint(value)); }
 
 Depth depthOf(const State &state, int topic) { return state.depth.value(topic, Depth::Complete); }
 
+// A topic left out that is studied anyway (late in the final stretch) gets
+// the essential goals.
 int theoryGoal(const State &state, int topic) {
     const Topic &t = state.topics[topic];
-    return depthOf(state, topic) == Depth::Essential ? std::min(t.theoryGoal, EssentialMin) : t.theoryGoal;
+    return depthOf(state, topic) != Depth::Complete ? std::min(t.theoryGoal, EssentialMin) : t.theoryGoal;
 }
 
 int practiceGoal(const State &state, int topic) {
     const Topic &t = state.topics[topic];
-    return depthOf(state, topic) == Depth::Essential ? std::min(t.practiceGoal, EssentialMin) : t.practiceGoal;
+    return depthOf(state, topic) != Depth::Complete ? std::min(t.practiceGoal, EssentialMin) : t.practiceGoal;
 }
 
 // Theory ends when the user says so; past its goal it asks for one more focus.
@@ -75,11 +82,28 @@ bool countsAsDue(const State &state, const Topic &t) {
     return t.dueOn != NoDay && t.reinforceMin <= 0 && (state.exam == NoDay || t.dueOn < state.exam);
 }
 
+} // namespace
+
+// A fifth of the time the exam has been known, a week at least: a notice two
+// months out leaves twelve days of final stretch, not a third of the sprint.
 int finalStretch(const State &state) {
-    return std::min(state.config.finalDays, int(.25 * (state.exam - state.start)));
+    const Day known = std::max(state.start, state.examKnown == NoDay ? state.start : state.examKnown);
+    const int span = state.exam - known;
+    // A notice only weeks away keeps the old quarter, so something still fits.
+    return std::min(state.config.finalDays, span >= 28 ? std::max(7, int(.2 * span)) : int(.25 * span));
 }
 
-} // namespace
+// Reviews of the final weeks: every topic gets at least one in the last three
+// (the sweep), and one that would be shaky on the exam day gets one anyway.
+bool needsSweep(const State &state, const Topic &t, Day day) {
+    if (state.exam == NoDay || !t.memory || t.reinforceMin > 0 || t.weight <= 0)
+        return false;
+    const int left = state.exam - day;
+    if (left > SweepDays || left < 3 || t.reviewedOn == day)
+        return false;
+    return t.reviewedOn < state.exam - SweepDays
+           || retrievability(state.exam - t.reviewedOn, SafeStability * t.memory->stability) < .9;
+}
 
 double retrievability(double days, double stability) { return std::pow(1 + factor * days / stability, decayExponent); }
 
@@ -117,6 +141,44 @@ int combinedRating(int own, int questions, double score) {
     if (questions < 10)
         rating = std::max(rating, own - 1);
     return std::min(own, rating);
+}
+
+int examGap(Day on, Day exam, double stability, int gap) {
+    if (exam == NoDay || exam <= on)
+        return gap;
+    const int half = std::max(1, int(exam - on) / 2);
+    // A topic that will still be recalled on the exam day may wait longer,
+    // but never past three weeks or half the time left, whichever is longer.
+    if (retrievability(exam - on, SafeStability * stability) >= .9)
+        return std::min(gap, std::max(21, half));
+    return std::min(gap, half);
+}
+
+bool hardReview(Topic &t, Day day, int rating, int questions, double score) {
+    const bool rose = questions >= 5 && t.lastScore >= 0 && score > t.lastScore + .05;
+    if (questions >= 5) {
+        t.lastScore = score;
+        t.recent.append(score);
+        if (t.recent.size() > 3)
+            t.recent.removeFirst();
+    }
+    // Points from the ratings, rising scores spared; and, apart from them, a
+    // topic whose last three scores stay low and flat, whatever it rated.
+    t.failStreak = rating == 1 ? t.failStreak + (rose ? 1 : 2) : rating == 2 ? t.failStreak + (rose ? 0 : 1) : 0;
+    bool low = false;
+    if (t.recent.size() == 3) {
+        const double mean = (t.recent[0] + t.recent[1] + t.recent[2]) / 3;
+        low = mean < LowScore && t.recent[2] - t.recent[0] <= .1;
+    }
+    if (t.failStreak < FailLimit && !low)
+        return false;
+    if (t.reinforcedOn != NoDay && day - t.reinforcedOn < 14) {
+        t.failStreak = FailLimit - 1;
+        return false;
+    }
+    t.recent.clear();
+    t.failStreak = std::max(t.failStreak, FailLimit);  // tells it apart from theory asked for
+    return true;
 }
 
 Band band(double mastery) { return mastery < .5 ? Band::Low : mastery < .66 ? Band::Middle : Band::High; }
@@ -268,6 +330,41 @@ Fit fit(const State &state, Day day) {
             result.depth[t] = Depth::Out;
         }
     }
+    // A subject goes no faster than about two focuses a day, however much the
+    // plan holds: one with more to learn than that before the final stretch
+    // learns all of it to the essential, and leaves out the lightest if still
+    // short.
+    if (state.exam != NoDay) {
+        const int days = std::max(0, state.exam - finalStretch(state) - std::max(day, state.start));
+        const double room = days * SubjectPace;
+        for (int x = 0; x < state.subjects.size(); ++x) {
+            QList<int> mine;
+            double need = 0;
+            for (int t : std::as_const(open))
+                if (state.topics[t].subject == x && result.depth.value(t, Depth::Complete) != Depth::Out) {
+                    mine << t;
+                    need += cost(state, t, result.depth.value(t, Depth::Complete));
+                }
+            if (need <= room)
+                continue;
+            auto value = [&](int t) { return state.topics[t].weight * state.topics[t].need() * state.topics[t].reuse; };
+            std::sort(mine.begin(), mine.end(), [&](int a, int b) { return value(a) != value(b) ? value(a) < value(b) : a > b; });
+            // All of it to the essential, not only its last topics: those
+            // studied first would spend the time the last ones need.
+            for (int t : std::as_const(mine)) {
+                if (result.depth.value(t, Depth::Complete) == Depth::Complete) {
+                    need -= cost(state, t, Depth::Complete) - cost(state, t, Depth::Essential);
+                    result.depth[t] = Depth::Essential;
+                }
+            }
+            for (int t : std::as_const(mine)) {
+                if (need <= room)
+                    break;
+                need -= cost(state, t, result.depth.value(t, Depth::Complete));
+                result.depth[t] = Depth::Out;
+            }
+        }
+    }
     for (int t = 0; t < state.topics.size(); ++t) {
         if (state.topics[t].weight <= 0)
             continue;
@@ -294,14 +391,26 @@ Task activity(const State &state, Day day, int subject, const QSet<int> &used, P
             open = t;
             break;
         }
-    if (open < 0 && phase == Phase::Normal) {
+    // In the final stretch a topic never seen still opens if it is among the
+    // heaviest third of those not seen, until five days before the exam.
+    const bool late = phase == Phase::Final && state.exam - day > LateNewDays;
+    double heavy = 0;
+    if (late) {
+        QList<double> weights;
+        for (const Topic &t : state.topics)
+            if (status(t) == Status::New && t.weight > 0)
+                weights << t.weight;
+        std::sort(weights.begin(), weights.end(), std::greater<>());
+        heavy = weights.isEmpty() ? 1e9 : weights[(weights.size() - 1) / 3];
+    }
+    if (open < 0 && (phase == Phase::Normal || late)) {
         // What is learned first comes first; with no order, what weighs more.
         double best = -1;
         int place = 0;
         for (int t : topics) {
             const Topic &topic = state.topics[t];
-            if (status(topic) != Status::New || topic.weight <= 0 || depthOf(state, t) == Depth::Out
-                || !isFree(state, topic))
+            if (status(topic) != Status::New || topic.weight <= 0 || (!late && depthOf(state, t) == Depth::Out)
+                || (late && topic.weight < heavy) || !isFree(state, topic))
                 continue;
             const int here = topic.learn > 0 ? topic.learn : std::numeric_limits<int>::max();
             if (const double p = priority(topic, day); open < 0 || here < place || (here == place && p > best)) {
@@ -349,6 +458,17 @@ QList<Turn> newCycle(State &state, Day day) {
         double sum = 0;
         for (int t : state.subjects[x].topics)
             sum += state.topics[t].weight * state.topics[t].need() * state.topics[t].reuse;
+        // After a notice that came out late, what it brought that is still
+        // unseen weighs double: the new comes first, the firm still has turns.
+        if (state.exam != NoDay && state.examKnown != NoDay && state.examKnown > state.start) {
+            double unseen = 0, all = 0;
+            for (int t : state.subjects[x].topics) {
+                all += state.topics[t].weight;
+                unseen += status(state.topics[t]) == Status::New ? state.topics[t].weight : 0;
+            }
+            if (all > 0)
+                sum *= 1 + unseen / all;
+        }
         share[x] = sum;
         total += sum;
     }
@@ -590,24 +710,67 @@ QList<Task> buildDay(const State &original, Day day, const Used &before, QList<i
     if (kind == DayKind::Light)
         ceiling = 1;
     const int ceilingFocuses = std::max(0, std::max(1, int(whole * ceiling)) - reviewFocuses(config, before.reviews));
-    const int reviewRoom = std::min({room, ceilingFocuses, reviewFocuses(config, due.size())});
-    QList<int> reviews = due.mid(0, reviewRoom * per);
-    if (reviews.size() < reviewRoom * per) {
-        QList<int> soon;
-        for (int t = 0; t < state.topics.size(); ++t) {
-            const Topic &topic = state.topics[t];
-            if (countsAsDue(state, topic) && day < topic.dueOn && topic.dueOn <= day + 2 && topic.reviewedOn < day - 1
-                && !used.contains(t) && topic.weight > 0)
-                soon << t;
-        }
-        std::stable_sort(soon.begin(), soon.end(),
-                         [&](int x, int y) { return state.topics[x].dueOn < state.topics[y].dueOn; });
-        reviews += soon.mid(0, reviewRoom * per - reviews.size());
+    // In the final weeks, topics no review is due for yet but that the sweep
+    // asks for (needsSweep) come after those due.
+    QList<int> sweep;
+    if (now != Phase::Eve && kind != DayKind::Light)
+        for (int t = 0; t < state.topics.size(); ++t)
+            if (!used.contains(t) && !due.contains(t) && needsSweep(state, state.topics[t], day))
+                sweep << t;
+    auto atExam = [&](int t) {
+        const Topic &x = state.topics[t];
+        return retrievability(state.exam - x.reviewedOn, SafeStability * x.memory->stability);
+    };
+    std::stable_sort(sweep.begin(), sweep.end(), [&](int x, int y) { return atExam(x) < atExam(y); });
+    QList<int> soon;
+    for (int t = 0; t < state.topics.size(); ++t) {
+        const Topic &topic = state.topics[t];
+        if (countsAsDue(state, topic) && day < topic.dueOn && topic.dueOn <= day + 2 && topic.reviewedOn < day - 1
+            && !used.contains(t) && topic.weight > 0)
+            soon << t;
     }
+    std::stable_sort(soon.begin(), soon.end(), [&](int x, int y) { return state.topics[x].dueOn < state.topics[y].dueOn; });
+    int reviewRoom = std::min({room, ceilingFocuses, reviewFocuses(config, due.size() + sweep.size())});
+    const int places = reviewRoom * per;
+
+    // No subject takes more than its share of the reviews; the rest wait for
+    // the next days. The share grows when one of the subject's reviews is
+    // late, and there is none when only one subject has any.
+    QSet<int> subjects;
+    for (const QList<int> *list : {&due, &soon, &sweep})
+        for (int t : *list)
+            subjects << state.topics[t].subject;
+    QHash<int, int> taken;
+    auto fits = [&](int t) {
+        if (subjects.size() < 2)
+            return true;
+        bool behind = false;
+        for (int other : std::as_const(due))
+            behind |= state.topics[other].subject == state.topics[t].subject && day - state.topics[other].dueOn > BacklogDays;
+        const int most = std::max(1, int(std::ceil(places * (behind ? SubjectReviewLate : SubjectReviewShare))));
+        return taken.value(state.topics[t].subject) < most;
+    };
+    QList<int> reviews;
+    auto take = [&](const QList<int> &from) {
+        for (int t : from)
+            if (reviews.size() < places && !reviews.contains(t) && fits(t)) {
+                reviews << t;
+                ++taken[state.topics[t].subject];
+            }
+    };
+    take(due);
+    if (reviews.size() < places)
+        take(soon);
+    if (reviews.size() < places)
+        take(sweep);
     for (int t : std::as_const(reviews)) {
         tasks << Task{Activity::Review, t, 0, 0, false, false};
         used << t;
     }
+    if (reviews.size() < places && !reviews.isEmpty())
+        reviewRoom = std::min(reviewRoom, reviewFocuses(config, reviews.size()));
+    else if (reviews.isEmpty())
+        reviewRoom = 0;
     room -= reviewRoom;
 
     // The goal behind this exam takes what its reviews leave: the places free
@@ -743,6 +906,7 @@ void record(State &state, Day day, const Task &task, int minutes, double questio
             t.reinforceMin = std::max(0, t.reinforceMin - minutes);
             if (t.reinforceMin == 0) {
                 t.failStreak = 0;
+                t.reinforcedOn = day;
                 t.dueOn = day + 1;
             }
         } else {
@@ -767,9 +931,8 @@ void record(State &state, Day day, const Task &task, int minutes, double questio
     t.reviewedOn = day;
     // As in the store: never past half the time left to the exam.
     const int gap = interval(t.memory->stability, state.config.recallPercent);
-    t.dueOn = day + (state.exam != NoDay && state.exam > day ? std::min(gap, std::max(1, int(state.exam - day) / 2)) : gap);
-    t.failStreak = failStep(t.failStreak, final);
-    if (t.failStreak >= FailLimit) {
+    t.dueOn = day + examGap(day, state.exam, t.memory->stability, gap);
+    if (hardReview(t, day, final, int(questions), score)) {
         t.reinforceMin = ReinforceMin;
         t.dueOn = NoDay;
     }

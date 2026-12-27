@@ -179,10 +179,17 @@ bool Backend::saveMock(const QVariantMap &form) {
     const QDate day = form["date"].toString().isEmpty() ? openDate() : QDate::fromString(form["date"].toString(), Qt::ISODate);
     QVariantList results;
     for (const QVariant &value : form["results"].toList()) {
-        const QVariantMap one = value.toMap();
-        const int c = one["correct"].toInt(), w = one["wrong"].toInt(), b = one["blank"].toInt();
+        QVariantMap one = value.toMap();
+        const int c = one["correct"].toInt(), w = one["wrong"].toInt();
+        int b = one["blank"].toInt();
         if (c < 0 || w < 0 || b < 0 || c + w + b > 500)
             return false;
+        // What the subject's part had but wasn't told counts as left blank, so
+        // a mock with only its right answers isn't read as a perfect one.
+        if (c + w + b > 0 && one["count"].toInt() > c + w + b && one["count"].toInt() <= 500) {
+            b = one["count"].toInt() - c - w;
+            one["blank"] = b;
+        }
         if (c + w + b > 0)
             results << one;
     }

@@ -492,9 +492,30 @@ private slots:
         const int subjects = qEnvironmentVariableIntValue("OMASTUDY_PROJECT_SUBJECTS");
         if (subjects > 0 && subjects != app->currentSettings().study.subjectsPerDay)
             QVERIFY(app->set("subjectsPerDay", subjects));
+        // Any setting, as key=value,key=value (minutes0..6 for Monday..Sunday).
+        for (const QString &pair : qEnvironmentVariable("OMASTUDY_PROJECT_SET").split(',', Qt::SkipEmptyParts)) {
+            const QString key = pair.section('=', 0, 0).trimmed(), value = pair.section('=', 1).trimmed();
+            if (app->settings().value(key).toString() != value)
+                QVERIFY2(app->set(key, value), qPrintable("can't set " + pair));
+        }
+        {
+            QStringList now;
+            for (const QString &key : {"focus", "subjectsPerDay", "weakFocuses", "reviewPercent", "hardTheory", "practice", "recallPercent", "baseMinutes"})
+                now << key + "=" + app->settings().value(key).toString();
+            QStringList week;
+            for (int d = 0; d < 7; ++d)
+                week << app->settings().value("minutes" + QString::number(d)).toString() + ":" + app->settings().value("kind" + QString::number(d)).toString();
+            qInfo("settings: %s | week %s", qPrintable(now.join(' ')), qPrintable(week.join(' ')));
+        }
         const QString unseen = "SELECT COUNT(*) FROM topics t JOIN plan_subjects ps ON ps.subject_id = t.subject_id "
                                "WHERE t.id NOT IN (SELECT topic_id FROM sessions WHERE topic_id IS NOT NULL)";
         int focuses = 0;
+        const Row cost = app->database()->row("SELECT AVG(theory_budget_min) AS t, AVG(practice_budget_min) AS p, COUNT(*) AS n FROM topic_memory");
+        qInfo("cost of a topic: theory %.0f min, practice %.0f min (%d topics)", cost["t"].toDouble(), cost["p"].toDouble(), cost["n"].toInt());
+        const QString from = at.date().toString(Qt::ISODate);
+        const QString out = qEnvironmentVariable("OMASTUDY_PROJECT_OUT");
+        auto keep = qScopeGuard([&] { if (!out.isEmpty()) { QFile::remove(out); QFile::copy(dir->path() + "/omastudy.db", out); } });
+        Q_UNUSED(from);
         for (int day = 0; day < 1000; ++day) {
             for (int guard = 0; guard < 40; ++guard) {
                 const QVariantMap row = firstOpen();
@@ -507,14 +528,41 @@ private slots:
                     app->database()->run("UPDATE tasks SET status = 'skipped', closed_at = 1 WHERE id = ?", {task});
             }
             const int left = app->database()->value(unseen).toInt();
-            if (day % 14 == 0 || left == 0)
-                qInfo("%s: %d topics never seen", qPrintable(at.date().toString(Qt::ISODate)), left);
-            if (left == 0)
+            if (day % 28 == 27 || left == 0) {
+                QStringList kinds;
+                const QString since = at.date().addDays(-27).toString(Qt::ISODate);
+                for (const Row &r : app->database()->rows("SELECT kind, reason_code AS why, SUM(MAX(planned_focus_count, kind = 'review')) AS n FROM tasks WHERE planned_on >= ? AND status = 'done' GROUP BY kind, why ORDER BY n DESC", {since}))
+                    kinds << QString("%1/%2 %3").arg(r["kind"].toString(), r["why"].toString()).arg(r["n"].toInt());
+                qInfo("%s: %d never seen | done in 4 weeks: %s", qPrintable(at.date().toString(Qt::ISODate)), left, qPrintable(kinds.join(", ")));
+            }
+            if (left == 0 || day + 1 == (qEnvironmentVariableIsSet("OMASTUDY_PROJECT_DAYS") ? qEnvironmentVariableIntValue("OMASTUDY_PROJECT_DAYS") : 730))
                 break;
             at = at.addDays(1);
             clock->jumpTo(at);
             app->dayMayHaveTurned();
         }
+        // The summary: how long, how deep, and how well kept.
+        Database *db = app->database();
+        const QString today = at.date().toString(Qt::ISODate);
+        const Row deep = db->row("SELECT AVG(th) AS th, AVG(q) AS q FROM (SELECT topic_id, SUM(CASE WHEN kind IN ('theory','lesson') THEN focus_secs END) / 60.0 AS th, "
+                                 "SUM(CASE WHEN kind = 'questions' THEN focus_secs END) / 60.0 AS q FROM sessions WHERE topic_id IS NOT NULL GROUP BY topic_id)");
+        QStringList kinds;
+        for (const Row &r : db->rows("SELECT kind, reason_code AS why, SUM(MAX(planned_focus_count, kind = 'review')) AS n FROM tasks WHERE status = 'done' AND planned_on >= ? GROUP BY kind, why ORDER BY n DESC", {QDate::currentDate().toString(Qt::ISODate)}))
+            kinds << QString("%1/%2 %3").arg(r["kind"].toString(), r["why"].toString()).arg(r["n"].toInt());
+        double sumR = 0, minR = 1;
+        int seen = 0, weakR = 0, overdue = 0;
+        for (const Row &r : db->rows("SELECT stability, last_reviewed_on, due_on FROM topic_memory WHERE stability IS NOT NULL")) {
+            const int days = QDate::fromString(r["last_reviewed_on"].toString(), Qt::ISODate).daysTo(at.date());
+            const double rr = planner::retrievability(days, r["stability"].toDouble());
+            sumR += rr; minR = std::min(minR, rr); ++seen; weakR += rr < .8;
+            overdue += !r["due_on"].isNull() && r["due_on"].toString() < at.date().addDays(-2).toString(Qt::ISODate);
+        }
+        const Row stab = db->row("SELECT AVG(stability) AS s FROM topic_memory WHERE stability IS NOT NULL");
+        const int reviewsDone = db->value("SELECT COUNT(*) FROM sessions WHERE kind = 'review' AND study_on >= ?", {QDate::currentDate().toString(Qt::ISODate)}).toInt();
+        qInfo("RESULT end %s after %lld days | never seen %d | per topic: theory %.0f min, questions %.0f min | in review %d topics, "
+              "mean recall now %.3f, min %.3f, under .8: %d, overdue >2d: %d, mean stability %.1f d | reviews done %d | focuses done %d | by kind: %s",
+              qPrintable(today), QDate::currentDate().daysTo(at.date()), db->value(unseen).toInt(), deep["th"].toDouble(), deep["q"].toDouble(), seen,
+              seen ? sumR / seen : 0., minR, weakR, overdue, stab["s"].toDouble(), reviewsDone, focuses, qPrintable(kinds.join(", ")));
     }
 
     // The last task of the day ends its break saying so, and nothing nudges

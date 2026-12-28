@@ -199,7 +199,7 @@ Panel {
         AppField { id: redone; objectName: "redone"; implicitWidth: Ui.px(104); placeholderText: qsTr("redone"); validator: IntValidator { bottom: 0; top: 999 } }
         AppField { id: redoneWrong; objectName: "redoneWrong"; implicitWidth: Ui.px(104); placeholderText: qsTr("wrong again"); enabled: (Number(redone.text) || 0) > 0; validator: IntValidator { bottom: 0; top: 999 } }
         AppField { id: newErrors; objectName: "newErrors"; implicitWidth: Ui.px(104); placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
-        HelpTip { title: qsTr("Mistakes notebook"); body: qsTr("Redone: questions of the mistakes notebook you did again; wrong again: those you missed once more, each worth a card. New ones: the questions that went into it this time. All optional.") }
+        HelpTip { title: qsTr("Mistakes notebook"); body: qsTr("Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.") }
     }
     AppText {
         visible: panel.practising && (panel.bank.errors || 0) > 0 && redone.text === ""

@@ -49,6 +49,7 @@ Item {
             AppButton { visible: !page.here; quiet: true; glyph: G.sparkle; text: page.it.fresh > 0 ? qsTr("Make it again with %Ln new mistakes", "", page.it.fresh) : qsTr("Ask Claude"); key: "G"; onClicked: page.app.askNotes() }
             Loading { running: page.here; kind: "notebook-" + notebook.busy; guess: 60; failed: notebook.error !== ""; name: qsTr("It is being written") }
             AppButton { visible: page.here; text: qsTr("Cancel"); onClicked: notebook.cancel() }
+            HelpTip { Layout.alignment: Qt.AlignVCenter; title: qsTr("The notebook"); body: qsTr("What goes here: the questions worth more attention, such as those you got wrong again or that show a rule you want to fix. Each comes back in this topic's reviews, in 2, 7 and 21 days, and leaves after three right in a row; the others can stay in your question bank's notebook.\n\nAttach questions: paste them, # before each statement, * before the right choice, x before the one you marked.\nNew card: you write the front and the back.\nAsk Claude: cards or a summary of the topic, starting from the questions attached here, with your reasoning, if you want. It uses your plan's limit; check what it writes.") }
         }
         AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(10); visible: page.single && notebook.error !== ""; text: notebook.error; color: roles.warning; wrapMode: Text.Wrap }
         PlanPane {

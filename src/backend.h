@@ -219,6 +219,9 @@ public:
     Q_INVOKABLE void redo();
     Q_INVOKABLE void dismissNotice();
     Q_INVOKABLE void dismissNoticeCard();
+    // Achievements earned since the window last asked, now counted as seen.
+    // The first time, all there are count as seen, so none of the past shows.
+    Q_INVOKABLE QVariantList newAchievements();
     Q_INVOKABLE QVariant state(const QString &key) const;  // small things the window remembers
     Q_INVOKABLE void setState(const QString &key, const QVariant &value);
     Q_INVOKABLE void shutdown();  // pauses and saves

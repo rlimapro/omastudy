@@ -927,21 +927,20 @@ ApplicationWindow {
     HoursPanel { id: hoursPanel; objectName: "hoursPanel" }
     PlansPanel { id: plansPanel; objectName: "plansPanel"; app: win }
     NewPlanPanel { id: newPlanPanel; objectName: "newPlanPanel"; app: win }
-    // A new achievement says so once, quietly; those already held when the
-    // app opens don't.
-    property var earnedCodes: null
-    Component.onCompleted: earnedCodes = (backend.progress.achievements || []).filter(a => a.earned).map(a => a.code)
+    // New achievements, in the corner: those earned while away when the
+    // window opens, the others as they come.
+    AchievementToast {
+        id: achievementToast
+        objectName: "achievementToast"
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Ui.px(24)
+        z: 100
+    }
+    Component.onCompleted: achievementToast.push(backend.newAchievements())
     Connections {
         target: backend
-        function onChanged() {
-            const now = (backend.progress.achievements || []).filter(a => a.earned)
-            if (win.earnedCodes !== null) {
-                const fresh = now.filter(a => win.earnedCodes.indexOf(a.code) < 0)
-                if (fresh.length)
-                    win.say(qsTr("Achievement: %1").arg(fresh.map(a => a.title).join(", ")))
-            }
-            win.earnedCodes = now.map(a => a.code)
-        }
+        function onChanged() { achievementToast.push(backend.newAchievements()) }
     }
     NoticePanel { id: noticePanel; objectName: "noticePanel"; app: win }
     ItemPanel { id: itemPanel; objectName: "itemPanel" }

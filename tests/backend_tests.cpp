@@ -849,6 +849,17 @@ private slots:
 
     // Profiles are presets: a switch sets the values, starts a new cycle and
     // plans the rest of today again, keeping what is done and every review.
+    // An achievement shows once, when earned; those of before the first ask don't.
+    void anAchievementShowsOnce() {
+        withPlan();
+        QVERIFY(app->newAchievements().isEmpty());
+        QVERIFY(logIt(firstOpen()["task"].toInt()));
+        const QVariantList fresh = app->newAchievements();
+        QVERIFY(!fresh.isEmpty());
+        QVERIFY(fresh.first().toMap()["earned"].toBool());
+        QVERIFY(app->newAchievements().isEmpty());
+    }
+
     void aProfileIsAPreset() {
         withPlan();
         Database *db = app->database();

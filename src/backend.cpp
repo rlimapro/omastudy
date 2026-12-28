@@ -365,6 +365,28 @@ void Backend::dismissNotice() {
     emit noticeChanged();
 }
 
+QVariantList Backend::newAchievements() {
+    QVariantList fresh;
+    if (!m_db)
+        return fresh;
+    const QVariant before = state("achievementsSeen");
+    QStringList seen = before.toStringList();
+    bool grew = false;
+    for (const QVariant &one : m_progressView.value("achievements").toList()) {
+        const QVariantMap a = one.toMap();
+        const QString code = a.value("code").toString();
+        if (!a.value("earned").toBool() || seen.contains(code))
+            continue;
+        seen << code;
+        grew = true;
+        if (before.isValid())
+            fresh << a;
+    }
+    if (grew || !before.isValid())
+        setState("achievementsSeen", seen);
+    return fresh;
+}
+
 QVariant Backend::state(const QString &key) const {
     if (!m_db)
         return {};

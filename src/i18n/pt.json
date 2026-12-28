@@ -183,6 +183,11 @@
     "many": "%Ln marcados para revisar antes",
     "other": "%Ln marcados para revisar antes"
   },
+  "%Ln measured": {
+    "one": "%Ln medido",
+    "many": "%Ln medidos",
+    "other": "%Ln medidos"
+  },
   "%Ln min": {
     "one": "%Ln min",
     "many": "%Ln min",
@@ -297,6 +302,11 @@
     "one": "falta %Ln",
     "many": "faltam %Ln",
     "other": "faltam %Ln"
+  },
+  "%Ln to strengthen": {
+    "one": "%Ln a reforçar",
+    "many": "%Ln a reforçar",
+    "other": "%Ln a reforçar"
   },
   "%Ln topics": {
     "one": "%Ln assunto",
@@ -830,6 +840,7 @@
   "Master a topic.": "Domine um assunto.",
   "Mastered": "Dominado",
   "Mastery": "Domínio",
+  "Mastery of each topic, from its questions and reviews, shown once it has at least 5 questions. The bar of a subject is the mean of its measured topics; below 66% a topic needs strengthening. Click a subject to see its topics, the weakest first; a topic opens its page.": "Domínio de cada assunto, pelas questões e revisões, mostrado a partir de 5 questões. A barra da disciplina é a média dos assuntos medidos; abaixo de 66% o assunto precisa de reforço. Clique numa disciplina para ver os assuntos, os mais fracos primeiro; um assunto abre a página dele.",
   "Materials": "Materiais",
   "Materials checked": "Materiais verificados",
   "Memory": "Memória",

@@ -158,6 +158,10 @@
     "one": "%Ln marked to review sooner",
     "other": "%Ln marked to review sooner"
   },
+  "%Ln measured": {
+    "one": "%Ln measured",
+    "other": "%Ln measured"
+  },
   "%Ln min": {
     "one": "%Ln min",
     "other": "%Ln min"
@@ -249,6 +253,10 @@
   "%Ln to go": {
     "one": "%Ln to go",
     "other": "%Ln to go"
+  },
+  "%Ln to strengthen": {
+    "one": "%Ln to strengthen",
+    "other": "%Ln to strengthen"
   },
   "%Ln topics": {
     "one": "%Ln topic",
@@ -761,6 +769,7 @@
   "Master a topic.": "Master a topic.",
   "Mastered": "Mastered",
   "Mastery": "Mastery",
+  "Mastery of each topic, from its questions and reviews, shown once it has at least 5 questions. The bar of a subject is the mean of its measured topics; below 66% a topic needs strengthening. Click a subject to see its topics, the weakest first; a topic opens its page.": "Mastery of each topic, from its questions and reviews, shown once it has at least 5 questions. The bar of a subject is the mean of its measured topics; below 66% a topic needs strengthening. Click a subject to see its topics, the weakest first; a topic opens its page.",
   "Materials": "Materials",
   "Materials checked": "Materials checked",
   "Memory": "Memory",

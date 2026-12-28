@@ -292,7 +292,7 @@ Item {
                     readonly property var info: backend.progress.syllabus || ({})
                     visible: (info.total || 0) > 0
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
                     spacing: Ui.px(12)
                     RowLayout {
                         Layout.fillWidth: true
@@ -348,7 +348,7 @@ Item {
                     readonly property var weeks: backend.progress.weeks || []
                     readonly property var kept: backend.progress.kept || ({})
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
                     spacing: Ui.px(12)
                     RowLayout {
                         Layout.fillWidth: true
@@ -409,7 +409,7 @@ Item {
                     readonly property var r: backend.progress.reviews || ({})
                     id: reviewCard
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
                     spacing: Ui.px(12)
                     RowLayout {
                         Layout.fillWidth: true
@@ -440,7 +440,7 @@ Item {
                     readonly property var e: backend.progress.estimate || ({})
                     readonly property bool known: (e.points || "") !== ""
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
                     spacing: Ui.px(12)
                     SectionHead { title: qsTr("Estimated score") }
                     RowLayout {
@@ -461,7 +461,7 @@ Item {
                 Card {
                     visible: (backend.progress.right || []).length > 0
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
                     spacing: Ui.px(14)
                     RowLayout {
                         Layout.fillWidth: true
@@ -602,12 +602,137 @@ Item {
                         }
                     }
                 }
+                // Mastery by subject, like the right answers: a subject opens
+                // its measured topics, the weakest first.
+                Card {
+                    visible: (backend.progress.weakSubjects || []).length > 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: Ui.px(14)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(8)
+                        AppText { text: qsTr("Topics to strengthen"); font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                        HelpTip { body: qsTr("Mastery of each topic, from its questions and reviews, shown once it has at least 5 questions. The bar of a subject is the mean of its measured topics; below 66% a topic needs strengthening. Click a subject to see its topics, the weakest first; a topic opens its page.") }
+                        Item { Layout.fillWidth: true }
+                    }
+                    Repeater {
+                        model: backend.progress.weakSubjects || []
+                        delegate: ColumnLayout {
+                            id: weakRow
+                            required property var modelData
+                            property bool open: false
+                            Layout.fillWidth: true
+                            spacing: Ui.px(6)
+                            Item {
+                                Layout.fillWidth: true
+                                implicitHeight: weakLine.implicitHeight + Ui.px(8)
+                                RowGround { anchors.margins: -Ui.px(6); onClicked: weakRow.open = !weakRow.open }
+                                ColumnLayout {
+                                    id: weakLine
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: Ui.px(6)
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Ui.px(8)
+                                        Icon {
+                                            glyph: G.chevronRight
+                                            size: Ui.base
+                                            color: roles.textMuted
+                                            rotation: weakRow.open ? 90 : 0
+                                            Behavior on rotation { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
+                                        }
+                                        AppText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: weakRow.modelData.name; small: true; font.weight: weakRow.open ? Font.DemiBold : Font.Normal }
+                                        AppText { text: weakRow.modelData.text; small: true; muted: weakRow.modelData.weak === 0; color: weakRow.modelData.weak > 0 ? roles.warning : roles.textMuted }
+                                    }
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: Ui.px(22)
+                                        implicitHeight: Ui.px(6)
+                                        radius: height / 2
+                                        color: Qt.alpha(roles.text, .08)
+                                        Rectangle {
+                                            width: Math.max(parent.height, parent.width * Math.min(1, weakRow.modelData.share))
+                                            height: parent.height
+                                            radius: height / 2
+                                            color: roles.kindQuestions
+                                        }
+                                    }
+                                }
+                            }
+                            Item {
+                                visible: weakRow.open
+                                Layout.fillWidth: true
+                                Layout.leftMargin: Ui.px(6)
+                                implicitHeight: weakTopics.implicitHeight
+                                Rectangle { width: 2; height: parent.height; radius: 1; color: Qt.alpha(roles.kindQuestions, .3) }
+                                ColumnLayout {
+                                    id: weakTopics
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Ui.px(14)
+                                    anchors.right: parent.right
+                                    spacing: 0
+                                    Repeater {
+                                        model: weakRow.modelData.topics
+                                        delegate: Item {
+                                            id: weakTopic
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: Ui.px(38)
+                                            RowGround { onClicked: page.app.openTopic(weakTopic.modelData.topic) }
+                                            AppText {
+                                                anchors.left: parent.left
+                                                anchors.leftMargin: Ui.px(8)
+                                                anchors.right: weakBar.left
+                                                anchors.rightMargin: Ui.px(12)
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: weakTopic.modelData.name
+                                                small: true
+                                                elide: Text.ElideRight
+                                            }
+                                            Rectangle {
+                                                id: weakBar
+                                                anchors.right: weakPercent.left
+                                                anchors.rightMargin: Ui.px(10)
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: Ui.px(70)
+                                                height: Ui.px(5)
+                                                radius: height / 2
+                                                color: Qt.alpha(roles.text, .08)
+                                                Rectangle {
+                                                    width: Math.max(parent.height, parent.width * weakTopic.modelData.share)
+                                                    height: parent.height
+                                                    radius: height / 2
+                                                    color: weakTopic.modelData.weak ? roles.warning : weakTopic.modelData.share >= .85 ? roles.success : roles.kindQuestions
+                                                }
+                                            }
+                                            AppText {
+                                                id: weakPercent
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: Ui.px(8)
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: Ui.px(44)
+                                                horizontalAlignment: Text.AlignRight
+                                                text: weakTopic.modelData.percent
+                                                muted: true
+                                                small: true
+                                                font.features: { "tnum": 1 }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 // Right answers by the board that set the questions, from the
                 // exams imported with one.
                 Card {
                     visible: (backend.progress.boards || []).length > 0
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
                     spacing: Ui.px(14)
                     RowLayout {
                         Layout.fillWidth: true
@@ -624,7 +749,7 @@ Item {
                 Card {
                     visible: (backend.progress.subjects || []).length > 0
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
                     spacing: Ui.px(14)
                     SectionHead { title: qsTr("Time by subject"); detail: qsTr("last 30 days") }
                     Repeater {
@@ -637,7 +762,7 @@ Item {
                 Card {
                     visible: (backend.progress.reviewed || []).length > 0
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
                     spacing: Ui.px(14)
                     SectionHead { title: qsTr("Most reviewed"); detail: backend.progress.reviewTotal || "" }
                     Repeater {
@@ -654,7 +779,7 @@ Item {
                 }
                 Card {
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
                     spacing: Ui.px(12)
                     SectionHead { title: qsTr("Mock exams") }
                     AppText { Layout.fillWidth: true; visible: text !== ""; text: backend.progress.mockText || ""; muted: true; wrapMode: Text.Wrap }
@@ -671,35 +796,6 @@ Item {
                                 AppButton { bare: true; text: qsTr("Attach mistakes"); onClicked: page.app.attach(0, exam.modelData.mock) }
                                 AppButton { bare: true; danger: true; text: qsTr("Delete"); onClicked: backend.removeMock(exam.modelData.mock) }
                             }
-                        }
-                    }
-                }
-                Card {
-                    visible: (backend.progress.weak || []).length > 0
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    spacing: Ui.px(4)
-                    SectionHead { title: qsTr("Topics to strengthen"); Layout.bottomMargin: Ui.px(8) }
-                    Repeater {
-                        model: backend.progress.weak || []
-                        delegate: Item {
-                            id: weak
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.leftMargin: -Ui.inset
-                            Layout.rightMargin: -Ui.inset
-                            implicitHeight: Ui.px(44)
-                            RowGround { onClicked: page.app.openTopic(weak.modelData.topic) }
-                            Column {
-                                anchors.left: parent.left
-                                anchors.leftMargin: Ui.inset
-                                anchors.right: mastery.left
-                                anchors.rightMargin: Ui.px(12)
-                                anchors.verticalCenter: parent.verticalCenter
-                                AppText { width: parent.width; text: weak.modelData.name }
-                                AppText { width: parent.width; text: weak.modelData.subject; muted: true; small: true }
-                            }
-                            AppText { id: mastery; anchors.right: parent.right; anchors.rightMargin: Ui.inset; anchors.verticalCenter: parent.verticalCenter; text: weak.modelData.mastery; muted: true; small: true }
                         }
                     }
                 }

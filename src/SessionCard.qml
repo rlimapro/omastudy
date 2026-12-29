@@ -15,7 +15,13 @@ Rectangle {
     readonly property int topic: timer.active ? session.topic || 0 : next ? next.topic || 0 : 0
     readonly property string kindNow: timer.active ? session.kind || "" : next ? next.kind || "" : ""
     property var bank: ({})
-    function refreshBank() { bank = topic ? backend.topicBank(topic) : ({}) }
+    // The topic's materials, each at the page where the topic begins.
+    property var files: []
+    readonly property var shownFiles: files.filter(f => !f.missing).slice(0, 2)
+    function refreshBank() {
+        bank = topic ? backend.topicBank(topic) : ({})
+        files = topic ? shelf.filesOf(topic) : []
+    }
     onTopicChanged: refreshBank()
     Connections { target: backend; function onChanged() { card.refreshBank() } }
     readonly property bool practising: kindNow === "questions" || kindNow === "review"
@@ -189,6 +195,24 @@ Rectangle {
                     glyph: G.remove
                     text: qsTr("Discard")
                     onClicked: card.app.confirmDiscard()
+                }
+                Repeater {
+                    model: card.kindNow === "theory" ? card.shownFiles : []
+                    delegate: AppButton {
+                        required property var modelData
+                        quiet: true
+                        glyph: G.pdf
+                        readonly property string short_: modelData.name.length > 32 ? modelData.name.slice(0, 31) + "…" : modelData.name
+                        text: modelData.page > 0 ? qsTr("%1 · p. %2").arg(short_).arg(modelData.page) : short_
+                        onClicked: shelf.open(modelData.id)
+                    }
+                }
+                AppButton {
+                    visible: card.kindNow === "theory" && card.topic > 0
+                    quiet: true
+                    glyph: G.open
+                    text: card.shownFiles.length ? qsTr("Topic") : qsTr("Topic and materials")
+                    onClicked: card.app.openTopic(card.topic)
                 }
                 AppButton {
                     visible: card.practising && (card.bank.errorsLink || "") !== ""

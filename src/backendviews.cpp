@@ -275,8 +275,14 @@ void Backend::buildCycle() {
     QStringList next;
     int total = 0, done = 0, finished = 0, endNumber = 0;
     Day end = NoDay;
+    // A lap may have been rebuilt for a changed setting: what was done in it
+    // before still counts in it.
+    const int lapStart = qMax(1, m_db->value("SELECT MAX(number) FROM cycles WHERE plan_id = ? AND number <= ? AND reason_code NOT LIKE '%\\_changed' ESCAPE '\\'",
+                                             {m_plan, cycle["number"]}).toInt());
     const Rows turns = m_db->rows("SELECT t.*, c.number, c.closed_on FROM cycle_turns t JOIN cycles c ON c.id = t.cycle_id WHERE c.plan_id = ? AND c.number >= ? "
-                                  "AND t.status <> 'dropped' ORDER BY t.cycle_id, t.id", {m_plan, cycle["number"]});
+                                  "AND (c.number >= ? AND t.status <> 'dropped' OR c.number < ? AND (t.status IN ('done','skipped') OR t.done_count > 0)) ORDER BY t.cycle_id, t.id",
+                                  {m_plan, lapStart, cycle["number"], cycle["number"]});
+    auto earlier = [&](const Row &turn) { return turn["number"].toInt() < cycle["number"].toInt(); };
     QHash<int, int> numbers;  // a turn keeps its number even when moved
     QHash<int, int> counter;
     for (const Row &turn : turns)
@@ -297,8 +303,15 @@ void Backend::buildCycle() {
     for (const Row &turn : std::as_const(ruled)) {
         const int id = turn["id"].toInt(), focuses = turn["focus_count"].toInt(), doneCount = turn["done_count"].toInt();
         const bool waiting = turn["status"] == "waiting", today = waiting && todays.contains(id) && todays[id]["status"] == "planned";
-        if (turn["cycle_id"].toInt() != cycleId)
+        if (turn["cycle_id"].toInt() != cycleId && !earlier(turn))
             continue;
+        if (earlier(turn) && turn["status"] != "done" && turn["status"] != "skipped") {
+            // Cut short by the rebuild: only what was done of it.
+            total += doneCount;
+            done += doneCount;
+            segments << QVariantMap{{"turn", id}, {"focuses", doneCount}, {"done", doneCount}, {"subject", subjectName(m_loaded.subjectIndex.value(turn["subject_id"].toInt(), -1))}, {"state", "done"}};
+            continue;
+        }
         total += focuses;
         done += doneCount;
         finished += !waiting;
@@ -313,7 +326,7 @@ void Backend::buildCycle() {
         const bool here = turn["cycle_id"].toInt() == cycleId, waiting = turn["status"] == "waiting";
         const bool today = waiting && todays.contains(id) && todays[id]["status"] == "planned";
         const QString subject = subjectName(m_loaded.subjectIndex.value(turn["subject_id"].toInt(), -1));
-        if (!waiting)
+        if (!waiting || earlier(turn))
             continue;
         QVariantMap row{{"key", "turn" + QString::number(id)}, {"row", "turn"}, {"turn", id}, {"number", numbers[id]}, {"subject", subject},
                         {"focuses", focuses}, {"done", doneCount}, {"today", today}, {"kind", ""}, {"topic", ""}, {"day", ""}, {"essential", false}, {"task", 0}};

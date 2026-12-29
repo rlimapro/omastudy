@@ -887,11 +887,15 @@ private slots:
     void aRebuildIsNotALap() {
         withPlan();
         QCOMPARE(app->cycle()["title"].toString(), QString("Cycle 1"));
+        QVERIFY(logIt(firstOpen()["task"].toInt()));
+        const int done = app->cycle()["done"].toInt();
+        QVERIFY(done > 0);
         QVERIFY(app->setProfile("long"));
         QVERIFY(app->setProfile("balanced"));
         QVERIFY(app->database()->value("SELECT MAX(number) FROM cycles").toInt() >= 2);
         QCOMPARE(app->cycle()["title"].toString(), QString("Cycle 1"));
         QCOMPARE(app->cycle()["number"].toInt(), 1);
+        QCOMPARE(app->cycle()["done"].toInt(), done);  // what was done stays in the lap
     }
 
     void anAchievementShowsOnce() {

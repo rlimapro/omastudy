@@ -25,10 +25,21 @@ Item {
     function move(by) { list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + by)) }
     Connections { target: backend; function onChanged() { page.refresh() } }
 
-    ColumnLayout {
+    // The page scrolls when the window is short, so the sessions always have
+    // room, above the dock of actions.
+    Flickable {
+        id: scroll
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
+        contentHeight: column.height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollBar.vertical: ScrollMark {}
+    ColumnLayout {
+        id: column
+        width: scroll.width
+        height: Math.max(scroll.height, implicitHeight)
         spacing: Ui.px(18)
 
         PageHead {
@@ -71,7 +82,8 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.bottomMargin: Ui.px(18)
+            Layout.minimumHeight: Ui.px(260)
+            Layout.bottomMargin: Ui.px(96)  // clear of the dock
             radius: Ui.radius
             color: Ui.raised
             border.width: 1
@@ -109,6 +121,7 @@ Item {
                 AppText { anchors.left: parent.left; anchors.leftMargin: Ui.px(190); anchors.rightMargin: Ui.inset; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: line.modelData.text }
             }
         }
+    }
     }
     }
     }

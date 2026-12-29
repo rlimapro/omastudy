@@ -29,7 +29,7 @@ Panel {
         AppText { text: qsTr("answered"); muted: true; font.pixelSize: Ui.caption; Layout.alignment: Qt.AlignRight }
         AppText { text: qsTr("right, in all"); muted: true; font.pixelSize: Ui.caption; Layout.alignment: Qt.AlignRight }
         AppText { text: qsTr("wrong, in all"); muted: true; font.pixelSize: Ui.caption; Layout.alignment: Qt.AlignRight }
-        HelpTip { body: qsTr("All the questions of this topic, then those logged in reviews and those of the rest: question focuses, extra practice and mock exams. Below, every logging, the latest first; the line under each is the total up to then. If your question bank keeps one running notebook, log only what it shows now minus the last total here.") }
+        HelpTip { body: qsTr("All the questions of this topic, then those logged in reviews and those of the rest: question focuses, extra practice and mock exams. New leaves out the ones redone from the mistakes notebook: it is the number your question bank shows; its right and wrong need \"wrong again\" filled in each time you log redone ones. Below, every logging, the latest first; the line under each is the total up to then. If your question bank keeps one running notebook, log only what it shows now minus the last total here.") }
         Repeater {
             model: (panel.history.totals || []).length * 5
             delegate: AppText {
@@ -39,10 +39,10 @@ Panel {
                 readonly property bool first: Math.floor(index / 5) === 0
                 Layout.alignment: column === 0 ? Qt.AlignLeft : Qt.AlignRight
                 text: column === 0 ? total.name : column === 1 ? total.done : column === 2 ? total.right : column === 3 ? total.wrong : ""
-                font.weight: first ? Font.Bold : column === 0 ? Font.Normal : Font.DemiBold
+                font.weight: first || total.key ? Font.Bold : column === 0 ? Font.Normal : Font.DemiBold
                 font.pixelSize: first && column > 0 ? Ui.base + 3 : Ui.base
                 font.features: { "tnum": 1 }
-                color: column === 3 && total.wrong > 0 ? roles.danger : column === 0 && !first ? roles.textMuted : roles.text
+                color: column === 3 && total.wrong > 0 ? roles.danger : column === 0 && !first && !total.key ? roles.textMuted : roles.text
             }
         }
     }
@@ -74,7 +74,7 @@ Panel {
                     AppText { text: line.modelData.when; small: true; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
                     KindMark { kind: line.modelData.kind; name: line.modelData.kindName; named: true; anchors.verticalCenter: parent.verticalCenter }
                 }
-                AppText { width: parent.width; text: line.modelData.total; muted: true; small: true; elide: Text.ElideRight }
+                AppText { width: parent.width; text: line.modelData.total + (line.modelData.split ? " · " + line.modelData.split : ""); muted: true; small: true; elide: Text.ElideRight }
             }
             Row {
                 id: counts

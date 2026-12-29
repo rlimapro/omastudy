@@ -512,6 +512,10 @@ private slots:
             QStringList ruler;
             for (const QVariant &one : app->cycle()["segments"].toList())
                 ruler << one.toMap()["state"].toString() + ":" + one.toMap()["done"].toString() + "/" + one.toMap()["focuses"].toString();
+            if (const int topic = qEnvironmentVariableIntValue("OMASTUDY_PROJECT_TOPIC"))
+                for (const QVariant &one : app->topicQuestionHistory(topic)["totals"].toList())
+                    qInfo("questions: %s %s %s %s", qPrintable(one.toMap()["name"].toString()), qPrintable(one.toMap()["done"].toString()),
+                          qPrintable(one.toMap()["right"].toString()), qPrintable(one.toMap()["wrong"].toString()));
             qInfo("cycle: %s, %s | %s", qPrintable(app->cycle()["title"].toString()), qPrintable(app->cycle()["count"].toString()), qPrintable(ruler.join(' ')));
         }
         const QString unseen = "SELECT COUNT(*) FROM topics t JOIN plan_subjects ps ON ps.subject_id = t.subject_id "
@@ -889,6 +893,18 @@ private slots:
         QCOMPARE(totals.size(), 3);
         QCOMPARE(totals[0].toMap()["done"].toInt(), 40);
         QCOMPARE(totals[1].toMap()["done"].toInt() + totals[2].toMap()["done"].toInt(), 40);
+        QCOMPARE(totals.size(), 3);  // nothing redone: no split
+        // Redone ones, with the wrong again: new ones split out.
+        Database *data = app->database();
+        const int last = data->value("SELECT session_id FROM question_results WHERE topic_id = ? ORDER BY id DESC LIMIT 1", {topic}).toInt();
+        data->run("UPDATE sessions SET redone = 4, redone_wrong = 1 WHERE id = ?", {last});
+        const QVariantList split = app->topicQuestionHistory(topic)["totals"].toList();
+        QCOMPARE(split.size(), 5);
+        QCOMPARE(split[3].toMap()["done"].toInt(), 36);
+        QCOMPARE(split[3].toMap()["right"].toInt(), 27);
+        QCOMPARE(split[4].toMap()["wrong"].toInt(), 1);
+        data->run("UPDATE sessions SET redone_wrong = NULL WHERE id = ?", {last});
+        QCOMPARE(app->topicQuestionHistory(topic)["totals"].toList()[3].toMap()["right"].toString(), QString("–"));
     }
 
     // A cycle rebuilt for a changed setting keeps its lap number.

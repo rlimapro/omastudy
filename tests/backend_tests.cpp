@@ -850,6 +850,39 @@ private slots:
     // Profiles are presets: a switch sets the values, starts a new cycle and
     // plans the rest of today again, keeping what is done and every review.
     // An achievement shows once, when earned; those of before the first ask don't.
+    // The questions of a topic, newest first, each with the totals up to it.
+    void aTopicKeepsItsQuestions() {
+        withPlan();
+        Database *db = app->database();
+        // Two loggings of the same topic, whatever tasks they were.
+        int topic = 0, logged = 0;
+        for (int round = 0; round < 40 && logged < 2; ++round) {
+            const int task = firstOpen()["task"].toInt();
+            if (!task)
+                break;
+            const int here = db->value("SELECT topic_id FROM tasks WHERE id = ?", {task}).toInt();
+            const bool mine = !topic || here == topic;
+            if (!logIt(task, mine ? (logged ? 10 : 20) : 1, mine ? 5 : 1))
+                break;
+            if (mine && db->value("SELECT COUNT(*) FROM question_results WHERE topic_id = ?", {here}).toInt() > logged) {
+                topic = here;
+                ++logged;
+            }
+            clock->jumpTo(clock->now().addDays(1));
+            app->dayMayHaveTurned();
+        }
+        QVERIFY(topic);
+        QCOMPARE(logged, 2);
+        const QVariantMap history = app->topicQuestionHistory(topic);
+        QCOMPARE(history["done"].toInt(), 40);
+        QCOMPARE(history["right"].toInt(), 30);
+        const QVariantList rows = history["rows"].toList();
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows[0].toMap()["right"].toInt(), 10);  // the newest first
+        QVERIFY(rows[1].toMap()["total"].toString().startsWith("25 done: 20 right, 5 wrong"));
+        QVERIFY(rows[0].toMap()["total"].toString().startsWith("40 done: 30 right, 10 wrong"));
+    }
+
     void anAchievementShowsOnce() {
         withPlan();
         QVERIFY(app->newAchievements().isEmpty());

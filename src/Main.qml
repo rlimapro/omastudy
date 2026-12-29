@@ -326,6 +326,7 @@ ApplicationWindow {
         else if (screen_ === "import" && importer.step === "draft" && !importer.view.pending)
             importPage.create()
     }
+    function openQuestionHistory(topic) { questionHistory.openFor(topic) }
     function logHere() {
         if (screen_ === "topic")
             logPanel.openFor(backend.logFormForTopic(topicPage.topic), false)
@@ -513,6 +514,7 @@ ApplicationWindow {
     Key { sequence: "N"; enabled: win.ready && win.free && win.shown === "essay"; onActivated: essayPage.again() }
     Shortcut { sequence: "Ctrl+Space"; enabled: win.ready && !win.panelOpen && win.shown === "essay" && backend.timer.active; onActivated: backend.timer.toggle() }
     Key { sequence: "B"; enabled: win.ready && win.free && win.shown === "topic"; onActivated: win.openNotes(topicPage.topic) }
+    Key { sequence: "H"; enabled: win.ready && win.free && win.shown === "topic"; onActivated: win.openQuestionHistory(topicPage.topic) }
     component NotesKey: Key { enabled: win.ready && win.free && win.shown === "notes" }
     NotesKey { sequence: "N"; onActivated: win.attach(notebook.current.topic, 0) }
     NotesKey { sequence: "Shift+N"; onActivated: win.newCard() }
@@ -624,6 +626,7 @@ ApplicationWindow {
         ],
         topic: [
             { key: "B", text: qsTr("Notebook"), run: () => openNotes(topicPage.topic) },
+            { key: "H", text: qsTr("Questions history"), run: () => openQuestionHistory(topicPage.topic) },
             { key: "M", text: qsTr("Materials"), run: () => materialsHere() },
             { key: "R", text: qsTr("Log"), run: () => logHere() },
             { key: "+ -", text: qsTr("Level"), run: () => level(1) },
@@ -955,5 +958,6 @@ ApplicationWindow {
     PromptPanel { id: promptPanel; objectName: "promptPanel"; app: win }
     NotePanel { id: notePanel; objectName: "notePanel"; app: win }
     AskPanel { id: askPanel; objectName: "askPanel" }
+    QuestionHistoryPanel { id: questionHistory; objectName: "questionHistory" }
     ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.shown] || []; everywhere: win.globalKeys }
 }

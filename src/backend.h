@@ -200,6 +200,9 @@ public:
     Q_INVOKABLE QVariantMap pastePreview(const QString &text) const;
     Q_INVOKABLE bool paste(const QString &text, const QStringList &linked);
     Q_INVOKABLE QVariantMap topicView(int topic) const;
+    // Every logging of questions of a topic, newest first, each with the
+    // running totals up to it: to tell what a question bank's notebook added.
+    Q_INVOKABLE QVariantMap topicQuestionHistory(int topic) const;
     Q_INVOKABLE QVariantList otherTopics(int topic) const;
     Q_INVOKABLE QVariantMap activityOn(const QString &date) const;
 

@@ -6,6 +6,7 @@
 #include <QSet>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDateTime>
 #include <QLocale>
 #include <algorithm>
 
@@ -1200,6 +1201,29 @@ static QString reviewedLine(Database *db, int topic) {
     if (!row["n"].toInt())
         return {};
     return Backend::tr("reviewed %Ln×, last on %1", "", row["n"].toInt()).arg(QLocale().toString(QDate::fromString(row["last"].toString(), Qt::ISODate), Backend::tr("MMM d")));
+}
+
+QVariantMap Backend::topicQuestionHistory(int topic) const {
+    if (!m_db)
+        return {};
+    QVariantList rows;
+    int right = 0, wrong = 0, blank = 0;
+    for (const Row &row : m_db->rows("SELECT q.correct_count AS c, q.wrong_count AS w, q.blank_count AS b, q.answered_on AS d, s.kind, s.ended_at, q.mock_exam_id AS mock "
+                                     "FROM question_results q LEFT JOIN sessions s ON s.id = q.session_id WHERE q.topic_id = ? "
+                                     "ORDER BY q.answered_on, COALESCE(s.ended_at, 0), q.id", {topic})) {
+        right += row["c"].toInt();
+        wrong += row["w"].toInt();
+        blank += row["b"].toInt();
+        const QDate day = QDate::fromString(row["d"].toString(), Qt::ISODate);
+        QString when = QLocale().toString(day, tr("MMM d")).remove('.');
+        if (!row["ended_at"].isNull())
+            when += " " + QLocale().toString(QDateTime::fromSecsSinceEpoch(row["ended_at"].toLongLong()).time(), "HH:mm");
+        const QString kind = row["mock"].isNull() ? row["kind"].toString() : QString("mock");
+        rows.prepend(QVariantMap{{"when", when}, {"kind", kind}, {"kindName", kindName(kind)}, {"right", row["c"]}, {"wrong", row["w"]}, {"blank", row["b"]},
+                                 {"done", row["c"].toInt() + row["w"].toInt() + row["b"].toInt()},
+                                 {"total", tr("%1 done: %2 right, %3 wrong").arg(right + wrong + blank).arg(right).arg(wrong) + (blank ? tr(", %1 blank").arg(blank) : QString())}});
+    }
+    return {{"rows", rows}, {"right", right}, {"wrong", wrong}, {"blank", blank}, {"done", right + wrong + blank}};
 }
 
 QVariantMap Backend::topicView(int id) const {

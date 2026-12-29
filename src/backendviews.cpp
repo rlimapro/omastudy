@@ -25,6 +25,10 @@ constexpr int MostFreezes = 2;  // streak freezes held at once
 
 } // namespace
 
+// A lap counts the cycles begun because the last one ran out: one rebuilt
+// for a changed setting goes on with the same number.
+static const char *LapSql = "SELECT COUNT(*) FROM cycles WHERE plan_id = ? AND number <= ? AND reason_code NOT LIKE '%\\_changed' ESCAPE '\\'";
+
 QString Backend::kindName(const QString &kind) const {
     return kind == "theory" ? tr("Theory") : kind == "questions" ? tr("Questions") : kind == "review" ? tr("Review")
            : kind == "mock" ? tr("Mock exam") : kind == "mock_fix" ? tr("Correction") : kind == "essay" ? tr("Essay") : kind == "practice" ? tr("Practice") : kind == "lesson" ? tr("Lesson") : kind;
@@ -338,12 +342,12 @@ void Backend::buildCycle() {
         if (wanted != group) {
             group = wanted;
             queue << QVariantMap{{"key", "head" + wanted + QString::number(id)}, {"row", "head"}, {"turn", 0},
-                                 {"title", today ? tr("Today") : here ? tr("Next") : tr("Cycle %1").arg(turn["number"].toInt())}};
+                                 {"title", today ? tr("Today") : here ? tr("Next") : tr("Cycle %1").arg(qMax(1, m_db->value(LapSql, {m_plan, turn["number"]}).toInt()))}};
         }
         queue << row;
     }
     m_queueRows.setRows(queue);
-    endNumber = cycle["number"].toInt();
+    endNumber = qMax(1, m_db->value(LapSql, {m_plan, cycle["number"]}).toInt());
     const QString why = cycle["reason_code"].toString();
     QString text = tr("%1 of %2 focuses.").arg(done).arg(total);
     if (end != NoDay)
@@ -355,6 +359,7 @@ void Backend::buildCycle() {
                   : why == "syllabus_changed" ? tr("Built today because the syllabus changed.")
                   : why == "weights_changed"  ? tr("Built today because the weights changed.")
                   : why == "phase_changed"    ? tr("Built today because the final stretch began.")
+                  : why == "profile_changed"  ? tr("Built today because the profile changed.")
                                               : QString();
     m_cycleView = {{"number", endNumber}, {"title", tr("Cycle %1").arg(endNumber)}, {"done", done}, {"total", total},
                    {"count", tr("%1 of %2 focuses").arg(done).arg(total)}, {"text", text}, {"because", because}, {"segments", segments},
@@ -1094,8 +1099,10 @@ void Backend::buildProgress() {
             add("subject", tr("Subject done"), tr("See every topic of one subject."), "checkCircle", closed ? now : QDate());
         undated();
         }
-        const int cycle = m_db->value("SELECT COALESCE(MAX(number), 0) FROM cycles WHERE plan_id = ?", {m_plan}).toInt();
-        auto cycleOn = [&](int number) { return dateOf(m_db->value("SELECT started_on FROM cycles WHERE plan_id = ? AND number = ?", {m_plan, number})); };
+        // Laps, not rebuilds: see LapSql.
+        const Rows laps = m_db->rows("SELECT started_on FROM cycles WHERE plan_id = ? AND reason_code NOT LIKE '%\\_changed' ESCAPE '\\' ORDER BY number", {m_plan});
+        const int cycle = int(laps.size());
+        auto cycleOn = [&](int number) { return number <= cycle ? dateOf(laps[number - 1]["started_on"]) : QDate(); };
         add("cycle1", tr("Full circle"), tr("Close a cycle of the plan."), "chartLine", cycleOn(2), qMax(0, cycle - 1), 1);
         add("cycle5", tr("Five laps"), tr("Close five cycles of the plan."), "trend", cycleOn(6), qMax(0, cycle - 1), 5);
         {

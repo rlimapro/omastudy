@@ -883,6 +883,17 @@ private slots:
         QVERIFY(rows[0].toMap()["total"].toString().startsWith("40 done: 30 right, 10 wrong"));
     }
 
+    // A cycle rebuilt for a changed setting keeps its lap number.
+    void aRebuildIsNotALap() {
+        withPlan();
+        QCOMPARE(app->cycle()["title"].toString(), QString("Cycle 1"));
+        QVERIFY(app->setProfile("long"));
+        QVERIFY(app->setProfile("balanced"));
+        QVERIFY(app->database()->value("SELECT MAX(number) FROM cycles").toInt() >= 2);
+        QCOMPARE(app->cycle()["title"].toString(), QString("Cycle 1"));
+        QCOMPARE(app->cycle()["number"].toInt(), 1);
+    }
+
     void anAchievementShowsOnce() {
         withPlan();
         QVERIFY(app->newAchievements().isEmpty());
@@ -1041,12 +1052,14 @@ private slots:
         QVERIFY(app->changeSubjectLevel(subject, 1));
         QCOMPARE(app->cycle()["number"].toInt(), 1);
         app->setVisiting(false);
-        QCOMPARE(app->cycle()["number"].toInt(), 2);
+        // Rebuilt, but the same lap.
+        QCOMPARE(count("SELECT MAX(number) FROM cycles"), 2);
+        QCOMPARE(app->cycle()["number"].toInt(), 1);
         QCOMPARE(app->todayRows()->count(), today);
         sane();
         app->undo();  // the whole visit at once
         QCOMPARE(app->subjectRows()->at(0)["level"].toInt(), 0);
-        QCOMPARE(app->cycle()["number"].toInt(), 1);
+        QCOMPARE(count("SELECT MAX(number) FROM cycles"), 1);
         sane();
     }
 

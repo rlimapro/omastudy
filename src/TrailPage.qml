@@ -136,6 +136,14 @@ Item {
                     color: roles.textMuted
                     rotation: item.row.open ? 90 : 0
                     Behavior on rotation { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
+                    // The arrow opens or closes the day too, with room around it for the pointer.
+                    MouseArea {
+                        anchors.centerIn: parent
+                        width: Ui.px(36)
+                        height: Ui.px(36)
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: { page.place(item.index); backend.openTrailDay(item.row.open ? "" : item.row.date) }
+                    }
                 }
                 KindMark {
                     id: mark

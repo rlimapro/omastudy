@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 // What to do now: the task on one side, its clock on the other, and the two
@@ -202,8 +203,11 @@ Rectangle {
                         required property var modelData
                         quiet: true
                         glyph: G.pdf
-                        readonly property string short_: modelData.name.length > 32 ? modelData.name.slice(0, 31) + "…" : modelData.name
-                        text: modelData.page > 0 ? qsTr("%1 · p. %2").arg(short_).arg(modelData.page) : short_
+                        required property int index
+                        // One material: "Open the material"; two: numbered.
+                        text: card.shownFiles.length > 1 ? qsTr("Material %1").arg(index + 1) : qsTr("Open the material")
+                        ToolTip.visible: hovered
+                        ToolTip.text: modelData.page > 0 ? qsTr("%1, page %2").arg(modelData.name).arg(modelData.page) : modelData.name
                         onClicked: shelf.open(modelData.id)
                     }
                 }

@@ -509,6 +509,10 @@ private slots:
             for (int d = 0; d < 7; ++d)
                 week << app->settings().value("minutes" + QString::number(d)).toString() + ":" + app->settings().value("kind" + QString::number(d)).toString();
             qInfo("settings: %s | week %s", qPrintable(now.join(' ')), qPrintable(week.join(' ')));
+            QStringList ruler;
+            for (const QVariant &one : app->cycle()["segments"].toList())
+                ruler << one.toMap()["state"].toString() + ":" + one.toMap()["done"].toString() + "/" + one.toMap()["focuses"].toString();
+            qInfo("cycle: %s, %s | %s", qPrintable(app->cycle()["title"].toString()), qPrintable(app->cycle()["count"].toString()), qPrintable(ruler.join(' ')));
         }
         const QString unseen = "SELECT COUNT(*) FROM topics t JOIN plan_subjects ps ON ps.subject_id = t.subject_id "
                                "WHERE t.id NOT IN (SELECT topic_id FROM sessions WHERE topic_id IS NOT NULL)";

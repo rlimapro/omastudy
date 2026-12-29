@@ -280,9 +280,15 @@ void Backend::buildCycle() {
     const int lapStart = qMax(1, m_db->value("SELECT MAX(number) FROM cycles WHERE plan_id = ? AND number <= ? AND reason_code NOT LIKE '%\\_changed' ESCAPE '\\'",
                                              {m_plan, cycle["number"]}).toInt());
     const Rows turns = m_db->rows("SELECT t.*, c.number, c.closed_on FROM cycle_turns t JOIN cycles c ON c.id = t.cycle_id WHERE c.plan_id = ? AND c.number >= ? "
-                                  "AND (c.number >= ? AND t.status <> 'dropped' OR c.number < ? AND (t.status IN ('done','skipped') OR t.done_count > 0)) ORDER BY t.cycle_id, t.id",
-                                  {m_plan, lapStart, cycle["number"], cycle["number"]});
-    auto earlier = [&](const Row &turn) { return turn["number"].toInt() < cycle["number"].toInt(); };
+                                  "AND (c.number >= ? AND t.status <> 'dropped' OR c.number < ? AND t.status <> 'dropped' OR c.number < ? AND t.done_count > 0) ORDER BY t.cycle_id, t.id",
+                                  {m_plan, lapStart, cycle["number"], cycle["number"], cycle["number"]});
+    // Of a cycle rebuilt since, but not kept for today.
+    auto earlier = [&](const Row &turn) {
+        if (turn["number"].toInt() >= cycle["number"].toInt())
+            return false;
+        const auto today = todays.constFind(turn["id"].toInt());
+        return !(turn["status"] == "waiting" && today != todays.constEnd() && (*today)["status"] == "planned");
+    };
     QHash<int, int> numbers;  // a turn keeps its number even when moved
     QHash<int, int> counter;
     for (const Row &turn : turns)
@@ -303,9 +309,12 @@ void Backend::buildCycle() {
     for (const Row &turn : std::as_const(ruled)) {
         const int id = turn["id"].toInt(), focuses = turn["focus_count"].toInt(), doneCount = turn["done_count"].toInt();
         const bool waiting = turn["status"] == "waiting", today = waiting && todays.contains(id) && todays[id]["status"] == "planned";
-        if (turn["cycle_id"].toInt() != cycleId && !earlier(turn))
+        const bool kept = turn["number"].toInt() < cycle["number"].toInt() && !earlier(turn);  // today's
+        if (turn["cycle_id"].toInt() != cycleId && !earlier(turn) && !kept)
             continue;
         if (earlier(turn) && turn["status"] != "done" && turn["status"] != "skipped") {
+            if (!doneCount)
+                continue;
             // Cut short by the rebuild: only what was done of it.
             total += doneCount;
             done += doneCount;
@@ -326,7 +335,7 @@ void Backend::buildCycle() {
         const bool here = turn["cycle_id"].toInt() == cycleId, waiting = turn["status"] == "waiting";
         const bool today = waiting && todays.contains(id) && todays[id]["status"] == "planned";
         const QString subject = subjectName(m_loaded.subjectIndex.value(turn["subject_id"].toInt(), -1));
-        if (!waiting || earlier(turn))
+        if (!waiting || turn["number"].toInt() < cycle["number"].toInt())  // the queue, as before: only the ruler looks back
             continue;
         QVariantMap row{{"key", "turn" + QString::number(id)}, {"row", "turn"}, {"turn", id}, {"number", numbers[id]}, {"subject", subject},
                         {"focuses", focuses}, {"done", doneCount}, {"today", today}, {"kind", ""}, {"topic", ""}, {"day", ""}, {"essential", false}, {"task", 0}};

@@ -19,20 +19,32 @@ Panel {
     }
     buttons: [AppButton { primary: true; text: qsTr("Close"); key: "Enter"; onClicked: panel.close() }]
 
-    RowLayout {
+    // Three totals: all, from reviews, from question sessions.
+    GridLayout {
         Layout.fillWidth: true
-        spacing: Ui.px(24)
+        columns: 5
+        columnSpacing: Ui.px(18)
+        rowSpacing: Ui.px(6)
+        AppText { text: ""; Layout.fillWidth: true }
+        AppText { text: qsTr("answered"); muted: true; font.pixelSize: Ui.caption; Layout.alignment: Qt.AlignRight }
+        AppText { text: qsTr("right, in all"); muted: true; font.pixelSize: Ui.caption; Layout.alignment: Qt.AlignRight }
+        AppText { text: qsTr("wrong, in all"); muted: true; font.pixelSize: Ui.caption; Layout.alignment: Qt.AlignRight }
+        HelpTip { body: qsTr("All the questions of this topic, then those logged in reviews and those of the rest: question focuses, extra practice and mock exams. Below, every logging, the latest first; the line under each is the total up to then. If your question bank keeps one running notebook, log only what it shows now minus the last total here.") }
         Repeater {
-            model: [[panel.history.done || 0, qsTr("answered"), roles.text], [panel.history.right || 0, qsTr("right, in all"), roles.text], [panel.history.wrong || 0, qsTr("wrong, in all"), roles.danger]]
-            delegate: ColumnLayout {
-                required property var modelData
-                spacing: Ui.px(2)
-                AppText { text: parent.modelData[0]; font.family: Ui.displayFamily; font.pixelSize: Ui.title; font.weight: Font.Bold; color: parent.modelData[2] }
-                AppText { text: parent.modelData[1]; muted: true; font.pixelSize: Ui.caption }
+            model: (panel.history.totals || []).length * 5
+            delegate: AppText {
+                required property int index
+                readonly property var total: panel.history.totals[Math.floor(index / 5)]
+                readonly property int column: index % 5
+                readonly property bool first: Math.floor(index / 5) === 0
+                Layout.alignment: column === 0 ? Qt.AlignLeft : Qt.AlignRight
+                text: column === 0 ? total.name : column === 1 ? total.done : column === 2 ? total.right : column === 3 ? total.wrong : ""
+                font.weight: first ? Font.Bold : column === 0 ? Font.Normal : Font.DemiBold
+                font.pixelSize: first && column > 0 ? Ui.base + 3 : Ui.base
+                font.features: { "tnum": 1 }
+                color: column === 3 && total.wrong > 0 ? roles.danger : column === 0 && !first ? roles.textMuted : roles.text
             }
         }
-        Item { Layout.fillWidth: true }
-        HelpTip { body: qsTr("Every time questions of this topic were logged, the latest first; the line under each is the total up to then. If your question bank keeps one running notebook, log only what it shows now minus the last total here.") }
     }
     AppText { visible: panel.rows.length === 0; text: qsTr("No questions logged for this topic yet."); muted: true }
     ListView {

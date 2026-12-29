@@ -885,6 +885,10 @@ private slots:
         QCOMPARE(rows[0].toMap()["right"].toInt(), 10);  // the newest first
         QVERIFY(rows[1].toMap()["total"].toString().startsWith("25 done: 20 right, 5 wrong"));
         QVERIFY(rows[0].toMap()["total"].toString().startsWith("40 done: 30 right, 10 wrong"));
+        const QVariantList totals = history["totals"].toList();
+        QCOMPARE(totals.size(), 3);
+        QCOMPARE(totals[0].toMap()["done"].toInt(), 40);
+        QCOMPARE(totals[1].toMap()["done"].toInt() + totals[2].toMap()["done"].toInt(), 40);
     }
 
     // A cycle rebuilt for a changed setting keeps its lap number.

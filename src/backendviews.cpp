@@ -1237,9 +1237,14 @@ QVariantMap Backend::topicQuestionHistory(int topic) const {
         return {};
     QVariantList rows;
     int right = 0, wrong = 0, blank = 0;
+    int by[2][3] = {};  // reviews, the rest: right, wrong, blank
     for (const Row &row : m_db->rows("SELECT q.correct_count AS c, q.wrong_count AS w, q.blank_count AS b, q.answered_on AS d, s.kind, s.ended_at, q.mock_exam_id AS mock "
                                      "FROM question_results q LEFT JOIN sessions s ON s.id = q.session_id WHERE q.topic_id = ? "
                                      "ORDER BY q.answered_on, COALESCE(s.ended_at, 0), q.id", {topic})) {
+        const int part = row["kind"] == "review" && row["mock"].isNull() ? 0 : 1;
+        by[part][0] += row["c"].toInt();
+        by[part][1] += row["w"].toInt();
+        by[part][2] += row["b"].toInt();
         right += row["c"].toInt();
         wrong += row["w"].toInt();
         blank += row["b"].toInt();
@@ -1252,7 +1257,12 @@ QVariantMap Backend::topicQuestionHistory(int topic) const {
                                  {"done", row["c"].toInt() + row["w"].toInt() + row["b"].toInt()},
                                  {"total", tr("%1 done: %2 right, %3 wrong").arg(right + wrong + blank).arg(right).arg(wrong) + (blank ? tr(", %1 blank").arg(blank) : QString())}});
     }
-    return {{"rows", rows}, {"right", right}, {"wrong", wrong}, {"blank", blank}, {"done", right + wrong + blank}};
+    auto sum = [](const QString &name, int r, int w, int b) {
+        return QVariantMap{{"name", name}, {"right", r}, {"wrong", w}, {"blank", b}, {"done", r + w + b}};
+    };
+    const QVariantList totals{sum(tr("All"), right, wrong, blank), sum(tr("Reviews"), by[0][0], by[0][1], by[0][2]),
+                              sum(tr("Questions"), by[1][0], by[1][1], by[1][2])};
+    return {{"rows", rows}, {"totals", totals}, {"right", right}, {"wrong", wrong}, {"blank", blank}, {"done", right + wrong + blank}};
 }
 
 QVariantMap Backend::topicView(int id) const {

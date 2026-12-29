@@ -32,13 +32,15 @@ Item {
         anchors.fill: parent
         anchors.margins: Ui.margin
         anchors.bottomMargin: 0
+        anchors.rightMargin: Ui.margin - gutter  // the scroll bar stays out of the column
+        readonly property int gutter: Ui.px(12)
         contentHeight: column.height
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         ScrollBar.vertical: ScrollMark {}
     ColumnLayout {
         id: column
-        width: scroll.width
+        width: scroll.width - scroll.gutter
         height: Math.max(scroll.height, implicitHeight)
         spacing: Ui.px(18)
 

@@ -490,10 +490,18 @@ void Backend::buildTrail() {
         const QString date = Store::iso(day.day);
         QStringList subjects;
         int reviews = int(day.kept.size());
+        QVariantList reviewList;  // which topics, for its details
+        for (int id : day.kept) {
+            const Row t = m_db->row("SELECT t.id, t.name, s.name AS subject FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = ?", {id});
+            if (!t.isEmpty())
+                reviewList << QVariantMap{{"topic", t["id"]}, {"name", t["name"]}, {"subject", t["subject"]}, {"kept", true}};
+        }
         QList<QVariantMap> inside;
         for (const Task &task : day.tasks) {
             if (task.kind == Activity::Review) {
                 ++reviews;
+                reviewList << QVariantMap{{"topic", state.topics[task.topic].id}, {"name", m_loaded.topics[task.topic].name},
+                                          {"subject", subjectName(state.topics[task.topic].subject)}, {"kept", false}};
                 continue;
             }
             const QString subject = subjectName(state.topics[task.topic].subject);
@@ -536,7 +544,8 @@ void Backend::buildTrail() {
             continue;
         rows << first;
         if (reviews)
-            rows << QVariantMap{{"row", "turn"}, {"key", "reviews" + date}, {"turn", 0}, {"date", date}, {"title", ""}, {"kind", "review"}, {"text", reviewText}, {"count", ""}};
+            rows << QVariantMap{{"row", "turn"}, {"key", "reviews" + date}, {"turn", 0}, {"date", date}, {"title", ""}, {"kind", "review"}, {"text", reviewText}, {"count", ""},
+                                {"reviews", reviewList}, {"dayTitle", capitalized(QLocale().toString(QDate::fromJulianDay(day.day), tr("dddd, MMMM d")))}};
         rows << inside;
     }
     m_trailRows.setRows(rows);

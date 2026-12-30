@@ -284,6 +284,7 @@ ApplicationWindow {
     }
     function openPlans() { plansPanel.open() }
     function openTurn(turn) { taskPanel.openFor(0, turn) }
+    function openTrailReviews(row) { trailReviews.openFor(row) }
     function openHours(date) { hoursPanel.openFor(date) }
     function openPaste() { pastePanel.open() }
     function openNewPlan() { newPlanPanel.open() }
@@ -959,5 +960,6 @@ ApplicationWindow {
     NotePanel { id: notePanel; objectName: "notePanel"; app: win }
     AskPanel { id: askPanel; objectName: "askPanel" }
     QuestionHistoryPanel { id: questionHistory; objectName: "questionHistory" }
+    TrailReviewsPanel { id: trailReviews; objectName: "trailReviews"; app: win }
     ShortcutsPanel { id: shortcutsPanel; objectName: "shortcutsPanel"; here: win.screenKeys[win.shown] || []; everywhere: win.globalKeys }
 }

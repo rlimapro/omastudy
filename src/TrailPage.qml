@@ -35,6 +35,8 @@ Item {
             open(!row.open)
         else if (turn)
             app.openTurn(turn.turn)
+        else if (row && row.kind === "review" && (row.reviews || []).length)
+            app.openTrailReviews(row)
     }
     Connections {
         target: backend

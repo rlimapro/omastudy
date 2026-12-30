@@ -33,6 +33,7 @@
         <file>AppText.qml</file>
         <file>AskPanel.qml</file>
         <file>QuestionHistoryPanel.qml</file>
+        <file>TrailReviewsPanel.qml</file>
         <file>Choice.qml</file>
         <file>ConfirmPanel.qml</file>
         <file>CycleRuler.qml</file>

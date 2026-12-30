@@ -54,7 +54,7 @@ Item {
                         antialiasing: true
                     }
                 }
-                HoverHandler { onHoveredChanged: ruler.hoveredText = hovered ? segment.modelData.subject : "" }
+                HoverHandler { onHoveredChanged: ruler.hoveredText = hovered ? segment.modelData.subject + ({ bet: " · " + qsTr("bet"), high: " · " + qsTr("likely"), medium: " · " + qsTr("likely"), low: " · " + qsTr("likely") }[backend.outsideOf(segment.modelData.subject)] || "") : "" }
             }
         }
     }

@@ -198,6 +198,14 @@ public:
     Q_INVOKABLE QVariantMap settingLimits(const QString &key) const { return Settings::limits(key); }
     Q_INVOKABLE void resetPlanning();
     Q_INVOKABLE QVariantMap pastePreview(const QString &text) const;
+    // A subject outside the last notice: a bet ("bet") or only likely
+    // ("high", "medium", "low"). The preview says what would be added.
+    Q_INVOKABLE QVariantMap guessPreview(const QString &name, const QString &text) const;
+    Q_INVOKABLE bool addGuess(const QString &name, const QString &text, const QString &kind, int level, const QStringList &linked = {});
+    // Another kind for one, or none: then it is a subject as any other.
+    Q_INVOKABLE bool setGuess(int planSubject, const QString &kind);
+    // The kind of a subject of the plan by its name, "" when in the notice.
+    Q_INVOKABLE QString outsideOf(const QString &subject) const;
     Q_INVOKABLE bool paste(const QString &text, const QStringList &linked);
     Q_INVOKABLE QVariantMap topicView(int topic) const;
     // Every logging of questions of a topic, newest first, each with the

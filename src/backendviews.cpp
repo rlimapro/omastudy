@@ -121,7 +121,8 @@ void Backend::buildToday() {
         QVariantMap view{{"key", "task" + row["id"].toString()}, {"row", "task"}, {"task", row["id"]}, {"topic", row["topic_id"]},
                          {"kind", row["kind"]}, {"kindName", kindName(row["kind"].toString())}, {"title", row["name"]},
                          {"detail", tr("%1. %2").arg(subject, reason(row["reason_code"].toString(), QJsonDocument::fromJson(row["reason_args"].toString().toUtf8()).object().toVariantMap()))},
-                         {"done", isDone}, {"focuses", focuses}, {"pinned", row["is_pinned"].toBool()}, {"inBlock", review}};
+                         {"done", isDone}, {"focuses", focuses}, {"pinned", row["is_pinned"].toBool()}, {"inBlock", review},
+                         {"outside", topic >= 0 ? m_loaded.subjects.value(state.topics[topic].subject).guess : QString()}};
         if (row["topic_id"].isNull()) {
             const QVariantMap args = QJsonDocument::fromJson(row["reason_args"].toString().toUtf8()).object().toVariantMap();
             view["title"] = row["kind"] == "mock" ? tr("%Ln questions", "", args["questions"].toInt()) : kindName(row["kind"].toString());
@@ -619,7 +620,7 @@ void Backend::buildSyllabus() {
         rows << QVariantMap{{"key", "subject" + QString::number(info.planSubject)}, {"subject", info.planSubject}, {"name", info.name},
                             {"weight", QString("%1%").arg(qRound(info.weight * 100))}, {"estimated", info.estimated}, {"essayOnly", info.essayOnly},
                             {"level", state.subjects[i].level}, {"reviewed", weight > 0 ? reviewed / weight : 0.}, {"topics", topics}, {"questions", info.questions}, {"points", info.points},
-                            {"guess", info.estimated && !info.essayOnly ? guess(info) : 0}};
+                            {"guess", info.estimated && !info.essayOnly ? guess(info) : 0}, {"outside", info.guess}};
     }
     m_subjectRows.setRows(rows);
     if (m_subjectRows.indexOf("subject" + QString::number(m_selectedSubject)) < 0)
@@ -841,7 +842,7 @@ void Backend::buildProgress() {
     QStringList missing;
     for (const Row &row : m_db->rows("SELECT ps.label, ps.subject_id, COALESCE(ps.question_count, 0) AS q, COALESCE(ps.points_right, e.points_right, 1) AS r, "
                                      "COALESCE(e.points_wrong, 0) AS w, COALESCE(e.option_count, 5) AS o FROM plan_subjects ps LEFT JOIN exam_parts e ON e.id = ps.exam_part_id "
-                                     "WHERE ps.plan_id = ? AND ps.scope <> 'essay'", {m_plan})) {
+                                     "WHERE ps.plan_id = ? AND ps.scope <> 'essay' AND (ps.guess IS NULL OR ps.guess = 'bet')", {m_plan})) {
         const int q = row["q"].toInt();
         if (q <= 0)
             continue;
@@ -933,19 +934,30 @@ void Backend::buildProgress() {
     // at the pace of the last four weeks.
     QVariantMap syllabus;
     if (m_plan && !m_loaded.state.topics.isEmpty()) {
-        int counts[4] = {0, 0, 0, 0};
+        // A subject only likely to come is counted apart: the syllabus is what
+        // the notice holds, and a bet, which is planned as if it did.
+        int counts[4] = {0, 0, 0, 0}, likely = 0, likelySeen = 0;
+        QStringList aside{"0"};
         for (const Topic &topic : m_loaded.state.topics)
-            ++counts[int(planner::status(topic))];
-        const int total = int(m_loaded.state.topics.size()), fresh = counts[int(Status::New)];
+            if (m_loaded.state.subjects[topic.subject].probable) {
+                ++likely;
+                likelySeen += planner::status(topic) != Status::New;
+                aside << QString::number(topic.id);
+            } else
+                ++counts[int(planner::status(topic))];
+        const int total = int(m_loaded.state.topics.size()) - likely, fresh = counts[int(Status::New)];
+        const QString firm = " AND topic_id NOT IN (" + aside.join(',') + ")";
         // The last four weeks, or the days since study began when fewer: a
         // plan five days old has five days of pace, not four weeks'.
-        const QDate first = QDate::fromString(m_db->value("SELECT MIN(study_on) FROM sessions WHERE topic_id IS NOT NULL").toString(), Qt::ISODate);
+        const QDate first = QDate::fromString(m_db->value("SELECT MIN(study_on) FROM sessions WHERE topic_id IS NOT NULL" + firm).toString(), Qt::ISODate);
         const int window = first.isValid() ? int(std::min<qint64>(28, first.daysTo(today) + 1)) : 0;
-        const int recent = m_db->value("SELECT COUNT(*) FROM (SELECT topic_id, MIN(study_on) AS first FROM sessions WHERE topic_id IS NOT NULL GROUP BY topic_id) WHERE first > ?",
+        const int recent = m_db->value("SELECT COUNT(*) FROM (SELECT topic_id, MIN(study_on) AS first FROM sessions WHERE topic_id IS NOT NULL" + firm + " GROUP BY topic_id) WHERE first > ?",
                                        {today.addDays(-window).toString(Qt::ISODate)}).toInt();
         QString pace;
         bool late = false;
-        if (fresh == 0)
+        if (total == 0)
+            pace = tr("Only likely subjects so far: add the notice's to see the pace.");
+        else if (fresh == 0)
             pace = tr("Every topic has been seen.");
         else if (window < 7)
             pace = tr("After a week of study, this says when all of it will have been seen.");
@@ -959,8 +971,8 @@ void Backend::buildProgress() {
         } else
             pace = tr("No new topic in the last four weeks.");
         syllabus = {{"total", total}, {"seen", total - fresh}, {"mastered", counts[int(Status::Mastered)]}, {"reviewing", counts[int(Status::Reviewing)]},
-                    {"studying", counts[int(Status::Studying)]}, {"new", fresh}, {"share", double(total - fresh) / total}, {"pace", pace},
-                    {"late", late}};
+                    {"studying", counts[int(Status::Studying)]}, {"new", fresh}, {"share", total ? double(total - fresh) / total : 0.}, {"pace", pace},
+                    {"late", late}, {"likely", likely}, {"likelySeen", likelySeen}};
     }
 
     // Hours by week, the last eight, against what was planned.

@@ -364,6 +364,41 @@ private slots:
         QCOMPARE(importer->step(), QString("draft"));
     }
 
+    // A bet the notice brings loses its mark, and the topics typed for it
+    // may go; a likely subject it does not have is offered to leave.
+    void theNoticeSettlesTheGuesses() {
+        plan();
+        app->database()->run("UPDATE plans SET notice_out = 0, exam_on = NULL");
+        const int bet = count("SELECT id FROM plan_subjects ORDER BY position DESC LIMIT 1");
+        app->database()->run("UPDATE plan_subjects SET guess = 'bet' WHERE id = ?", {bet});
+        app->database()->run("INSERT INTO syllabus_items (plan_subject_id, position, text, check_status) VALUES (?, 99, 'Tópico digitado', 'manual')", {bet});
+        QVERIFY(app->addGuess("Segurança da Informação", "OWASP Top 10. OAuth 2.0 e OpenID Connect.", "low", 2));
+        Canned canned;
+        canned.answers["amendment"] = {QJsonObject{{"tipo", "edital_completo"}}};
+        canned.answers["overview"] = {object(data("overview.json"))};
+        canned.answers["syllabus"] = {object(data("syllabus.json"))};
+        importer = std::make_unique<Importer>(app.get(), &canned, &picker, dir->path(), &clock);
+        importer->setAmending(true);
+        QVERIFY(importer->openText(data("edital.txt") + "\nNova edição."));
+        QTRY_COMPARE(importer->step(), QString("role"));
+        importer->pickRole("Analista de Sistemas");
+        QTRY_COMPARE(importer->step(), QString("draft"));
+        bool confirmed = false, typed = false, gone = false;
+        for (const Amendment::Change &one : importer->amendment().changes) {
+            confirmed = confirmed || (one.field == "aposta" && one.id == QString("s%1").arg(bet) && one.on);
+            typed = typed || (one.op == "remove" && one.target == "item" && one.name == "Tópico digitado" && !one.on);
+            gone = gone || (one.op == "remove" && one.target == "subject" && one.name == "Segurança da Informação" && one.on);
+        }
+        QVERIFY(confirmed);
+        QVERIFY(typed);
+        QVERIFY(gone);
+        QVERIFY(importer->amend());
+        QVERIFY(app->database()->value("SELECT guess FROM plan_subjects WHERE id = ?", {bet}).isNull());
+        QCOMPARE(count("SELECT COUNT(*) FROM syllabus_items WHERE text = 'Tópico digitado' AND removed_at IS NULL"), 1);
+        QCOMPARE(count("SELECT COUNT(*) FROM plan_subjects WHERE label = 'Segurança da Informação'"), 0);
+        QCOMPARE(app->database()->rows("PRAGMA foreign_key_check").size(), 0);
+    }
+
     void aWholeNoticeIsComparedHere() {
         plan();
         app->database()->run("UPDATE plans SET notice_out = 0, exam_on = NULL");

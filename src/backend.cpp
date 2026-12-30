@@ -1593,6 +1593,8 @@ bool Backend::amendPlan(const Amendment &amendment, int plan, int document, int 
                         continue;
                     if (change.op == "remove")
                         m_db->run("DELETE FROM plan_subjects WHERE id = ?", {id});
+                    else if (field == "aposta")
+                        m_db->run("UPDATE plan_subjects SET guess = NULL WHERE id = ?", {id});
                     else if (field == "prova_id") {
                         if (const int part = idOf(now, "exam_parts"))
                             m_db->update("plan_subjects", id, {{"exam_part_id", part}});
@@ -2196,6 +2198,69 @@ bool Backend::inheritLevel(int topic) {
         m_db->update("topics", topic, {{"initial_level", QVariant()}, {"level_set_at", QVariant()}});
         m_store->rebuild(topic);
     });
+}
+
+QVariantMap Backend::guessPreview(const QString &name, const QString &text) const {
+    const QStringList topics = Store::splitTopics(text);
+    const QString key = Store::key(name);
+    QVariantList questions;
+    const int subject = m_db ? m_db->value("SELECT id FROM subjects WHERE name_key = ?", {key}).toInt() : 0;
+    const bool clash = subject && m_plan && !m_db->value("SELECT 1 FROM plan_subjects WHERE plan_id = ? AND subject_id = ?", {m_plan, subject}).isNull();
+    for (const QString &topic : topics) {
+        const QString k = Store::key(topic);
+        if (subject && !m_db->value("SELECT 1 FROM topics WHERE subject_id = ? AND name_key = ?", {subject, k}).isNull())
+            continue;
+        const Row other = m_db->row("SELECT s.name AS subject FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.name_key = ? ORDER BY t.id LIMIT 1", {k});
+        if (!other.isEmpty())
+            questions << QVariantMap{{"key", key + "/" + k}, {"name", topic}, {"other", other["subject"]}};
+    }
+    QString problem = key.isEmpty() ? tr("Give the subject a name.")
+                      : clash      ? tr("This subject is already in the plan.")
+                      : topics.isEmpty() ? tr("Write its topics, with a full stop after each.")
+                                         : QString();
+    return {{"topics", topics}, {"count", topics.size()}, {"valid", problem.isEmpty()}, {"problem", problem}, {"questions", questions}};
+}
+
+bool Backend::addGuess(const QString &name, const QString &text, const QString &kind, int level, const QStringList &linked) {
+    static const QStringList kinds{"bet", "high", "medium", "low"};
+    const QVariantMap preview = guessPreview(name, text);
+    if (!m_plan || !preview["valid"].toBool() || !kinds.contains(kind))
+        return false;
+    int planSubject = 0;
+    const bool ok = performThenRestart("syllabus_changed", kind == "bet" ? tr("add a bet") : tr("add a likely subject"), [&] {
+        planSubject = addPlanSubject(name);
+        m_db->run("UPDATE plan_subjects SET guess = ? WHERE id = ?", {kind, planSubject});
+        const QString key = Store::key(name);
+        for (const QVariant &topic : preview["topics"].toList())
+            addItemRow(planSubject, topicFor(planSubject, topic.toString(), "normal", linked.contains(key + "/" + Store::key(topic.toString()))), topic.toString());
+        if (level >= 0 && level <= 5) {
+            const int subject = m_db->value("SELECT subject_id FROM plan_subjects WHERE id = ?", {planSubject}).toInt();
+            m_db->update("subjects", subject, {{"initial_level", level}, {"level_set_at", m_clock->secs()}});
+            m_store->rebuildSubject(subject);
+        }
+    }, kind == "bet" ? tr("Bet added: it is planned as any other subject, from tomorrow.") : tr("Likely subject added: it comes a little each cycle, from tomorrow."));
+    if (ok)
+        selectSubject(planSubject);
+    return ok;
+}
+
+bool Backend::setGuess(int planSubject, const QString &kind) {
+    static const QStringList kinds{"", "bet", "high", "medium", "low"};
+    if (!m_db || !kinds.contains(kind))
+        return false;
+    const QVariant now = m_db->value("SELECT COALESCE(guess, '') FROM plan_subjects WHERE id = ? AND plan_id = ?", {planSubject, m_plan});
+    if (now.isNull() || now.toString() == kind)
+        return false;
+    return performThenRestart("guess_changed", tr("bet or likely"), [&] {
+        m_db->run("UPDATE plan_subjects SET guess = ? WHERE id = ?", {kind.isEmpty() ? QVariant() : QVariant(kind), planSubject});
+    });
+}
+
+QString Backend::outsideOf(const QString &subject) const {
+    for (const Store::SubjectInfo &info : m_loaded.subjects)
+        if (info.name == subject)
+            return info.guess;
+    return {};
 }
 
 QVariantMap Backend::pastePreview(const QString &text) const {

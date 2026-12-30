@@ -341,6 +341,14 @@ Item {
                         Icon { Layout.alignment: Qt.AlignTop; glyph: covered.info.late ? G.alert : G.calendar; size: Ui.base; color: covered.info.late ? roles.warning : roles.textMuted }
                         AppText { Layout.fillWidth: true; text: covered.info.pace || ""; color: covered.info.late ? roles.warning : roles.textMuted; small: true; wrapMode: Text.Wrap }
                     }
+                    // Subjects only likely to come, apart from the syllabus.
+                    RowLayout {
+                        visible: (covered.info.likely || 0) > 0
+                        Layout.fillWidth: true
+                        spacing: Ui.px(8)
+                        GuessMark { kind: "medium"; compact: true }
+                        AppText { objectName: "likelySeen"; Layout.fillWidth: true; text: qsTr("Likely subjects: %1 of %2 topics seen, apart from the count above.").arg(covered.info.likelySeen || 0).arg(covered.info.likely || 0); muted: true; small: true; wrapMode: Text.Wrap }
+                    }
                 }
                 // Hours by week, against the plan, and how much of it was kept.
                 Card {
@@ -457,6 +465,7 @@ Item {
                         HelpTip { title: qsTr("Score range"); body: qsTr("The low end is what you would score if each subject went as badly as its recent answers still allow. Subjects you haven't practised count as guessed: a fifth of the points with five options, nothing where wrong answers cost points.") }
                     }
                     AppText { Layout.fillWidth: true; visible: text !== ""; text: estimate.known ? estimate.e.text || "" : qsTr("Practise each subject a little to see your estimated score"); muted: true; small: true; wrapMode: Text.Wrap }
+                    AppText { Layout.fillWidth: true; visible: (covered.info.likely || 0) > 0; text: qsTr("Likely subjects stay out of it; bets count."); muted: true; small: true; wrapMode: Text.Wrap }
                 }
                 Card {
                     visible: (backend.progress.right || []).length > 0
@@ -507,7 +516,9 @@ Item {
                                             rotation: rightRow.open ? 90 : 0
                                             Behavior on rotation { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
                                         }
-                                        AppText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: rightRow.modelData.name; small: true; font.weight: rightRow.open ? Font.DemiBold : Font.Normal }
+                                        AppText { Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.maximumWidth: markrightRow.visible ? implicitWidth : -1; text: rightRow.modelData.name; elide: Text.ElideRight; small: true; font.weight: rightRow.open ? Font.DemiBold : Font.Normal }
+                                        GuessMark { id: markrightRow; kind: backend.outsideOf(rightRow.modelData.name); compact: true }
+                                        Item { visible: markrightRow.visible; Layout.fillWidth: true }
                                         AppText {
                                             visible: text !== ""
                                             text: rightRow.modelData.trendText || ""
@@ -644,7 +655,9 @@ Item {
                                             rotation: weakRow.open ? 90 : 0
                                             Behavior on rotation { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
                                         }
-                                        AppText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: weakRow.modelData.name; small: true; font.weight: weakRow.open ? Font.DemiBold : Font.Normal }
+                                        AppText { Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.maximumWidth: markweakRow.visible ? implicitWidth : -1; text: weakRow.modelData.name; elide: Text.ElideRight; small: true; font.weight: weakRow.open ? Font.DemiBold : Font.Normal }
+                                        GuessMark { id: markweakRow; kind: backend.outsideOf(weakRow.modelData.name); compact: true }
+                                        Item { visible: markweakRow.visible; Layout.fillWidth: true }
                                         AppText { text: weakRow.modelData.text; small: true; muted: weakRow.modelData.weak === 0; color: weakRow.modelData.weak > 0 ? roles.warning : roles.textMuted }
                                     }
                                     Rectangle {
@@ -783,6 +796,7 @@ Item {
                     spacing: Ui.px(12)
                     SectionHead { title: qsTr("Mock exams") }
                     AppText { Layout.fillWidth: true; visible: text !== ""; text: backend.progress.mockText || ""; muted: true; wrapMode: Text.Wrap }
+                    AppText { Layout.fillWidth: true; visible: (covered.info.likely || 0) > 0; text: qsTr("They include the likely subjects, by their weight: compare them with the estimated score with that in mind."); muted: true; small: true; wrapMode: Text.Wrap }
                     Repeater {
                         model: backend.progress.mocks || []
                         delegate: ColumnLayout {

@@ -96,6 +96,9 @@ struct Subject {
     int id = 0;
     int level = 0;
     QList<int> topics;
+    // Outside the last notice and only likely to come: one turn a cycle at
+    // most, never boosted as weak (a bet is planned as any other subject).
+    bool probable = false;
 };
 
 struct Turn {

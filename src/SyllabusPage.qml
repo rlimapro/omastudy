@@ -146,7 +146,10 @@ Item {
         anchors.margins: Ui.margin
         anchors.bottomMargin: done.visible ? done.height + Ui.px(26) : Ui.px(18)
         spacing: Ui.px(18)
-        PageHead { eyebrow: qsTr("Syllabus"); title: backend.plan.name || ""; subtitle: backend.syllabus.text || "" }
+        PageHead {
+            eyebrow: qsTr("Syllabus"); title: backend.plan.name || ""; subtitle: backend.syllabus.text || ""
+            AppButton { objectName: "addGuess"; glyph: G.target; text: qsTr("Outside the notice"); key: "A"; onClicked: page.app.openGuess() }
+        }
 
     RowLayout {
         Layout.fillWidth: true
@@ -187,22 +190,29 @@ Item {
                     width: ListView.view.width
                     height: Ui.px(40)
                     Accessible.role: Accessible.ListItem
-                    Accessible.name: [row.name, (row.estimated ? qsTr("estimated") + " " : "") + row.weight, qsTr("Level %1 of 5").arg(row.level), Math.round(100 * row.reviewed) + "%"].join(", ")
+                    Accessible.name: [row.name + (row.outside ? " (" + (row.outside === "bet" ? qsTr("bet") : qsTr("likely")) + ")" : ""), (row.estimated ? qsTr("estimated") + " " : "") + row.weight, qsTr("Level %1 of 5").arg(row.level), Math.round(100 * row.reviewed) + "%"].join(", ")
                     RowGround {
                         current: item.ListView.isCurrentItem
                         cursor: item.ListView.isCurrentItem && !page.inTopics
                         onClicked: page.place(item.index)
                         onDoubleClicked: page.enterTopics()
                     }
-                    AppText {
+                    RowLayout {
                         anchors.left: parent.left
                         anchors.leftMargin: Ui.inset
                         anchors.right: item.row.essayOnly ? only.left : level.left
                         anchors.rightMargin: Ui.px(12)
                         anchors.verticalCenter: parent.verticalCenter
-                        text: item.row.name
-                        muted: item.row.essayOnly
-                        font.weight: item.ListView.isCurrentItem ? Font.DemiBold : Font.Normal
+                        spacing: Ui.px(8)
+                        AppText {
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: implicitWidth
+                            text: item.row.name
+                            elide: Text.ElideRight
+                            muted: item.row.essayOnly
+                            font.weight: item.ListView.isCurrentItem ? Font.DemiBold : Font.Normal
+                        }
+                        GuessMark { kind: item.row.outside || ""; compact: true }
                     }
                     Rectangle {
                         id: only
@@ -244,6 +254,25 @@ Item {
             visible: Ui.wide || page.inTopics
             Layout.preferredWidth: 42
             AppText { text: backend.syllabus.subjectName || ""; font.family: Ui.displayFamily; font.pixelSize: Ui.heading; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
+            // Outside the last notice: what it is, and the way to change it.
+            RowLayout {
+                readonly property string outside: page.subject ? page.subject.outside || "" : ""
+                visible: outside !== ""
+                Layout.fillWidth: true
+                Layout.topMargin: Ui.px(6)
+                spacing: Ui.px(8)
+                GuessMark { kind: parent.outside }
+                HelpTip { body: parent.outside === "bet" ? qsTr("Not in the last notice, but you bet on it: planned and counted as any other subject. When the notice comes out, it is confirmed or leaves the plan.") : qsTr("Not in the last notice and only likely: it weighs by its chance, comes once a cycle at most, and stays out of the syllabus seen and the estimated score. When the notice comes out, it is confirmed or leaves the plan.") }
+                Item { Layout.fillWidth: true }
+                Select {
+                    objectName: "guessKindOf"
+                    Layout.preferredWidth: Ui.px(170)
+                    Accessible.name: qsTr("Kind")
+                    options: [{ value: "bet", text: qsTr("Bet") }, { value: "high", text: qsTr("Likely · high") }, { value: "medium", text: qsTr("Likely · medium") }, { value: "low", text: qsTr("Likely · low") }, { value: "", text: qsTr("In the notice") }]
+                    value: parent.outside
+                    onPicked: v => backend.setGuess(page.subject.subject, v)
+                }
+            }
             AppText { Layout.fillWidth: true; Layout.topMargin: Ui.px(4); text: backend.syllabus.subjectText || ""; muted: true; small: true; wrapMode: Text.Wrap }
             // The subject's level, and where its topics stand, as one bar.
             RowLayout {

@@ -48,6 +48,35 @@ bool Store::covers(const QStringList &pieces, const QString &text) {
     return true;
 }
 
+QStringList Store::splitTopics(const QString &text) {
+    static const QStringList abbreviations{"art", "arts", "nº", "n", "inc", "ex", "etc", "dr", "sr", "sra", "p", "pág", "cap", "fig", "obs", "vs", "e.g", "i.e"};
+    QStringList pieces;
+    for (const QString &line : text.split('\n')) {
+        QString piece;
+        for (int i = 0; i < line.size(); ++i) {
+            piece += line[i];
+            if (line[i] != '.' || (i + 1 < line.size() && !line[i + 1].isSpace()))
+                continue;
+            const QString last = piece.chopped(1).section(' ', -1).toLower();
+            const QString rest = line.mid(i + 1).trimmed();
+            if (abbreviations.contains(last) || (!rest.isEmpty() && rest[0].isLower()))
+                continue;  // not the end of the topic
+            pieces << piece;
+            piece.clear();
+        }
+        pieces << piece;
+    }
+    QStringList out, keys;
+    for (const QString &raw : std::as_const(pieces)) {
+        const QString name = wholeName(raw).left(200);
+        if (key(name).isEmpty() || keys.contains(key(name)))
+            continue;
+        keys << key(name);
+        out << name;
+    }
+    return out.mid(0, 100);
+}
+
 QString Store::wholeName(const QString &text) {
     // The item's number, if one came with it: "2. Git", not "802.11 (Wi-Fi)".
     static const QRegularExpression head(R"(^(?:\d+(?:\.\d+)*[.)]\s+|[-–•]\s+)+)");
@@ -92,21 +121,26 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
     double known = 0;
     int counted = 0;
     const Rows subjects = m_db.rows(
-        "SELECT ps.id, ps.subject_id, ps.label, ps.scope, ps.question_count, ps.is_estimated, s.initial_level, "
+        "SELECT ps.id, ps.subject_id, ps.label, ps.scope, ps.question_count, ps.is_estimated, s.initial_level, COALESCE(ps.guess, '') AS guess, "
         "COALESCE(ps.points_right, e.points_right, 1) AS points, e.id AS part, e.question_count AS part_total "
         "FROM plan_subjects ps JOIN subjects s ON s.id = ps.subject_id LEFT JOIN exam_parts e ON e.id = ps.exam_part_id "
         "WHERE ps.plan_id = ? ORDER BY ps.position, ps.id", {plan});
     // A test that gives only its total shares it among the subjects it has (I16).
     QHash<int, int> given, silent;
+    // A probable subject takes no share of a test's questions, nor counts in
+    // the mean the silent ones get: the firm subjects keep their weight.
+    auto probable = [](const Row &row) { const QString g = row["guess"].toString(); return !g.isEmpty() && g != "bet"; };
     for (const Row &row : subjects)
-        if (row["scope"] != "essay") {
+        if (row["scope"] != "essay" && !probable(row)) {
             given[row["part"].toInt()] += row["question_count"].toInt();
             silent[row["part"].toInt()] += row["question_count"].toInt() <= 0;
         }
     for (const Row &row : subjects) {
         SubjectInfo info{row["id"].toInt(), row["subject_id"].toInt(), row["label"].toString(),
-                         row["question_count"].toInt(), 0, false, row["scope"] == "essay", row["points"].toDouble()};
-        if (!info.essayOnly && info.questions > 0) {
+                         row["question_count"].toInt(), 0, false, row["scope"] == "essay", row["points"].toDouble(), row["guess"].toString()};
+        if (info.probable() || info.essayOnly) {
+            // weighed below, from the firm ones
+        } else if (info.questions > 0) {
             info.weight = info.questions * row["points"].toDouble();
             known += info.weight;
             ++counted;
@@ -118,11 +152,16 @@ Store::Loaded Store::load(int plan, const Settings &settings) const {
         }
         out.subjectIndex[info.id] = out.subjects.size();
         out.subjects << info;
-        state.subjects << Subject{info.id, row["initial_level"].toInt(), {}};
+        state.subjects << Subject{info.id, row["initial_level"].toInt(), {}, info.probable()};
     }
     double total = 0;
     for (SubjectInfo &info : out.subjects) {
-        if (!info.essayOnly && info.questions <= 0 && !info.estimated) {
+        if (info.probable() && !info.essayOnly) {
+            // The mean of the firm subjects, by how likely it is to come.
+            const double likely = info.guess == "high" ? 1 : info.guess == "low" ? .25 : .5;
+            info.weight = (counted ? known / counted : 1) * likely;
+            info.estimated = true;
+        } else if (!info.essayOnly && info.questions <= 0 && !info.estimated) {
             info.weight = counted ? known / counted : 1;
             info.estimated = true;
         }

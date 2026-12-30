@@ -87,6 +87,8 @@ Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             spacing: 0
+            RowLayout {
+            spacing: Ui.px(8)
             KindMark {
                 pill: true
                 named: true
@@ -104,6 +106,8 @@ Rectangle {
                     }
                     return qsTr("No task")
                 }
+            }
+            GuessMark { kind: card.timer.active ? backend.outsideOf(card.session.subject || "") : card.next ? card.next.outside || "" : "" }
             }
             AppText {
                 Layout.fillWidth: true

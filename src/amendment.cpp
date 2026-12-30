@@ -149,7 +149,7 @@ QJsonObject Amendment::current(Database &db, int plan) {
         }
         subjects << QJsonObject{{"id", QString("s%1").arg(subject["id"].toInt())}, {"nome", subject["label"].toString()}, {"questoes", number(subject["question_count"])}, {"peso", number(subject["points"])},
                                 {"prova_id", subject["exam_part_id"].isNull() ? QString() : QString("p%1").arg(subject["exam_part_id"].toInt())},
-                                {"cobrada_em", subject["scope"].toString()}, {"itens", items}};
+                                {"cobrada_em", subject["scope"].toString()}, {"itens", items}, {"aposta", subject["guess"].toString()}};
     }
     return {{"plano", QJsonObject{{"id", "plano"}, {"cargo", row["role_name"].toString()}, {"data_prova", row["exam_on"].toString()},
                                   {"duracao_minutos", number(row["exam_minutes"])}, {"minimo_pontos", number(row["min_total_points"])},
@@ -446,21 +446,25 @@ Amendment Amendment::compare(const Proposal &proposal, const QJsonObject &overvi
                 pair[s] = i;
                 used << i;
             }
-    for (int s = 0; s < proposal.subjects.size(); ++s) {
-        if (pair.contains(s))
-            continue;
-        int best = -1;
-        double most = .5;
-        for (int i = 0; i < subjects.size(); ++i)
-            if (const double alike = likeness(subjects[i]["nome"].toString(), proposal.subjects[s].name); !used.contains(i) && alike >= most) {
-                most = alike;
-                best = i;
+    // The notice's own subjects first: a bet or a likely one only takes a
+    // name none of them was near.
+    for (const bool guessed : {false, true})
+        for (int s = 0; s < proposal.subjects.size(); ++s) {
+            if (pair.contains(s))
+                continue;
+            int best = -1;
+            double most = .5;
+            for (int i = 0; i < subjects.size(); ++i)
+                if (const double alike = likeness(subjects[i]["nome"].toString(), proposal.subjects[s].name);
+                    !used.contains(i) && subjects[i]["aposta"].toString().isEmpty() != guessed && alike >= most) {
+                    most = alike;
+                    best = i;
+                }
+            if (best >= 0) {
+                pair[s] = best;
+                used << best;
             }
-        if (best >= 0) {
-            pair[s] = best;
-            used << best;
         }
-    }
     QHash<QString, QList<Item>> items;
     for (const QJsonObject &subject : std::as_const(subjects))
         for (const QJsonValue &value : subject["itens"].toArray())
@@ -494,6 +498,9 @@ Amendment Amendment::compare(const Proposal &proposal, const QJsonObject &overvi
             set("subject", id, name, "cobrada_em", was["cobrada_em"].toString(), now.scope);
             if (partId.contains(now.part))
                 set("subject", id, name, "prova_id", was["prova_id"].toString(), partId[now.part]);
+            // A bet or a likely subject the notice brings: one as any other now.
+            if (const QString guess = was["aposta"].toString(); !guess.isEmpty())
+                out.changes << Change{"set", "subject", id, "aposta", {}, name, guess, {}, {}, {}, {}, 0, {}, true};
         } else {
             Change change;
             change.op = "add";
@@ -557,9 +564,12 @@ Amendment Amendment::compare(const Proposal &proposal, const QJsonObject &overvi
             out.changes << Change{"remove", "subject", id, {}, {}, name, name, {}, {}, {}, {}, 0, {}, true};
             continue;
         }
+        // What the user added stays; of a guessed subject, the topics typed
+        // that the notice has not may go, if the user ticks them.
+        const bool guessed = !subjects[i]["aposta"].toString().isEmpty();
         for (const Item &item : std::as_const(items[id]))
-            if (!item.taken && !item.manual)  // what the user added stays
-                out.changes << Change{"remove", "item", item.id, {}, id, item.text, item.text, {}, {}, item.topics, {}, 0, {}, true};
+            if (!item.taken && (!item.manual || guessed))
+                out.changes << Change{"remove", "item", item.id, {}, id, item.text, item.text, {}, {}, item.topics, {}, 0, {}, !item.manual};
     }
     return out;
 }

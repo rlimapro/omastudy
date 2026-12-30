@@ -101,6 +101,62 @@ class BackendTests : public QObject {
     }
 
 private slots:
+    // Topics typed in one box: a full stop ends one, a dot inside a name
+    // does not, nor an abbreviation.
+    void topicsAreSplitAtFullStops() {
+        QCOMPARE(Store::splitTopics("OWASP Top 10. OAuth 2.0 e OpenID Connect. JWT, SSO e SAML 2.0.\nNode.js e o art. 5º da lei. ISO/IEC 27001:2022. . OWASP Top 10."),
+                 QStringList({"OWASP Top 10", "OAuth 2.0 e OpenID Connect", "JWT, SSO e SAML 2.0", "Node.js e o art. 5º da lei", "ISO/IEC 27001:2022"}));
+        QCOMPARE(Store::splitTopics("Gestão de riscos. ameaça e vulnerabilidade."), QStringList({"Gestão de riscos. ameaça e vulnerabilidade"}));
+        QVERIFY(Store::splitTopics("  .  ").isEmpty());
+    }
+
+    // A bet weighs as a subject of the notice; a likely one by its chance,
+    // and without taking anything from the others.
+    void guessesWeighByTheirKind() {
+        withPlan();
+        QVERIFY(logIt(firstOpen()["task"].toInt()));  // so a change rebuilds the cycle
+        auto weight = [&](const QString &name) {
+            for (const QVariantMap &row : app->subjectRows()->rows())
+                if (row["name"] == name)
+                    return row["weight"].toString();
+            return QString();
+        };
+        QVERIFY(!app->guessPreview("Redes", "Roteamento.")["valid"].toBool());
+        QVERIFY(!app->guessPreview("Segurança", "")["valid"].toBool());
+        QCOMPARE(app->guessPreview("Segurança", "OWASP Top 10. OAuth 2.0.")["count"].toInt(), 2);
+        const int cycles = app->database()->value("SELECT COUNT(*) FROM cycles").toInt();
+        const int lap = app->cycle()["number"].toInt();
+        app->setVisiting(true);  // on the syllabus; leaving it rebuilds the cycle
+        QVERIFY(app->addGuess("Segurança", "OWASP Top 10. OAuth 2.0. JWT. SAML 2.0.", "medium", 2));
+        app->setVisiting(false);
+        // Six of the notice at one each, and this at a half: 1/6.5 and .5/6.5.
+        QCOMPARE(weight("Segurança"), QString("8%"));
+        QCOMPARE(weight("Redes"), QString("15%"));
+        QCOMPARE(app->database()->value("SELECT initial_level FROM subjects WHERE name = 'Segurança'").toInt(), 2);
+        QCOMPARE(app->database()->value("SELECT reason_code FROM cycles ORDER BY id DESC LIMIT 1").toString(), QString("syllabus_changed"));
+        QCOMPARE(app->cycle()["number"].toInt(), lap);
+        // Once a cycle at most.
+        const int ps = app->database()->value("SELECT id FROM plan_subjects WHERE label = 'Segurança'").toInt();
+        const int subject = app->database()->value("SELECT subject_id FROM plan_subjects WHERE id = ?", {ps}).toInt();
+        QVERIFY(app->database()->value("SELECT COUNT(*) FROM cycle_turns WHERE subject_id = ? AND cycle_id = (SELECT MAX(id) FROM cycles)", {subject}).toInt() <= 1);
+        // Apart in the syllabus seen, out of the estimate.
+        const QVariantMap seen = app->progress()["syllabus"].toMap();
+        QCOMPARE(seen["likely"].toInt(), 4);
+        QCOMPARE(seen["total"].toInt() + seen["likely"].toInt(), app->database()->value("SELECT COUNT(*) FROM syllabus_item_topics x JOIN syllabus_items i ON i.id = x.item_id JOIN plan_subjects p ON p.id = i.plan_subject_id WHERE p.plan_id = ?", {app->plan()["id"]}).toInt());
+        app->setVisiting(true);
+        QVERIFY(app->setGuess(ps, "bet"));
+        app->setVisiting(false);
+        QCOMPARE(weight("Segurança"), QString("14%"));
+        QCOMPARE(weight("Redes"), QString("14%"));
+        QCOMPARE(app->progress()["syllabus"].toMap()["likely"].toInt(), 0);
+        QCOMPARE(app->database()->value("SELECT reason_code FROM cycles ORDER BY id DESC LIMIT 1").toString(), QString("guess_changed"));
+        QVERIFY(app->database()->value("SELECT COUNT(*) FROM cycles").toInt() > cycles);
+        QVERIFY(app->setGuess(ps, ""));
+        QVERIFY(app->database()->value("SELECT guess FROM plan_subjects WHERE id = ?", {ps}).isNull());
+        app->undo();
+        QCOMPARE(app->database()->value("SELECT guess FROM plan_subjects WHERE id = ?", {ps}).toString(), QString("bet"));
+    }
+
     void init() {
         dir = std::make_unique<QTemporaryDir>();
         clock = std::make_unique<FixedClock>(Monday);

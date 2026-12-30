@@ -48,6 +48,7 @@ Item {
             eyebrow: page.view.subject || ""
             title: page.view.name || ""
             subtitle: [page.view.status, page.view.questions, page.view.reviewed].filter(t => t).join(", ")
+            GuessMark { kind: backend.syllabus && backend.outsideOf(page.view.subject || "") }
             AppButton { glyph: G.clock; text: qsTr("Questions history"); key: "H"; onClicked: page.app.openQuestionHistory(page.topic) }
             AppButton { glyph: G.notebook; text: qsTr("Notebook of this topic"); key: "B"; onClicked: page.app.openNotes(page.topic) }
         }

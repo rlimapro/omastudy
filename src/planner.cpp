@@ -262,7 +262,7 @@ double subjectMastery(const State &state, int subject) {
 }
 
 bool isWeak(const State &state, int subject) {
-    return state.subjects[subject].level <= 2 && subjectMastery(state, subject) < .66;
+    return !state.subjects[subject].probable && state.subjects[subject].level <= 2 && subjectMastery(state, subject) < .66;
 }
 
 bool isFree(const State &state, const Topic &t) {
@@ -490,7 +490,7 @@ QList<Turn> newCycle(State &state, Day day) {
         }
         // After a notice that came out late, what it brought that is still
         // unseen weighs double: the new comes first, the firm still has turns.
-        if (state.exam != NoDay && state.examKnown != NoDay && state.examKnown > state.start) {
+        if (state.exam != NoDay && state.examKnown != NoDay && state.examKnown > state.start && !state.subjects[x].probable) {
             double unseen = 0, all = 0;
             for (int t : state.subjects[x].topics) {
                 all += state.topics[t].weight;
@@ -530,6 +530,9 @@ QList<Turn> newCycle(State &state, Day day) {
             ++given;
         }
     }
+    for (int x : alive)
+        if (state.subjects[x].probable)
+            count[x] = std::min(count[x], 2);
 
     struct Slot {
         double place;
@@ -537,7 +540,7 @@ QList<Turn> newCycle(State &state, Day day) {
     };
     QList<Slot> slots_;
     for (int x : alive) {
-        const int turns = std::max(minimum[x], (count[x] + 1) / 2);
+        const int turns = state.subjects[x].probable ? 1 : std::max(minimum[x], (count[x] + 1) / 2);
         for (int j = 0; j < turns; ++j)
             slots_ << Slot{(j + .5) / turns, x, count[x] / turns + (j < count[x] % turns ? 1 : 0)};
     }

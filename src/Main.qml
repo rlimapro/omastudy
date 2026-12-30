@@ -43,7 +43,7 @@ ApplicationWindow {
     // What is drawn: without a plan, a screen of the plan says how to make one.
     readonly property bool bare: ready && !planned && !["settings", "import", "materials"].includes(screen_)
     readonly property string shown: bare ? "noplan" : screen_
-    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, searchPanel, extraPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, filesPanel, noticePanel]
+    readonly property var panels: [logPanel, taskPanel, swapPanel, hoursPanel, plansPanel, newPlanPanel, itemPanel, pastePanel, guessPanel, searchPanel, extraPanel, confirmPanel, shortcutsPanel, importPlanPanel, comebackPanel, pagePanel, lessonPanel, promptPanel, notePanel, askPanel, filesPanel, noticePanel]
     readonly property bool panelOpen: panels.some(p => p.visible)
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool onControl: !!activeFocusItem && (activeFocusItem.visualFocus === true || activeFocusItem instanceof Choice)
@@ -287,6 +287,7 @@ ApplicationWindow {
     function openTrailReviews(row) { trailReviews.openFor(row) }
     function openHours(date) { hoursPanel.openFor(date) }
     function openPaste() { pastePanel.open() }
+    function openGuess() { guessPanel.open() }
     function openNewPlan() { newPlanPanel.open() }
     function editImported(mode, values) { itemPanel.openFor(mode, values.subject, values) }
     function confirmDiscardImport() {
@@ -500,6 +501,7 @@ ApplicationWindow {
     Key { sequence: "E"; enabled: win.levels; onActivated: win.edit() }
     SyllabusKey { sequence: "Delete"; onActivated: win.removeHere() }
     SyllabusKey { sequence: "Ctrl+V"; onActivated: win.openPaste() }
+    SyllabusKey { sequence: "A"; onActivated: win.openGuess() }
     SyllabusKey { sequence: "Shift+Up"; onActivated: syllabusPage.shift(-1) }
     SyllabusKey { sequence: "Shift+Down"; onActivated: syllabusPage.shift(1) }
     SyllabusKey { sequence: "C"; onActivated: win.push("setup") }
@@ -570,6 +572,7 @@ ApplicationWindow {
             { key: "M", text: qsTr("Materials"), run: () => push("materials") },
             { key: "C", text: qsTr("Plan settings"), run: () => push("setup") },
             { key: "Shift+N", text: qsTr("New subject"), run: () => newSubject() },
+            { key: "A", text: qsTr("Subject outside the notice"), run: () => openGuess() },
             { key: "E", text: qsTr("Edit"), run: () => edit() },
             { key: "Del", text: qsTr("Remove"), run: () => removeHere() },
             { key: "/", text: qsTr("Find a topic"), run: () => { searchPanel.notes = false; searchPanel.open() } }
@@ -949,6 +952,7 @@ ApplicationWindow {
     NoticePanel { id: noticePanel; objectName: "noticePanel"; app: win }
     ItemPanel { id: itemPanel; objectName: "itemPanel" }
     PastePanel { id: pastePanel; objectName: "pastePanel"; app: win }
+    GuessPanel { id: guessPanel; objectName: "guessPanel"; app: win }
     SearchPanel { id: searchPanel; objectName: "searchPanel"; app: win }
     ExtraPanel { id: extraPanel; objectName: "extraPanel"; app: win }
     ConfirmPanel { id: confirmPanel; objectName: "confirmPanel" }

@@ -1002,7 +1002,8 @@ void Importer::buildChanges() {
         {"minimo_pontos", tr("Minimum score")}, {"minimo_discursivas", tr("Minimum in the essays")}, {"nome", tr("Name")},
         {"questoes", tr("Questions")}, {"alternativas", tr("Options")}, {"pontos_por_acerto", tr("Points for a right answer")},
         {"pontos_por_erro", tr("Points for a wrong answer")}, {"linhas_max", tr("Lines")}, {"pontos", tr("Points")},
-        {"inicio", tr("Start")}, {"fim", tr("End")}, {"texto", tr("Text")}, {"peso", tr("Points for each question")}, {"cobrada_em", tr("Asked in")}, {"prova_id", tr("Test")}};
+        {"inicio", tr("Start")}, {"fim", tr("End")}, {"texto", tr("Text")}, {"peso", tr("Points for each question")}, {"cobrada_em", tr("Asked in")}, {"prova_id", tr("Test")},
+        {"aposta", tr("Outside the last notice")}};
     Database &db = *m_backend->database();
     QHash<QString, QString> subjects, made;
     for (const Row &row : db.rows("SELECT id, label FROM plan_subjects WHERE plan_id = ?", {m_plan}))
@@ -1014,6 +1015,8 @@ void Importer::buildChanges() {
         const QString &field = change.field;
         if (field == "edital_publicado")
             return value == "1" ? tr("published") : tr("pre-notice");
+        if (field == "aposta")
+            return value == "bet" ? tr("bet") : value.isEmpty() ? tr("confirmed by the notice") : tr("likely");
         if (value.isEmpty())
             return tr("not set");
         if (field == "data_prova" || field == "inicio" || field == "fim" || (change.target == "date" && change.op != "set"))

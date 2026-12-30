@@ -19,6 +19,10 @@ public:
         double weight = 0;
         bool estimated = false, essayOnly = false;
         double points = 1;  // for each question
+        // Outside the last notice: "bet" (planned as any other) or a
+        // likelihood, "high", "medium" or "low" (probable). Empty otherwise.
+        QString guess;
+        bool probable() const { return !guess.isEmpty() && guess != "bet"; }
     };
     struct TopicInfo {
         QString name, size;
@@ -57,6 +61,10 @@ public:
     // words of the item's text, or else the whole text.
     static bool inText(const QString &name, const QString &text);
     static QString wholeName(const QString &text);
+    // Topics typed in one box, split at a full stop (a dot before a space or
+    // the end) or a new line: "OAuth 2.0" and "Node.js" stay whole, and so do
+    // abbreviations ("art. 5º") and a piece that goes on in lower case.
+    static QStringList splitTopics(const QString &text);
     // Whether the pieces leave no word of the text out, but for "e", "de" and
     // the like: a split that drops "geométricos e matriciais" loses them.
     static bool covers(const QStringList &pieces, const QString &text);

@@ -967,9 +967,14 @@ QVariantMap Backend::logFormForSession(int id) {
     form["date"] = s["study_on"];
     form["secs"] = s["focus_secs"];
     form["minutes"] = form["extra"].toBool() ? int(std::lround(s["focus_secs"].toInt() / 60.0)) : qMax(1, int(std::lround(s["focus_secs"].toInt() / 60.0)));
-    form["correct"] = s["correct_count"].toInt();
-    form["wrong"] = s["wrong_count"].toInt();
+    // The new questions alone, as the form asks for them: the results hold
+    // the redone too (wrong again among the wrong, the rest right).
+    const int total = s["correct_count"].toInt() + s["wrong_count"].toInt() + s["blank_count"].toInt();
+    const int redone = std::min(s["redone"].toInt(), total), missed = std::min({s["redone_wrong"].toInt(), redone, s["wrong_count"].toInt()});
+    form["correct"] = std::max(0, s["correct_count"].toInt() - (redone - missed));
+    form["wrong"] = s["wrong_count"].toInt() - missed;
     form["blank"] = s["blank_count"].toInt();
+    form["editingAt"] = QDateTime::fromSecsSinceEpoch(s["ended_at"].toLongLong()).time().toString("HH:mm");
     form["rating"] = s["user_rating"].toInt();
     form["theoryDone"] = !m_db->value("SELECT theory_done_on FROM topics WHERE id = ?", {s["topic_id"]}).isNull();
     return form;
@@ -1035,12 +1040,12 @@ bool Backend::save(const QVariantMap &form) {
     const int minutes = form["minutes"].toInt(), taskId = form["task"].toInt(), sessionId = form["session"].toInt(),
               topic = form["topic"].toInt();
     int correct = form["correct"].toInt(), wrong = form["wrong"].toInt(), blank = form["blank"].toInt();
-    // The notebook's questions redone are questions answered: those not
-    // already among the counts join them, right but the ones missed again.
-    if (const int redone = form["redone"].toInt(), missing = redone - (correct + wrong + blank); missing > 0) {
-        const int missed = std::clamp(std::min(form["redoneWrong"].toInt(), redone) - wrong, 0, missing);
+    // The form counts the new questions apart from the notebook's redone;
+    // the results keep them together, and the session says how many redone.
+    if (const int redone = std::max(0, form["redone"].toInt()); redone > 0) {
+        const int missed = std::clamp(form["redoneWrong"].toInt(), 0, redone);
         wrong += missed;
-        correct += missing - missed;
+        correct += redone - missed;
     }
     const bool extra = form["extra"].toBool();
     const QString kind = extra ? QString("questions") : form["kind"].toString(), date = form["date"].toString();

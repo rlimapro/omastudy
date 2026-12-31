@@ -495,7 +495,8 @@ ApplicationWindow {
     Shortcut { sequence: "+"; enabled: win.stretch; onActivated: win.extend(5) }
     Shortcut { sequence: "="; enabled: win.stretch; onActivated: win.extend(5) }
     Shortcut { sequence: "-"; enabled: win.stretch; onActivated: win.extend(-5) }
-    TodayKey { sequence: "E"; enabled: win.ready && win.free && win.shown === "today" && ["done", "light", "off"].indexOf(backend.today.kind || "") >= 0; onActivated: win.openExtra() }
+    // Questions done apart can be logged at any time of the day, not only after it.
+    TodayKey { sequence: "E"; onActivated: win.openExtra() }
     SyllabusKey { sequence: "N"; onActivated: syllabusPage.subject ? itemPanel.openFor("topic", syllabusPage.subject.subject, {}) : win.newSubject() }
     SyllabusKey { sequence: "Shift+N"; onActivated: win.newSubject() }
     Key { sequence: "E"; enabled: win.levels; onActivated: win.edit() }
@@ -675,7 +676,7 @@ ApplicationWindow {
         { key: "Space", text: qsTr("Start, pause or resume") },
         { key: "Enter", text: qsTr("In Today, log the session") },
         { key: "+ −", text: qsTr("In Today, five minutes more or less in the focus") },
-        { key: "E", text: qsTr("In Today, once the day is done, log questions done after it") },
+        { key: "E", text: qsTr("In Today, log questions done apart from the focuses") },
         { key: "P", text: qsTr("Plans") },
         { key: "I", text: qsTr("Import a PDF") },
         { key: "Ctrl+Z", text: qsTr("Undo") },

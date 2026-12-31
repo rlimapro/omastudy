@@ -38,7 +38,9 @@ Panel {
     onNeedChanged: if (!touched) rating = need.suggested || 0
 
     title: form.title || ""
-    subtitle: extra ? qsTr("%1 · extra questions, outside the focuses").arg(form.subject || "") : form.subject || ""
+    // A log already saved says so: what is changed here replaces it.
+    subtitle: [extra ? qsTr("%1 · extra questions, outside the focuses").arg(form.subject || "") : form.subject || "",
+               editing && form.editingAt ? qsTr("editing the log of %1").arg(form.editingAt) : ""].filter(t => t).join(" · ")
     firstFocus: kind === "questions" ? correct : kind === "review" ? recall : saveButton
 
     function result(chosen) {
@@ -185,21 +187,30 @@ Panel {
         text: qsTr("Did some questions too?")
         onClicked: { panel.askQuestions = true; correct.forceActiveFocus() }
     }
+    // New questions and the notebook's redone, counted apart: on a question
+    // day the new ones lead, in a review the notebook does.
+    GridLayout {
+        Layout.fillWidth: true
+        columns: 1
+        rowSpacing: Ui.px(12)
     FormRow {
+        Layout.row: panel.kind === "review" ? 1 : 0
         visible: panel.kind === "questions" || panel.kind === "review" || panel.kind === "theory" && panel.askQuestions
-        label: panel.kind === "questions" ? qsTr("Questions") : qsTr("Questions, if any")
+        label: panel.kind === "questions" ? qsTr("New questions") : panel.kind === "review" ? qsTr("New questions, if there was time") : qsTr("Questions, if any")
         AppField { id: correct; objectName: "correct"; implicitWidth: Ui.px(96); placeholderText: qsTr("right"); validator: IntValidator { bottom: 0; top: 999 } }
         AppField { id: wrong; objectName: "wrong"; implicitWidth: Ui.px(96); placeholderText: qsTr("wrong"); validator: IntValidator { bottom: 0; top: 999 } }
         AppField { id: blank; objectName: "blank"; implicitWidth: Ui.px(96); placeholderText: qsTr("blank"); validator: IntValidator { bottom: 0; top: 999 } }
         AppText { visible: panel.total > 0; text: qsTr("%1 of %2").arg(panel.right).arg(panel.total); muted: true }
     }
     FormRow {
+        Layout.row: panel.kind === "review" ? 0 : 1
         visible: panel.practising
-        label: qsTr("Mistakes notebook")
+        label: panel.kind === "review" ? qsTr("Mistakes notebook") : qsTr("Redone from the notebook, if any")
         AppField { id: redone; objectName: "redone"; implicitWidth: Ui.px(104); placeholderText: qsTr("redone"); validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: redoneWrong; objectName: "redoneWrong"; implicitWidth: Ui.px(104); placeholderText: qsTr("wrong again"); enabled: (Number(redone.text) || 0) > 0; validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: newErrors; objectName: "newErrors"; implicitWidth: Ui.px(104); placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
-        HelpTip { title: qsTr("Mistakes notebook"); body: qsTr("Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.") }
+        AppField { id: redoneWrong; objectName: "redoneWrong"; implicitWidth: Ui.px(148); placeholderText: qsTr("wrong again"); enabled: (Number(redone.text) || 0) > 0; validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: newErrors; objectName: "newErrors"; implicitWidth: Ui.px(112); placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
+        HelpTip { title: qsTr("Mistakes notebook"); body: qsTr("Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question; they are counted apart from the new questions, so write each one once. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.") }
+    }
     }
     // A second review the same day is likely questions done apart: say so,
     // and offer them as extra questions, which make no review of their own.
@@ -221,18 +232,6 @@ Panel {
                 panel.openFor(values, false)
             }
         }
-    }
-    // The redone not among the questions are counted as questions: say how.
-    AppText {
-        readonly property int missing: (Number(redone.text) || 0) - panel.total
-        readonly property int missed: Math.max(0, Math.min(missing, Math.min(Number(redoneWrong.text) || 0, Number(redone.text) || 0) - (Number(wrong.text) || 0)))
-        objectName: "redoneCounted"
-        visible: panel.practising && missing > 0
-        Layout.fillWidth: true
-        text: qsTr("The redone count as questions too: %1 right and %2 wrong are added to the questions.").arg(missing - missed).arg(missed)
-        muted: true
-        small: true
-        wrapMode: Text.Wrap
     }
     AppText {
         visible: panel.practising && (panel.bank.errors || 0) > 0 && redone.text === ""

@@ -1256,50 +1256,49 @@ static QString reviewedLine(Database *db, int topic) {
 QVariantMap Backend::topicQuestionHistory(int topic) const {
     if (!m_db)
         return {};
+    // Two kinds of questions: new ones, from question days, extra practice,
+    // mock exams and what a review had time for, which compare with a
+    // question bank; and the mistakes notebook's, redone in reviews. A
+    // session's results hold both; it says how many were redone and, when
+    // told, how many of those were wrong again.
     QVariantList rows;
-    int right = 0, wrong = 0, blank = 0;
-    int by[2][3] = {};  // reviews, the rest: right, wrong, blank
-    // Redone from the mistakes notebook: a question bank counts each question
-    // once, so what is new is what compares with it. Right and wrong split only
-    // when every redoing said how many were wrong again.
-    int redone = 0, redoneWrong = 0;
-    bool split = true;
-    for (const Row &row : m_db->rows("SELECT q.correct_count AS c, q.wrong_count AS w, q.blank_count AS b, q.answered_on AS d, s.kind, s.ended_at, q.mock_exam_id AS mock, "
-                                     "s.redone, s.redone_wrong "
+    int fresh[3] = {}, notebook[2] = {};  // right, wrong, blank; right, wrong
+    bool known = true;                     // every redoing said its wrong again
+    for (const Row &row : m_db->rows("SELECT q.correct_count AS c, q.wrong_count AS w, q.blank_count AS b, q.answered_on AS d, s.kind, s.ended_at, s.is_extra, "
+                                     "q.mock_exam_id AS mock, s.redone, s.redone_wrong "
                                      "FROM question_results q LEFT JOIN sessions s ON s.id = q.session_id WHERE q.topic_id = ? "
                                      "ORDER BY q.answered_on, COALESCE(s.ended_at, 0), q.id", {topic})) {
-        const int part = row["kind"] == "review" && row["mock"].isNull() ? 0 : 1;
-        by[part][0] += row["c"].toInt();
-        by[part][1] += row["w"].toInt();
-        by[part][2] += row["b"].toInt();
-        right += row["c"].toInt();
-        wrong += row["w"].toInt();
-        blank += row["b"].toInt();
-        const int done = row["c"].toInt() + row["w"].toInt() + row["b"].toInt();
-        const int again = qMin(row["redone"].toInt(), done);
-        redone += again;
-        if (again && row["redone_wrong"].isNull())
-            split = false;
-        redoneWrong += qMin(row["redone_wrong"].toInt(), again);
+        const int c = row["c"].toInt(), w = row["w"].toInt(), b = row["b"].toInt();
+        const int redone = qMin(row["redone"].toInt(), c + w + b);
+        const bool told = !redone || !row["redone_wrong"].isNull();
+        known = known && told;
+        const int missed = std::min({row["redone_wrong"].toInt(), redone, w});
+        const int newRight = c - (redone - missed), newWrong = w - missed;
+        fresh[0] += newRight;
+        fresh[1] += newWrong;
+        fresh[2] += b;
+        notebook[0] += redone - missed;
+        notebook[1] += missed;
         const QDate day = QDate::fromString(row["d"].toString(), Qt::ISODate);
         QString when = QLocale().toString(day, tr("MMM d")).remove('.');
         if (!row["ended_at"].isNull())
-            when += " " + QLocale().toString(QDateTime::fromSecsSinceEpoch(row["ended_at"].toLongLong()).time(), "HH:mm");
-        const QString kind = row["mock"].isNull() ? row["kind"].toString() : QString("mock");
-        rows.prepend(QVariantMap{{"when", when}, {"kind", kind}, {"kindName", kindName(kind)}, {"right", row["c"]}, {"wrong", row["w"]}, {"blank", row["b"]},
-                                 {"done", done}, {"split", again ? tr("%1 redone + %2 new").arg(again).arg(done - again) : QString()},
-                                 {"total", tr("%1 done: %2 right, %3 wrong").arg(right + wrong + blank).arg(right).arg(wrong) + (blank ? tr(", %1 blank").arg(blank) : QString())}});
+            when += " · " + QLocale().toString(QDateTime::fromSecsSinceEpoch(row["ended_at"].toLongLong()).time(), "HH:mm");
+        const QString kind = !row["mock"].isNull() ? QString("mock") : row["is_extra"].toInt() == 1 ? QString("extra") : row["kind"].toString();
+        const int asked = newRight + newWrong + b;
+        rows.prepend(QVariantMap{{"when", when}, {"kind", kind == "extra" ? QString("questions") : kind}, {"kindName", kind == "extra" ? tr("Extra") : kindName(kind)},
+                                 {"newDone", asked}, {"newRight", told ? QVariant(newRight) : QVariant()}, {"newWrong", told ? QVariant(newWrong) : QVariant()}, {"blank", b},
+                                 {"redone", redone}, {"redoneWrong", told ? QVariant(missed) : QVariant()},
+                                 {"share", c + w + b ? double(c) / (c + w + b) : 0.}});
     }
-    auto sum = [](const QString &name, int r, int w, int b, bool known = true, bool key = false) {
-        return QVariantMap{{"name", name}, {"right", known ? QVariant(r) : QVariant("–")}, {"wrong", known ? QVariant(w) : QVariant("–")}, {"blank", b}, {"done", r + w + b}, {"key", key}};
+    auto sum = [&](const QString &key, const QString &name, int r, int w, int b, bool sure) {
+        return QVariantMap{{"key", key}, {"name", name}, {"done", r + w + b}, {"right", sure ? QVariant(r) : QVariant()}, {"wrong", sure ? QVariant(w) : QVariant()},
+                           {"blank", b}, {"share", r + w + b && sure ? double(r) / (r + w + b) : -1.}};
     };
-    QVariantList totals{sum(tr("All"), right, wrong, blank), sum(tr("Reviews"), by[0][0], by[0][1], by[0][2]),
-                        sum(tr("Questions"), by[1][0], by[1][1], by[1][2])};
-    if (redone) {
-        const QVariantMap fresh = sum(tr("New (compare with your question bank)"), right - (redone - redoneWrong), wrong - redoneWrong, blank, split, true);
-        totals << fresh << sum(tr("Redone from the notebook"), redone - redoneWrong, redoneWrong, 0, split);
-    }
-    return {{"rows", rows}, {"totals", totals}, {"right", right}, {"wrong", wrong}, {"blank", blank}, {"done", right + wrong + blank}};
+    const int right = fresh[0] + notebook[0], wrong = fresh[1] + notebook[1];
+    const QVariantList totals{sum("new", tr("New questions"), fresh[0], fresh[1], fresh[2], known),
+                              sum("notebook", tr("Mistakes notebook"), notebook[0], notebook[1], 0, known),
+                              sum("all", tr("All"), right, wrong, fresh[2], true)};
+    return {{"rows", rows}, {"totals", totals}, {"right", right}, {"wrong", wrong}, {"blank", fresh[2]}, {"done", right + wrong + fresh[2]}};
 }
 
 QVariantMap Backend::topicView(int id) const {

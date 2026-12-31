@@ -5,10 +5,8 @@
   "%1 + %2 extra": "%1 + %2 extra",
   "%1 already studied": "%1 already studied",
   "%1 beside %2": "%1 beside %2",
-  "%1 blank": "%1 blank",
   "%1 discarded.": "%1 discarded.",
   "%1 done": "%1 done",
-  "%1 done: %2 right, %3 wrong": "%1 done: %2 right, %3 wrong",
   "%1 earned. Hover or click a medal to see what it asks for.": "%1 earned. Hover or click a medal to see what it asks for.",
   "%1 enters the reviews: how well do you know it?": "%1 enters the reviews: how well do you know it?",
   "%1 found, %2 expected": "%1 found, %2 expected",
@@ -54,10 +52,8 @@
   "%1 points": "%1 points",
   "%1 points each": "%1 points each",
   "%1 pts this week": "%1 pts this week",
-  "%1 redone + %2 new": "%1 redone + %2 new",
-  "%1 right": "%1 right",
+  "%1 right · %2 wrong": "%1 right · %2 wrong",
   "%1 to %2, usually %3": "%1 to %2, usually %3",
-  "%1 wrong": "%1 wrong",
   "%1 · %Ln PDFs": {
     "one": "%1 · %Ln PDF",
     "other": "%1 · %Ln PDFs"
@@ -192,6 +188,10 @@
     "one": "%Ln month",
     "other": "%Ln months"
   },
+  "%Ln new": {
+    "one": "%Ln new",
+    "other": "%Ln new"
+  },
   "%Ln new subjects": {
     "one": "%Ln new subject",
     "other": "%Ln new subjects"
@@ -227,6 +227,10 @@
   "%Ln questions.": {
     "one": "%Ln question.",
     "other": "%Ln questions."
+  },
+  "%Ln redone": {
+    "one": "%Ln redone",
+    "other": "%Ln redone"
   },
   "%Ln reviews": {
     "one": "%Ln review",
@@ -307,7 +311,6 @@
     "other": "+%Ln more"
   },
   "+5 min": "+5 min",
-  ", %1 blank": ", %1 blank",
   "5 min less": "5 min less",
   "5 min more": "5 min more",
   "5 more min": "5 more min",
@@ -353,7 +356,6 @@
   "All checked": "All checked",
   "All done": "All done",
   "All of it seen in": "All of it seen in",
-  "All the questions of this topic, then those logged in reviews and those of the rest: question focuses, extra practice and mock exams. New leaves out the ones redone from the mistakes notebook: it is the number your question bank shows; its right and wrong need \"wrong again\" filled in each time you log redone ones. Below, every logging, the latest first; the line under each is the total up to then. If your question bank keeps one running notebook, log only what it shows now minus the last total here.": "All the questions of this topic, then those logged in reviews and those of the rest: question focuses, extra practice and mock exams. New leaves out the ones redone from the mistakes notebook: it is the number your question bank shows; its right and wrong need \"wrong again\" filled in each time you log redone ones. Below, every logging, the latest first; the line under each is the total up to then. If your question bank keeps one running notebook, log only what it shows now minus the last total here.",
   "Already saved. Set the level of each subject with + and −, then go on to your day.": "Already saved. Set the level of each subject with + and −, then go on to your day.",
   "An outline for the next version": "An outline for the next version",
   "Answer": "Answer",
@@ -479,6 +481,7 @@
   "Começou à chover.": "Começou à chover.",
   "Coming days": "Coming days",
   "Compare": "Compare",
+  "Compare with your question bank": "Compare with your question bank",
   "Confirm": "Confirm",
   "Consistency": "Consistency",
   "Continue": "Continue",
@@ -491,7 +494,7 @@
   "Count it again": "Count it again",
   "Count the lessons as study of the syllabus": "Count the lessons as study of the syllabus",
   "Counts in your hours and keeps the streak, but not as focus: the cycle and the plan stay as they are.": "Counts in your hours and keeps the streak, but not as focus: the cycle and the plan stay as they are.",
-  "Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.": "Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.",
+  "Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question; they are counted apart from the new questions, so write each one once. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.": "Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question; they are counted apart from the new questions, so write each one once. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.",
   "Create another plan": "Create another plan",
   "Create the plan": "Create the plan",
   "Custom": "Custom",
@@ -570,6 +573,7 @@
     "one": "Exam in %Ln day",
     "other": "Exam in %Ln days"
   },
+  "Extra": "Extra",
   "Extra questions": "Extra questions",
   "Extra time": "Extra time",
   "Fair": "Fair",
@@ -670,8 +674,12 @@
   "Import the syllabus": "Import the syllabus",
   "In SQL, HAVING filters groups, not rows.": "In SQL, HAVING filters groups, not rows.",
   "In Today, five minutes more or less in the focus": "In Today, five minutes more or less in the focus",
+  "In Today, log questions done apart from the focuses": "In Today, log questions done apart from the focuses",
   "In Today, log the session": "In Today, log the session",
-  "In Today, once the day is done, log questions done after it": "In Today, once the day is done, log questions done after it",
+  "In all, %Ln questions, %1 right.": {
+    "one": "In all, %Ln questions, %1 right.",
+    "other": "In all, %Ln questions, %1 right."
+  },
   "In both": "In both",
   "In review": "In review",
   "In the document": "In the document",
@@ -841,11 +849,13 @@
   "My own prompt": "My own prompt",
   "Name": "Name",
   "New": "New",
-  "New (compare with your question bank)": "New (compare with your question bank)",
   "New card": "New card",
   "New cycle, from tomorrow.": "New cycle, from tomorrow.",
   "New lesson": "New lesson",
   "New plan": "New plan",
+  "New questions": "New questions",
+  "New questions, if there was time": "New questions, if there was time",
+  "New questions: from question days, extra questions, mock exams and what a review had time for. They are the number your question bank shows. Mistakes notebook: the ones redone from it, in reviews. Below, every logging, the latest first.": "New questions: from question days, extra questions, mock exams and what a review had time for. They are the number your question bank shows. Mistakes notebook: the ones redone from it, in reviews. Below, every logging, the latest first.",
   "New subject": "New subject",
   "New topic": "New topic",
   "New topic in a subject you find hard": "New topic in a subject you find hard",
@@ -882,6 +892,7 @@
   "No topics yet": "No topics yet",
   "None foreseen. The days for them are set in the routine.": "None foreseen. The days for them are set in the routine.",
   "None of your PDFs covers it, as far as Claude can tell.": "None of your PDFs covers it, as far as Claude can tell.",
+  "None yet": "None yet",
   "Normal": "Normal",
   "Not covered": "Not covered",
   "Not found word for word": "Not found word for word",
@@ -1039,7 +1050,8 @@
   "Recommended": "Recommended",
   "Redo": "Redo",
   "Redo the mistakes notebook 10 times.": "Redo the mistakes notebook 10 times.",
-  "Redone from the notebook": "Redone from the notebook",
+  "Redone from the notebook, if any": "Redone from the notebook, if any",
+  "Redone in reviews": "Redone in reviews",
   "Redone: %1": "Redone: %1",
   "Refiro-me à aluna nova.": "Refiro-me à aluna nova.",
   "Rehearsal": "Rehearsal",
@@ -1057,6 +1069,7 @@
   "Review this": "Review this",
   "Reviews": "Reviews",
   "Right": "Right",
+  "Right and wrong unknown: fill in “wrong again”": "Right and wrong unknown: fill in “wrong again”",
   "Right answers by board": "Right answers by board",
   "Right answers by subject": "Right answers by subject",
   "Right: %1": "Right: %1",
@@ -1225,7 +1238,6 @@
   "The planned minutes are an estimate from the topic's weight and your level. Tick it when you have seen what you meant to: questions come next. Unticked, the topic keeps one focus of theory at a time until you say it is over.": "The planned minutes are an estimate from the topic's weight and your level. Tick it when you have seen what you meant to: questions come next. Unticked, the topic keeps one focus of theory at a time until you say it is over.",
   "The questions you got wrong, and the cards and summaries made from them.": "The questions you got wrong, and the cards and summaries made from them.",
   "The reading was cancelled.": "The reading was cancelled.",
-  "The redone count as questions too: %1 right and %2 wrong are added to the questions.": "The redone count as questions too: %1 right and %2 wrong are added to the questions.",
   "The same topic under another name?": "The same topic under another name?",
   "The session isn't being saved: %1": "The session isn't being saved: %1",
   "The solved exam": "The solved exam",
@@ -1440,7 +1452,6 @@
   "add a likely subject": "add a likely subject",
   "add a point": "add a point",
   "adjusted": "adjusted",
-  "answered": "answered",
   "archive": "archive",
   "archived": "archived",
   "as of %1": "as of %1",
@@ -1479,6 +1490,7 @@
   "edit the subject": "edit the subject",
   "edit the topic": "edit the topic",
   "edit the track": "edit the track",
+  "editing the log of %1": "editing the log of %1",
   "essay": "essay",
   "essay only": "essay only",
   "essential": "essential",
@@ -1611,7 +1623,7 @@
     "other": "reviewed %Ln×, last on %1"
   },
   "right": "right",
-  "right, in all": "right, in all",
+  "right and wrong unknown": "right and wrong unknown",
   "settings": "settings",
   "settled": "settled",
   "short": "short",
@@ -1643,7 +1655,6 @@
   "word choice": "word choice",
   "wrong": "wrong",
   "wrong again": "wrong again",
-  "wrong, in all": "wrong, in all",
   "year-month-day": "year-month-day",
   "yours": "yours",
   "yyyy-MM-dd": "yyyy-MM-dd",

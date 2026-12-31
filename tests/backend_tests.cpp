@@ -314,12 +314,12 @@ private slots:
         QCOMPARE(bank["note"].toString(), QString("Revisar crase"));
         QVERIFY(bank["perFocus"].toInt() > 0);
 
-        // Done again: 8 redone, 3 wrong again (more than redone is cut), 6 new.
+        // 8 redone from the notebook, 3 wrong again, and 30 new apart.
         QVariantMap again = app->logFormForTopic(topic);
         again["kind"] = "questions";
         again["minutes"] = 25;
-        again["correct"] = 30;
-        again["wrong"] = 8;
+        again["correct"] = 25;
+        again["wrong"] = 5;
         again["rating"] = 3;
         again["redone"] = 8;
         again["redoneWrong"] = 3;
@@ -331,6 +331,12 @@ private slots:
         QCOMPARE(bank["note"].toString(), QString("Revisar crase"));  // kept with the topic until changed
         const int session = count("SELECT MAX(id) FROM sessions");
         QCOMPARE(app->logFormForSession(session)["redoneWrong"].toInt(), 3);
+        QCOMPARE(app->database()->value("SELECT correct_count || '/' || wrong_count FROM question_results ORDER BY id DESC LIMIT 1").toString(), QString("30/8"));
+        // Edited, the form gives back the new ones alone.
+        QCOMPARE(app->logFormForSession(session)["correct"].toInt(), 25);
+        QCOMPARE(app->logFormForSession(session)["wrong"].toInt(), 5);
+        QVERIFY(app->save(app->logFormForSession(session)));
+        QCOMPARE(app->database()->value("SELECT correct_count || '/' || wrong_count FROM question_results ORDER BY id DESC LIMIT 1").toString(), QString("30/8"));
 
         // Only the notebook, no new questions: the redone are the questions.
         QVariantMap only = app->logFormForTopic(topic);
@@ -342,7 +348,9 @@ private slots:
         QVERIFY(app->save(only));
         QCOMPARE(app->database()->value("SELECT correct_count || '/' || wrong_count FROM question_results ORDER BY id DESC LIMIT 1").toString(), QString("5/1"));
         QCOMPARE(app->topicBank(topic)["done"].toInt(), 60);  // none new from the bank
-        QCOMPARE(app->topicQuestionHistory(topic)["rows"].toList().first().toMap()["split"].toString(), QString("6 redone + 0 new"));
+        const QVariantMap redoneOnly = app->topicQuestionHistory(topic)["rows"].toList().first().toMap();
+        QCOMPARE(redoneOnly["redone"].toInt(), 6);
+        QCOMPARE(redoneOnly["newDone"].toInt(), 0);
         QVERIFY(!app->reviewedOn(topic, clock->today().toString(Qt::ISODate)));  // questions, not a review
         app->database()->run("UPDATE sessions SET kind = 'review' WHERE id = (SELECT MAX(id) FROM sessions)");
         QVERIFY(app->reviewedOn(topic, clock->today().toString(Qt::ISODate)));
@@ -957,25 +965,25 @@ private slots:
         QCOMPARE(history["right"].toInt(), 30);
         const QVariantList rows = history["rows"].toList();
         QCOMPARE(rows.size(), 2);
-        QCOMPARE(rows[0].toMap()["right"].toInt(), 10);  // the newest first
-        QVERIFY(rows[1].toMap()["total"].toString().startsWith("25 done: 20 right, 5 wrong"));
-        QVERIFY(rows[0].toMap()["total"].toString().startsWith("40 done: 30 right, 10 wrong"));
+        QCOMPARE(rows[0].toMap()["newRight"].toInt(), 10);  // the newest first
+        QCOMPARE(rows[1].toMap()["newDone"].toInt(), 25);
         const QVariantList totals = history["totals"].toList();
-        QCOMPARE(totals.size(), 3);
+        QCOMPARE(totals.size(), 3);  // new, the notebook's, all
         QCOMPARE(totals[0].toMap()["done"].toInt(), 40);
-        QCOMPARE(totals[1].toMap()["done"].toInt() + totals[2].toMap()["done"].toInt(), 40);
-        QCOMPARE(totals.size(), 3);  // nothing redone: no split
-        // Redone ones, with the wrong again: new ones split out.
+        QCOMPARE(totals[1].toMap()["done"].toInt(), 0);
+        QCOMPARE(totals[2].toMap()["done"].toInt(), 40);
+        // Redone ones, with the wrong again: apart from the new ones.
         Database *data = app->database();
         const int last = data->value("SELECT session_id FROM question_results WHERE topic_id = ? ORDER BY id DESC LIMIT 1", {topic}).toInt();
         data->run("UPDATE sessions SET redone = 4, redone_wrong = 1 WHERE id = ?", {last});
         const QVariantList split = app->topicQuestionHistory(topic)["totals"].toList();
-        QCOMPARE(split.size(), 5);
-        QCOMPARE(split[3].toMap()["done"].toInt(), 36);
-        QCOMPARE(split[3].toMap()["right"].toInt(), 27);
-        QCOMPARE(split[4].toMap()["wrong"].toInt(), 1);
+        QCOMPARE(split[0].toMap()["done"].toInt(), 36);
+        QCOMPARE(split[0].toMap()["right"].toInt(), 27);
+        QCOMPARE(split[1].toMap()["done"].toInt(), 4);
+        QCOMPARE(split[1].toMap()["wrong"].toInt(), 1);
+        QCOMPARE(split[2].toMap()["done"].toInt(), 40);
         data->run("UPDATE sessions SET redone_wrong = NULL WHERE id = ?", {last});
-        QCOMPARE(app->topicQuestionHistory(topic)["totals"].toList()[3].toMap()["right"].toString(), QString("–"));
+        QVERIFY(app->topicQuestionHistory(topic)["totals"].toList()[0].toMap()["right"].isNull());  // unknown split
     }
 
     // A cycle rebuilt for a changed setting keeps its lap number.

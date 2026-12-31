@@ -79,6 +79,33 @@ class EdgeWin : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
+    // E logs questions done apart, in the middle of the day and after it.
+    void extraQuestionsFromTheKeyboard() {
+        Win w([](Win &w) { w.plan(); });
+        w.type("1");
+        w.type("e");
+        QTest::qWait(60);
+        QVERIFY(w.open("extraPanel"));
+        w.closeAll();
+        for (int guard = 0; guard < 20 && w.backend.today()["kind"] == "tasks"; ++guard)
+            for (const QVariantMap &row : w.backend.todayRows()->rows())
+                if (row["row"] == "task" && !row["done"].toBool()) {
+                    QVariantMap form = w.backend.logForm(row["task"].toInt());
+                    form["minutes"] = 25;
+                    form["correct"] = 5;
+                    form["wrong"] = 1;
+                    form["rating"] = 3;
+                    form["theoryDone"] = true;
+                    w.backend.save(form);
+                    break;
+                }
+        w.type("1");
+        QTest::qWait(60);
+        w.type("e");
+        QTest::qWait(60);
+        QVERIFY(w.open("extraPanel"));
+        CLEAN(w);
+    }
     void rolesListEmpty() {
         Win w([](Win &w) { w.plan(); });
         QTemporaryDir f; { QFile o(f.filePath("overview.json")); QVERIFY(o.open(QIODevice::WriteOnly)); o.write("{\"situacao\":\"ok\",\"cargos\":[]}"); }

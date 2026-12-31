@@ -2,14 +2,18 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Every logging of questions of a topic, newest first, with the totals up to
-// each: so what a question bank's notebook shows now, less what it showed at
-// the last logging, is what to log.
+// The questions of a topic in two kinds: the new ones, which compare with a
+// question bank, and the mistakes notebook's, redone in reviews. Then every
+// logging, the latest first, with what it had of each.
 Panel {
     id: panel
     property int topic: 0
     property var history: ({})
     readonly property var rows: history.rows || []
+    readonly property var totals: history.totals || []
+    readonly property var fresh: totals[0] || ({})
+    readonly property var notebook: totals[1] || ({})
+    readonly property var all: totals[2] || ({})
     title: qsTr("Questions of this topic")
     subtitle: backend.topicView(topic).name || ""
     function openFor(id) {
@@ -17,74 +21,142 @@ Panel {
         history = backend.topicQuestionHistory(id)
         open()
     }
+    function percent(share) { return share >= 0 ? Math.round(100 * share) + "%" : "" }
     buttons: [AppButton { primary: true; text: qsTr("Close"); key: "Enter"; onClicked: panel.close() }]
 
-    // Three totals: all, from reviews, from question sessions.
-    GridLayout {
+    // One of the two totals: how many, how right, and a bar of it.
+    component Total: Rectangle {
+        id: box
+        property var total: ({})
+        property string label
+        property string hint
+        property color ink: roles.accent
         Layout.fillWidth: true
-        columns: 5
-        columnSpacing: Ui.px(18)
-        rowSpacing: Ui.px(6)
-        AppText { text: ""; Layout.fillWidth: true }
-        AppText { text: qsTr("answered"); muted: true; font.pixelSize: Ui.caption; Layout.alignment: Qt.AlignRight }
-        AppText { text: qsTr("right, in all"); muted: true; font.pixelSize: Ui.caption; Layout.alignment: Qt.AlignRight }
-        AppText { text: qsTr("wrong, in all"); muted: true; font.pixelSize: Ui.caption; Layout.alignment: Qt.AlignRight }
-        HelpTip { body: qsTr("All the questions of this topic, then those logged in reviews and those of the rest: question focuses, extra practice and mock exams. New leaves out the ones redone from the mistakes notebook: it is the number your question bank shows; its right and wrong need \"wrong again\" filled in each time you log redone ones. Below, every logging, the latest first; the line under each is the total up to then. If your question bank keeps one running notebook, log only what it shows now minus the last total here.") }
-        Repeater {
-            model: (panel.history.totals || []).length * 5
-            delegate: AppText {
-                required property int index
-                readonly property var total: panel.history.totals[Math.floor(index / 5)]
-                readonly property int column: index % 5
-                readonly property bool first: Math.floor(index / 5) === 0
-                Layout.alignment: column === 0 ? Qt.AlignLeft : Qt.AlignRight
-                text: column === 0 ? total.name : column === 1 ? total.done : column === 2 ? total.right : column === 3 ? total.wrong : ""
-                font.weight: first || total.key ? Font.Bold : column === 0 ? Font.Normal : Font.DemiBold
-                font.pixelSize: first && column > 0 ? Ui.base + 3 : Ui.base
-                font.features: { "tnum": 1 }
-                color: column === 3 && total.wrong > 0 ? roles.danger : column === 0 && !first && !total.key ? roles.textMuted : roles.text
+        Layout.preferredWidth: 1
+        implicitHeight: inside.implicitHeight + Ui.px(28)
+        radius: Ui.radius
+        color: Qt.tint(Ui.raised, Qt.alpha(box.ink, .06))
+        border.width: 1
+        border.color: Qt.alpha(box.ink, .25)
+        ColumnLayout {
+            id: inside
+            anchors.fill: parent
+            anchors.margins: Ui.px(14)
+            spacing: Ui.px(6)
+            RowLayout {
+                spacing: Ui.px(8)
+                Rectangle { implicitWidth: Ui.px(8); implicitHeight: Ui.px(8); radius: Ui.px(4); color: box.ink }
+                AppText { text: box.label; small: true; font.weight: Font.DemiBold }
+                Item { Layout.fillWidth: true }
+                AppText { text: panel.percent(box.total.share ?? -1); small: true; muted: true; font.features: { "tnum": 1 } }
             }
+            AppText { text: box.total.done || 0; font.family: Ui.displayFamily; font.pixelSize: Ui.display; font.weight: Font.Bold; font.letterSpacing: -1; font.features: { "tnum": 1 } }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: Ui.px(5)
+                radius: height / 2
+                color: Qt.alpha(roles.text, .08)
+                Rectangle {
+                    visible: (box.total.share ?? -1) > 0
+                    width: parent.width * Math.max(0, box.total.share ?? 0)
+                    height: parent.height
+                    radius: height / 2
+                    color: box.ink
+                }
+            }
+            AppText {
+                Layout.fillWidth: true
+                text: (box.total.done || 0) === 0 ? qsTr("None yet")
+                      : box.total.right === undefined || box.total.right === null ? qsTr("Right and wrong unknown: fill in “wrong again”")
+                      : qsTr("%1 right · %2 wrong").arg(box.total.right).arg(box.total.wrong)
+                muted: true
+                small: true
+                wrapMode: Text.Wrap
+            }
+            AppText { Layout.fillWidth: true; visible: box.hint !== ""; text: box.hint; muted: true; font.pixelSize: Ui.caption; wrapMode: Text.Wrap }
         }
     }
+
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.preferredWidth: Ui.px(500)
+        spacing: Ui.px(12)
+        Total { objectName: "newTotal"; total: panel.fresh; label: qsTr("New questions"); hint: qsTr("Compare with your question bank"); ink: roles.kindQuestions }
+        Total { objectName: "notebookTotal"; total: panel.notebook; label: qsTr("Mistakes notebook"); hint: qsTr("Redone in reviews"); ink: roles.kindReview }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Ui.px(6)
+        AppText {
+            Layout.fillWidth: true
+            text: (panel.all.done || 0) > 0 ? qsTr("In all, %Ln questions, %1 right.", "", panel.all.done).arg(panel.percent(panel.all.share)) : ""
+            muted: true
+            small: true
+        }
+        HelpTip { body: qsTr("New questions: from question days, extra questions, mock exams and what a review had time for. They are the number your question bank shows. Mistakes notebook: the ones redone from it, in reviews. Below, every logging, the latest first.") }
+    }
+
     AppText { visible: panel.rows.length === 0; text: qsTr("No questions logged for this topic yet."); muted: true }
     ListView {
         id: list
         visible: panel.rows.length > 0
         Layout.fillWidth: true
-        Layout.preferredWidth: Ui.px(460)
-        Layout.preferredHeight: Math.min(contentHeight, Ui.px(360))
+        Layout.topMargin: Ui.px(4)
+        Layout.preferredHeight: Math.min(contentHeight, Ui.px(300))
         clip: true
+        spacing: Ui.px(6)
         model: panel.rows
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollMark {}
-        delegate: Item {
+        delegate: Rectangle {
             id: line
             required property var modelData
-            width: ListView.view.width
-            height: Ui.px(54)
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Ui.line }
-            Column {
+            readonly property bool hasNew: modelData.newDone > 0
+            readonly property bool hasRedone: modelData.redone > 0
+            width: ListView.view.width - Ui.px(8)
+            height: Ui.px(56)
+            radius: Math.min(Ui.px(8), Ui.radius)
+            color: Qt.alpha(roles.text, .035)
+            ColumnLayout {
                 anchors.left: parent.left
-                anchors.right: counts.left
+                anchors.leftMargin: Ui.px(12)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.px(4)
+                AppText { text: line.modelData.when; small: true; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+                KindMark { kind: line.modelData.kind; name: line.modelData.kindName; named: true; muted: true }
+            }
+            // What it had: new ones and the notebook's, each with its right and wrong.
+            Row {
+                anchors.right: parent.right
                 anchors.rightMargin: Ui.px(12)
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.px(3)
-                Row {
-                    spacing: Ui.px(10)
-                    AppText { text: line.modelData.when; small: true; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
-                    KindMark { kind: line.modelData.kind; name: line.modelData.kindName; named: true; anchors.verticalCenter: parent.verticalCenter }
+                spacing: Ui.px(18)
+                Repeater {
+                    model: [
+                        { shown: line.hasNew, count: qsTr("%Ln new", "", line.modelData.newDone), right: line.modelData.newRight, wrong: line.modelData.newWrong, ink: roles.kindQuestions },
+                        { shown: line.hasRedone, count: qsTr("%Ln redone", "", line.modelData.redone), right: line.hasRedone && line.modelData.redoneWrong !== undefined && line.modelData.redoneWrong !== null ? line.modelData.redone - line.modelData.redoneWrong : null, wrong: line.modelData.redoneWrong, ink: roles.kindReview }
+                    ]
+                    delegate: Column {
+                        id: part
+                        required property var modelData
+                        visible: modelData.shown
+                        spacing: Ui.px(2)
+                        Row {
+                            anchors.right: parent.right
+                            spacing: Ui.px(6)
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: Ui.px(6); height: width; radius: width / 2; color: part.modelData.ink }
+                            AppText { text: part.modelData.count; small: true; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+                        }
+                        AppText {
+                            anchors.right: parent.right
+                            readonly property var one: part.modelData
+                            text: one.right === null || one.right === undefined ? qsTr("right and wrong unknown") : qsTr("%1 right · %2 wrong").arg(one.right).arg(one.wrong)
+                            color: roles.textMuted
+                            font.pixelSize: Ui.caption
+                            font.features: { "tnum": 1 }
+                        }
+                    }
                 }
-                AppText { width: parent.width; text: line.modelData.total + (line.modelData.split ? " · " + line.modelData.split : ""); muted: true; small: true; elide: Text.ElideRight }
-            }
-            Row {
-                id: counts
-                anchors.right: parent.right
-                anchors.rightMargin: Ui.px(6)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.px(12)
-                AppText { text: qsTr("%1 right").arg(line.modelData.right); font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
-                AppText { text: qsTr("%1 wrong").arg(line.modelData.wrong); color: line.modelData.wrong > 0 ? roles.danger : roles.textMuted; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
-                AppText { visible: line.modelData.blank > 0; text: qsTr("%1 blank").arg(line.modelData.blank); muted: true; small: true }
             }
         }
     }

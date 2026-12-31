@@ -11,7 +11,7 @@ QString StudyTimer::phaseName() const {
     return names[m_state.phase];
 }
 
-void StudyTimer::start(int task, int topic, const QString &kind, int target, bool pomodoro) {
+void StudyTimer::start(int task, int topic, const QString &kind, int target, bool pomodoro, int focusMin, int shares) {
     m_state = {};
     m_state.task = task;
     m_state.topic = topic;
@@ -20,25 +20,12 @@ void StudyTimer::start(int task, int topic, const QString &kind, int target, boo
     m_state.startedAt = m_clock->secs();
     m_state.pomodoro = pomodoro;
     m_state.target = qMax(1, target);
+    m_state.focusMin = focusMin;
+    m_state.shares = qMax(1, shares);
     m_state.focusNumber = 0;
     m_active = true;
     m_resting = false;
     startFocus();
-}
-
-void StudyTimer::handOver(int task, int topic, const QString &kind) {
-    poll();
-    m_state.task = task;
-    m_state.topic = topic;
-    m_state.kind = kind;
-    m_state.startedAt = m_clock->secs();
-    m_state.focusSecs = 0;
-    m_state.paused = false;
-    m_active = true;
-    m_mark = m_clock->monotonicMs();
-    schedule();
-    emit changed();
-    emit ticked();
 }
 
 void StudyTimer::restore(const State &state) {
@@ -59,7 +46,7 @@ void StudyTimer::enter(Phase phase) {
     m_state.phase = phase;
     m_state.phaseSecs = 0;
     m_state.phaseLength = phase == Waiting ? 0
-                          : phase == Focus ? (m_state.pomodoro ? m_rhythm.focusMin * 60 : 0)
+                          : phase == Focus ? (m_state.pomodoro ? focusLength() : 0)
                           : phase == Break ? m_rhythm.breakMin * 60
                                            : m_rhythm.longBreakMin * 60;
     m_state.paused = false;
@@ -112,9 +99,18 @@ void StudyTimer::poll() {
 
 void StudyTimer::endPhase() {
     if (m_state.phase == Focus) {
+        const int length = m_state.phaseLength;
+        if (m_state.shares > 1 && ++m_shared < m_state.shares) {
+            // A review done, the next may follow: no break in between.
+            enter(Waiting);
+            m_endedLength = length;
+            emit reviewEnded();
+            return;
+        }
+        m_shared = 0;
         ++m_focusesToday;
         const bool isLong = m_focusesToday % m_rhythm.longEvery == 0;
-        const int number = m_state.focusNumber, target = m_state.target, length = m_state.phaseLength;
+        const int number = m_state.focusNumber, target = m_state.target;
         enter(!m_rhythm.autoBreak ? Waiting : isLong ? LongBreak : Break);
         m_endedLength = length;
         emit focusEnded(number, target, isLong ? m_rhythm.longBreakMin : m_rhythm.breakMin);
@@ -170,7 +166,7 @@ void StudyTimer::toggle() {
 int StudyTimer::addedMin() const {
     if (!m_active || !m_state.pomodoro || m_state.phase != Focus || !m_state.phaseLength)
         return 0;
-    return qMax(0, (m_state.phaseLength - m_rhythm.focusMin * 60) / 60);
+    return qMax(0, (m_state.phaseLength - focusLength()) / 60);
 }
 
 bool StudyTimer::extendable() const {
@@ -200,7 +196,7 @@ bool StudyTimer::extend(int minutes) {
         return true;
     }
     // Never shorter than usual, nor than what is already behind.
-    const int length = qMax(qMax(m_rhythm.focusMin * 60, m_state.phaseSecs + 60), m_state.phaseLength + minutes * 60);
+    const int length = qMax(qMax(focusLength(), m_state.phaseSecs + 60), m_state.phaseLength + minutes * 60);
     if (length == m_state.phaseLength)
         return false;
     m_state.phaseLength = length;

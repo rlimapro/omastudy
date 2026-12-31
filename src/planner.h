@@ -219,6 +219,8 @@ int focuses(const Config &config, int minutes);      // T1
 int rounded(const Config &config, int minutes);      // minutes to whole focuses, at least one
 int clockMinutes(const Config &config, int focuses); // the other way round, breaks included
 int normalSession(const Config &config);             // T3
+// A review's own time on the clock: its share of a focus.
+int reviewMinutes(const Config &config);
 int reviewsPerFocus(const Config &config);
 int capacity(const State &state, Day day);
 DayKind dayKind(const State &state, Day day);

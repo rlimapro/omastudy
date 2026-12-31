@@ -178,7 +178,8 @@ Rectangle {
                 AppButton {
                     objectName: "mainButton"
                     primary: !card.over
-                    visible: card.state_ !== "none" && card.state_ !== "rest" || (card.state_ === "rest" && card.next)
+                    // A review over is logged, not given another focus.
+                    visible: (card.state_ !== "none" && card.state_ !== "rest" || (card.state_ === "rest" && card.next)) && !(card.over && card.kindNow === "review")
                     key: "Space"
                     glyph: card.running ? G.pause : G.play
                     text: card.state_ === "ready" || card.state_ === "rest" ? qsTr("Start") : card.state_ === "paused" ? qsTr("Resume")

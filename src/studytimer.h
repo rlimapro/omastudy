@@ -45,6 +45,9 @@ public:
         int phaseSecs = 0, phaseLength = 0;  // length 0: no end
         int focusNumber = 1, target = 1;
         bool paused = false;
+        // A review's focus is a share of a whole one: its own minutes, and
+        // the break only once the shares make a whole focus.
+        int focusMin = 0, shares = 1;
     };
 
     explicit StudyTimer(const Clock *clock, QObject *parent = nullptr);
@@ -53,10 +56,9 @@ public:
     // Focuses finished today, for the long break; the backend keeps it.
     void setFocusesToday(int count) { m_focusesToday = count; }
     int focusesToday() const { return m_focusesToday; }
+    int focusLength() const { return (m_state.focusMin ? m_state.focusMin : m_rhythm.focusMin) * 60; }
 
-    void start(int task, int topic, const QString &kind, int target, bool pomodoro);
-    // The next review of the block takes the same focus over (T4).
-    void handOver(int task, int topic, const QString &kind);
+    void start(int task, int topic, const QString &kind, int target, bool pomodoro, int focusMin = 0, int shares = 1);
     void restore(const State &state);  // always paused
     Q_INVOKABLE void pause();
     Q_INVOKABLE void resume();
@@ -90,6 +92,7 @@ signals:
     void ticked();
     void focusEnded(int number, int target, int breakMin);
     void breakEnded(int nextFocus, bool finished);
+    void reviewEnded();  // its share of the focus, with no break yet
     void nudge(bool paused);  // forgotten, waiting or paused
 
 private:
@@ -103,7 +106,8 @@ private:
     State m_state;
     bool m_active = false, m_resting = false, m_nudged = false;
     int m_focusesToday = 0;
-    int m_endedLength = 0;  // the focus that just ended, while it may still go on
+    int m_endedLength = 0;
+    int m_shared = 0;  // reviews ended since the last whole focus  // the focus that just ended, while it may still go on
     qint64 m_mark = 0, m_carryMs = 0, m_idleSince = 0;
     QTimer m_tick;
 };

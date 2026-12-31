@@ -15,7 +15,7 @@ constexpr int ReinforceMin = 50;
 constexpr int CyclePerSubject = 3, CycleMin = 12, CycleMax = 40, RefillBelow = 9;
 constexpr int MinTurns[6] = {4, 4, 2, 1, 1, 1};
 constexpr double ReviewShareFull = .60;
-constexpr int BacklogDays = 3, VeryLateDays = 7, ReviewMin = 12;
+constexpr int BacklogDays = 3, VeryLateDays = 7, ReviewMin = 12;  // planning: how many fit in a focus
 constexpr double ReviewReserve = .30, Slack = .25;
 constexpr int EssentialMin = 25;
 constexpr int SweepDays = 21, LateNewDays = 5;
@@ -212,6 +212,8 @@ int clockMinutes(const Config &c, int focuses) {
 int normalSession(const Config &c) { return std::max(1, roundEven(50.0 / c.focusMin)); }
 
 int reviewsPerFocus(const Config &c) { return std::max(1, c.focusMin / ReviewMin); }
+
+int reviewMinutes(const Config &c) { return std::max(1, c.focusMin / reviewsPerFocus(c)); }
 
 int reviewFocuses(const Config &c, int reviews) {
     const int per = reviewsPerFocus(c);

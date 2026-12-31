@@ -24,7 +24,6 @@ QString activityName(Activity kind) {
     return kind == Activity::Theory ? "theory" : kind == Activity::Review ? "review" : "questions";
 }
 
-constexpr int ReviewMinutes = 12;
 
 } // namespace
 
@@ -61,6 +60,10 @@ Backend::Backend(const QString &folder, Clock *clock, QObject *parent)
         // A focus that ran past 04:00 was holding the day open.
         if (m_clock->today() != m_openedOn)
             dayMayHaveTurned();
+    });
+    connect(&m_timer, &StudyTimer::reviewEnded, this, [this] {
+        if (m_settings.notifyTimer)
+            emit notify(tr("Review time over"), tr("Log it; the next review can follow, with no break."), m_settings.sound);
     });
     connect(&m_timer, &StudyTimer::breakEnded, this, [this](int next, bool finished) {
         // The task's focuses are over and nothing else is planned today (a
@@ -143,9 +146,10 @@ void Backend::open() {
         s.focusNumber = session["focus_number"].toInt();
         const Row task = m_db->row("SELECT kind, planned_on, planned_focus_count FROM tasks WHERE id = ?", {s.task});
         s.target = qMax(1, task["planned_focus_count"].toInt());
-        if (task["kind"] == "review")
-            s.target = qMax(1, reviewFocuses(m_settings.study, m_db->value("SELECT COUNT(*) FROM tasks WHERE kind = 'review' "
-                "AND planned_on = ? AND status IN ('planned','done')", {task["planned_on"]}).toInt()));
+        if (task["kind"] == "review") {
+            s.focusMin = reviewMinutes(m_settings.study);
+            s.shares = reviewsPerFocus(m_settings.study);
+        }
         m_timer.restore(s);
     }
     dayMayHaveTurned();
@@ -552,7 +556,7 @@ int Backend::addTask(const Task &task, Day day, int position, const State &state
     const int focuses = task.kind == Activity::Review ? 0 : task.focuses;
     return m_db->insert("tasks", {{"plan_id", m_plan}, {"topic_id", topic.id}, {"turn_id", task.turn > 0 ? task.turn : QVariant()},
                                   {"kind", activityName(task.kind)}, {"planned_on", Store::iso(day)}, {"position", position},
-                                  {"planned_min", focuses ? focuses * state.config.focusMin : ReviewMinutes},
+                                  {"planned_min", focuses ? focuses * state.config.focusMin : reviewMinutes(state.config)},
                                   {"planned_focus_count", focuses}, {"is_pinned", task.pinned}, {"reason_code", code},
                                   {"reason_args", toJson(args)}});
 }
@@ -561,7 +565,7 @@ void Backend::addKept(const QList<int> &topics, int &position) {
     const QString goal = goalRow()["name"].toString();
     for (int topic : topics)
         m_db->insert("tasks", {{"plan_id", m_plan}, {"topic_id", topic}, {"kind", "review"}, {"planned_on", Store::iso(todayNumber())}, {"position", ++position},
-                               {"planned_min", ReviewMinutes}, {"planned_focus_count", 0}, {"reason_code", "kept"}, {"reason_args", toJson({{"goal", goal}})}});
+                               {"planned_min", reviewMinutes(m_settings.study)}, {"planned_focus_count", 0}, {"reason_code", "kept"}, {"reason_args", toJson({{"goal", goal}})}});
 }
 
 Row Backend::goalRow() const { return m_db->row("SELECT * FROM plans WHERE is_goal = 1 AND archived_at IS NULL LIMIT 1"); }
@@ -742,12 +746,12 @@ bool Backend::startTask(int id) {
                                {id, Store::iso(todayNumber())});
     if (task.isEmpty())
         return false;
-    int target = task["planned_focus_count"].toInt();
-    if (task["kind"] == "review")
-        target = reviewFocuses(m_settings.study, m_db->value("SELECT COUNT(*) FROM tasks WHERE planned_on = ? AND kind = 'review' "
-                                                             "AND status = 'planned'", {task["planned_on"]}).toInt());
-    // A mock exam runs like the exam: no breaks.
-    m_timer.start(id, task["topic_id"].toInt(), task["kind"].toString(), target, m_settings.pomodoro && task["kind"] != "mock" && task["kind"] != "essay");
+    // A review is its own short focus; as many as fit in a focus go
+    // before a break. A mock exam runs like the exam: no breaks.
+    const bool review = task["kind"] == "review";
+    m_timer.start(id, task["topic_id"].toInt(), task["kind"].toString(), review ? 1 : task["planned_focus_count"].toInt(),
+                  m_settings.pomodoro && task["kind"] != "mock" && task["kind"] != "essay",
+                  review ? reviewMinutes(m_settings.study) : 0, review ? reviewsPerFocus(m_settings.study) : 1);
     return true;
 }
 
@@ -878,7 +882,7 @@ QVariantMap Backend::logFormForTopic(int topic) {
         kind = t.memory && t.reinforceMin == 0 ? "review" : !t.theoryDone && t.theoryMin < t.theoryGoal ? "theory" : "questions";
     }
     QVariantMap form = formFor(topic, kind);
-    form["minutes"] = kind == "review" ? ReviewMinutes : m_settings.study.focusMin;
+    form["minutes"] = kind == "review" ? reviewMinutes(m_settings.study) : m_settings.study.focusMin;
     return form;
 }
 
@@ -1177,16 +1181,7 @@ bool Backend::save(const QVariantMap &form) {
         return false;
 
     if (timed) {
-        // In the block of reviews the next one takes over the same focus,
-        // while it lasts: once the focus is over, the next starts its own.
-        int next = 0;
-        if (timer.kind == "review" && !m_timer.finished())
-            next = m_db->value("SELECT id FROM tasks WHERE planned_on = ? AND kind = 'review' AND status = 'planned' ORDER BY position LIMIT 1",
-                               {date}).toInt();
-        if (next)
-            m_timer.handOver(next, m_db->value("SELECT topic_id FROM tasks WHERE id = ?", {next}).toInt(), "review");
-        else
-            m_timer.stop();
+        m_timer.stop();
         reload();
     }
     QString message = tr("Logged.");

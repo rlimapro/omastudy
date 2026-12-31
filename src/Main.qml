@@ -133,6 +133,8 @@ ApplicationWindow {
         if (backend.timer.active && screen_ === "today" && todayPage.row && todayPage.row.row === "task" && !todayPage.row.done
                 && backend.switchable(todayPage.row.task))
             return backend.startTask(todayPage.row.task)
+        if (backend.timer.active && backend.timer.finished && (backend.sessionTask.kind || "") === "review")
+            return logSession()
         if (backend.timer.active)
             return backend.timer.toggle()
         if (screen_ === "materials")

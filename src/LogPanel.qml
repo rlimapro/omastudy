@@ -201,6 +201,18 @@ Panel {
         AppField { id: newErrors; objectName: "newErrors"; implicitWidth: Ui.px(104); placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
         HelpTip { title: qsTr("Mistakes notebook"); body: qsTr("Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.") }
     }
+    // The redone not among the questions are counted as questions: say how.
+    AppText {
+        readonly property int missing: (Number(redone.text) || 0) - panel.total
+        readonly property int missed: Math.max(0, Math.min(missing, Math.min(Number(redoneWrong.text) || 0, Number(redone.text) || 0) - (Number(wrong.text) || 0)))
+        objectName: "redoneCounted"
+        visible: panel.practising && missing > 0
+        Layout.fillWidth: true
+        text: qsTr("The redone count as questions too: %1 right and %2 wrong are added to the questions.").arg(missing - missed).arg(missed)
+        muted: true
+        small: true
+        wrapMode: Text.Wrap
+    }
     AppText {
         visible: panel.practising && (panel.bank.errors || 0) > 0 && redone.text === ""
         Layout.fillWidth: true

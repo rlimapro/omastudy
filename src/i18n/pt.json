@@ -1302,6 +1302,7 @@
   "The planned minutes are an estimate from the topic's weight and your level. Tick it when you have seen what you meant to: questions come next. Unticked, the topic keeps one focus of theory at a time until you say it is over.": "Os minutos previstos são uma estimativa pelo peso do assunto e pelo seu nível. Marque quando tiver visto o que queria: depois vêm as questões. Desmarcado, o assunto segue com um foco de teoria por vez até você dizer que terminou.",
   "The questions you got wrong, and the cards and summaries made from them.": "As questões que você errou, e os flashcards e resumos feitos a partir delas.",
   "The reading was cancelled.": "A leitura foi cancelada.",
+  "The redone count as questions too: %1 right and %2 wrong are added to the questions.": "As refeitas também contam como questões: %1 acertos e %2 erros entram nas questões.",
   "The same topic under another name?": "O mesmo assunto com outro nome?",
   "The session isn't being saved: %1": "A sessão não está sendo salva: %1",
   "The solved exam": "A prova resolvida",

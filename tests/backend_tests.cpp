@@ -332,6 +332,18 @@ private slots:
         const int session = count("SELECT MAX(id) FROM sessions");
         QCOMPARE(app->logFormForSession(session)["redoneWrong"].toInt(), 3);
 
+        // Only the notebook, no new questions: the redone are the questions.
+        QVariantMap only = app->logFormForTopic(topic);
+        only["kind"] = "questions";
+        only["minutes"] = 25;
+        only["rating"] = 3;
+        only["redone"] = 6;
+        only["redoneWrong"] = 1;
+        QVERIFY(app->save(only));
+        QCOMPARE(app->database()->value("SELECT correct_count || '/' || wrong_count FROM question_results ORDER BY id DESC LIMIT 1").toString(), QString("5/1"));
+        QCOMPARE(app->topicBank(topic)["done"].toInt(), 60);  // none new from the bank
+        QCOMPARE(app->topicQuestionHistory(topic)["rows"].toList().first().toMap()["split"].toString(), QString("6 redone + 0 new"));
+
         // The total is only for the progress; changing it keeps what was done.
         QVERIFY(app->setTopicBank(topic, "", "", 40));
         QVERIFY(app->topicBank(topic)["over"].toBool());

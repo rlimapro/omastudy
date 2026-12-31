@@ -1034,7 +1034,14 @@ bool Backend::save(const QVariantMap &form) {
         return false;
     const int minutes = form["minutes"].toInt(), taskId = form["task"].toInt(), sessionId = form["session"].toInt(),
               topic = form["topic"].toInt();
-    const int correct = form["correct"].toInt(), wrong = form["wrong"].toInt(), blank = form["blank"].toInt();
+    int correct = form["correct"].toInt(), wrong = form["wrong"].toInt(), blank = form["blank"].toInt();
+    // The notebook's questions redone are questions answered: those not
+    // already among the counts join them, right but the ones missed again.
+    if (const int redone = form["redone"].toInt(), missing = redone - (correct + wrong + blank); missing > 0) {
+        const int missed = std::clamp(std::min(form["redoneWrong"].toInt(), redone) - wrong, 0, missing);
+        wrong += missed;
+        correct += missing - missed;
+    }
     const bool extra = form["extra"].toBool();
     const QString kind = extra ? QString("questions") : form["kind"].toString(), date = form["date"].toString();
     const QDate day = QDate::fromString(date, Qt::ISODate);

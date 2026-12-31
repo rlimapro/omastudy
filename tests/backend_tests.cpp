@@ -343,6 +343,9 @@ private slots:
         QCOMPARE(app->database()->value("SELECT correct_count || '/' || wrong_count FROM question_results ORDER BY id DESC LIMIT 1").toString(), QString("5/1"));
         QCOMPARE(app->topicBank(topic)["done"].toInt(), 60);  // none new from the bank
         QCOMPARE(app->topicQuestionHistory(topic)["rows"].toList().first().toMap()["split"].toString(), QString("6 redone + 0 new"));
+        QVERIFY(!app->reviewedOn(topic, clock->today().toString(Qt::ISODate)));  // questions, not a review
+        app->database()->run("UPDATE sessions SET kind = 'review' WHERE id = (SELECT MAX(id) FROM sessions)");
+        QVERIFY(app->reviewedOn(topic, clock->today().toString(Qt::ISODate)));
 
         // The total is only for the progress; changing it keeps what was done.
         QVERIFY(app->setTopicBank(topic, "", "", 40));

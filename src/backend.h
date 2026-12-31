@@ -206,6 +206,8 @@ public:
     Q_INVOKABLE bool setGuess(int planSubject, const QString &kind);
     // The kind of a subject of the plan by its name, "" when in the notice.
     Q_INVOKABLE QString outsideOf(const QString &subject) const;
+    // Whether the topic already had its review on that day (ISO).
+    Q_INVOKABLE bool reviewedOn(int topic, const QString &date) const;
     Q_INVOKABLE bool paste(const QString &text, const QStringList &linked);
     Q_INVOKABLE QVariantMap topicView(int topic) const;
     // Every logging of questions of a topic, newest first, each with the

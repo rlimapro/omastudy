@@ -201,6 +201,27 @@ Panel {
         AppField { id: newErrors; objectName: "newErrors"; implicitWidth: Ui.px(104); placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
         HelpTip { title: qsTr("Mistakes notebook"); body: qsTr("Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.") }
     }
+    // A second review the same day is likely questions done apart: say so,
+    // and offer them as extra questions, which make no review of their own.
+    RowLayout {
+        objectName: "reviewedToday"
+        visible: panel.own && panel.kind === "review" && panel.opened && backend.reviewedOn(panel.form.topic || 0, panel.date)
+        Layout.fillWidth: true
+        spacing: Ui.px(10)
+        Icon { glyph: G.alert; size: Ui.base; color: roles.warning }
+        AppText { Layout.fillWidth: true; text: qsTr("This topic was already reviewed on this day. Questions done apart go in as extra questions, without another review."); small: true; wrapMode: Text.Wrap }
+        AppButton {
+            objectName: "asExtra"
+            text: qsTr("Log as extra questions")
+            onClicked: {
+                const values = backend.logFormForExtra(panel.form.topic)
+                values.correct = panel.right
+                values.wrong = panel.wrongs
+                values.blank = panel.blanks
+                panel.openFor(values, false)
+            }
+        }
+    }
     // The redone not among the questions are counted as questions: say how.
     AppText {
         readonly property int missing: (Number(redone.text) || 0) - panel.total

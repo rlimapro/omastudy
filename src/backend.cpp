@@ -2263,6 +2263,10 @@ bool Backend::setGuess(int planSubject, const QString &kind) {
     });
 }
 
+bool Backend::reviewedOn(int topic, const QString &date) const {
+    return m_db && !m_db->value("SELECT 1 FROM sessions WHERE topic_id = ? AND kind = 'review' AND study_on = ? LIMIT 1", {topic, date}).isNull();
+}
+
 QString Backend::outsideOf(const QString &subject) const {
     for (const Store::SubjectInfo &info : m_loaded.subjects)
         if (info.name == subject)

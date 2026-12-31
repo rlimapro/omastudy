@@ -201,8 +201,16 @@ Rectangle {
                     text: qsTr("Discard")
                     onClicked: card.app.confirmDiscard()
                 }
+                AppButton {
+                    visible: card.practising && (card.bank.errorsLink || "") !== ""
+                    quiet: true
+                    glyph: G.open
+                    text: (card.bank.errors || 0) > 0 ? qsTr("Mistakes (%1)").arg(card.bank.errors) : qsTr("Mistakes")
+                    onClicked: Qt.openUrlExternally(card.bank.errorsLink)
+                }
+                // The material: to study in theory, to read the notes again in a review.
                 Repeater {
-                    model: card.kindNow === "theory" ? card.shownFiles : []
+                    model: card.kindNow === "theory" || card.kindNow === "review" ? card.shownFiles : []
                     delegate: AppButton {
                         required property var modelData
                         quiet: true
@@ -221,13 +229,6 @@ Rectangle {
                     glyph: G.open
                     text: card.shownFiles.length ? qsTr("Topic") : qsTr("Topic and materials")
                     onClicked: card.app.openTopic(card.topic)
-                }
-                AppButton {
-                    visible: card.practising && (card.bank.errorsLink || "") !== ""
-                    quiet: true
-                    glyph: G.open
-                    text: (card.bank.errors || 0) > 0 ? qsTr("Mistakes (%1)").arg(card.bank.errors) : qsTr("Mistakes")
-                    onClicked: Qt.openUrlExternally(card.bank.errorsLink)
                 }
                 AppButton {
                     visible: card.practising && (card.bank.link || "") !== ""

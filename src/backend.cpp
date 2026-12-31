@@ -729,8 +729,12 @@ bool Backend::startTask(int id) {
     if (!m_db)
         return false;
     if (m_timer.active()) {
-        emit toast(tr("Finish the current task first."), false);
-        return false;
+        // A review handed the focus but not begun yet lets another task go first.
+        if (!switchable(id)) {
+            emit toast(tr("Finish the current task first."), false);
+            return false;
+        }
+        m_timer.stop();
     }
     if (m_clock->today() != openDate())
         dayMayHaveTurned();
@@ -745,6 +749,10 @@ bool Backend::startTask(int id) {
     // A mock exam runs like the exam: no breaks.
     m_timer.start(id, task["topic_id"].toInt(), task["kind"].toString(), target, m_settings.pomodoro && task["kind"] != "mock" && task["kind"] != "essay");
     return true;
+}
+
+bool Backend::switchable(int task) {
+    return m_timer.active() && task && task != m_timer.taskId() && m_timer.state().kind == "review" && m_timer.state().focusSecs < 60;
 }
 
 void Backend::space(int task) {
@@ -1169,9 +1177,10 @@ bool Backend::save(const QVariantMap &form) {
         return false;
 
     if (timed) {
-        // In the block of reviews the next one takes over the same focus.
+        // In the block of reviews the next one takes over the same focus,
+        // while it lasts: once the focus is over, the next starts its own.
         int next = 0;
-        if (timer.kind == "review")
+        if (timer.kind == "review" && !m_timer.finished())
             next = m_db->value("SELECT id FROM tasks WHERE planned_on = ? AND kind = 'review' AND status = 'planned' ORDER BY position LIMIT 1",
                                {date}).toInt();
         if (next)

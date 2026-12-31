@@ -672,6 +672,45 @@ private slots:
         QCOMPARE(told.size(), 2);
     }
 
+    // Reviews share a focus while it lasts; the next one, not begun, gives
+    // way to another task, and once the focus is over it starts its own.
+    void aBlockOfReviewsLetsGo() {
+        withPlan();
+        Database *db = app->database();
+        const QString today = clock->today().toString(Qt::ISODate);
+        QVariantList open;
+        for (const Row &r : db->rows("SELECT id FROM tasks WHERE planned_on = ? AND status = 'planned' ORDER BY position", {today}))
+            open << r["id"];
+        QVERIFY(open.size() >= 4);
+        db->run("UPDATE tasks SET kind = 'review', planned_focus_count = 0, turn_id = NULL WHERE id IN (?, ?, ?)", {open[0], open[1], open[2]});
+        const int first = open[0].toInt(), second = open[1].toInt(), third = open[2].toInt(), other = open[3].toInt();
+        auto logIt = [&](int task) {
+            QVariantMap form = app->logForm(task);
+            form["rating"] = 3;
+            return app->save(form);
+        };
+        QVERIFY(app->startTask(first));
+        clock->advance(10 * 60);
+        app->timer()->poll();
+        QVERIFY(logIt(first));
+        QCOMPARE(app->timer()->taskId(), second);  // the same focus goes on
+        QVERIFY(app->switchable(other));
+        QVERIFY(app->startTask(other));
+        QCOMPARE(app->timer()->taskId(), other);
+        QVERIFY(!app->switchable(second));  // what is under way stays
+        QVERIFY(!app->startTask(second));
+        app->timer()->stop();
+        // A review that takes the whole focus leaves the next one to begin.
+        QVERIFY(app->startTask(second));
+        clock->advance(40 * 60);
+        app->timer()->poll();
+        QVERIFY(app->timer()->finished());
+        QVERIFY(logIt(second));
+        QVERIFY(!app->timer()->active());
+        QVERIFY(app->startTask(third));
+        QCOMPARE(app->timer()->phaseName(), QString("focus"));
+    }
+
     void fiveMoreMinutesForThisFocusOnly() {
         withPlan();
         const QVariantMap row = firstOpen();

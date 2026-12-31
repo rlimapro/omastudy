@@ -129,6 +129,10 @@ ApplicationWindow {
     function space() {
         if (bare)
             return push("import")
+        // The next review of a block, not begun yet, gives way to the task picked.
+        if (backend.timer.active && screen_ === "today" && todayPage.row && todayPage.row.row === "task" && !todayPage.row.done
+                && backend.switchable(todayPage.row.task))
+            return backend.startTask(todayPage.row.task)
         if (backend.timer.active)
             return backend.timer.toggle()
         if (screen_ === "materials")

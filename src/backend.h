@@ -95,6 +95,8 @@ public:
 
     // --- the session
     Q_INVOKABLE bool startTask(int task);
+    // Whether a review just handed the focus may give way to this task.
+    Q_INVOKABLE bool switchable(int task);
     Q_INVOKABLE void space(int task);  // pause, resume, next focus, or start the given task
     Q_INVOKABLE void discardSession();
     Q_INVOKABLE QVariantMap logForm(int task);

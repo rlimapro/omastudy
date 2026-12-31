@@ -252,6 +252,10 @@
     "one": "%Ln second",
     "other": "%Ln seconds"
   },
+  "%Ln strong": {
+    "one": "%Ln strong",
+    "other": "%Ln strong"
+  },
   "%Ln subjects": {
     "one": "%Ln subject",
     "other": "%Ln subjects"
@@ -1146,6 +1150,7 @@
     "other": "Streak: %Ln days"
   },
   "Strong": "Strong",
+  "Strongest topics": "Strongest topics",
   "Studied today": "Studied today",
   "Study 100 days in a row.": "Study 100 days in a row.",
   "Study 30 days in a row.": "Study 30 days in a row.",
@@ -1257,6 +1262,7 @@
   "The theory is over, but the questions showed something worth studying properly. Pick how many focuses: they come the next time the subject has its turn, with the note above. The reviews wait until then and go on where they were.": "The theory is over, but the questions showed something worth studying properly. Pick how many focuses: they come the next time the subject has its turn, with the note above. The reviews wait until then and go on where they were.",
   "The theory you asked for": "The theory you asked for",
   "The topic has had its theory and its practice, so it now comes back in spaced reviews. Rate the whole topic as you feel it today, not only this focus: the lower, the sooner it returns. The suggestion comes from your answers.": "The topic has had its theory and its practice, so it now comes back in spaced reviews. Rate the whole topic as you feel it today, not only this focus: the lower, the sooner it returns. The suggestion comes from your answers.",
+  "The topics you master, 66% or more from their questions and reviews, once they have at least 5 questions; the strongest first. A strong topic still needs its reviews on time to stay so. Click a subject to see its topics; a topic opens its page.": "The topics you master, 66% or more from their questions and reviews, once they have at least 5 questions; the strongest first. A strong topic still needs its reviews on time to stay so. Click a subject to see its topics; a topic opens its page.",
   "The two plans will share what you know of each topic.": "The two plans will share what you know of each topic.",
   "The usual values are a good start.": "The usual values are a good start.",
   "The whole exam": "The whole exam",

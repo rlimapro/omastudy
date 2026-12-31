@@ -300,6 +300,11 @@
     "many": "%Ln segundos",
     "other": "%Ln segundos"
   },
+  "%Ln strong": {
+    "one": "%Ln forte",
+    "many": "%Ln de fortes",
+    "other": "%Ln fortes"
+  },
   "%Ln subjects": {
     "one": "%Ln disciplina",
     "many": "%Ln disciplinas",
@@ -1225,6 +1230,7 @@
     "other": "Ofensiva: %Ln dias"
   },
   "Strong": "Forte",
+  "Strongest topics": "Assuntos mais fortes",
   "Studied today": "Estudados hoje",
   "Study 100 days in a row.": "Estude 100 dias seguidos.",
   "Study 30 days in a row.": "Estude 30 dias seguidos.",
@@ -1338,6 +1344,7 @@
   "The theory is over, but the questions showed something worth studying properly. Pick how many focuses: they come the next time the subject has its turn, with the note above. The reviews wait until then and go on where they were.": "A teoria terminou, mas as questões mostraram algo que vale estudar direito. Escolha quantos focos: eles vêm na próxima vez da disciplina, com o recado acima. As revisões esperam e depois continuam de onde estavam.",
   "The theory you asked for": "A teoria que você pediu",
   "The topic has had its theory and its practice, so it now comes back in spaced reviews. Rate the whole topic as you feel it today, not only this focus: the lower, the sooner it returns. The suggestion comes from your answers.": "O assunto já teve teoria e prática, e agora volta em revisões espaçadas. Avalie o assunto inteiro como você o sente hoje, não só este foco: quanto menor a nota, mais cedo ele volta. A sugestão vem dos seus acertos.",
+  "The topics you master, 66% or more from their questions and reviews, once they have at least 5 questions; the strongest first. A strong topic still needs its reviews on time to stay so. Click a subject to see its topics; a topic opens its page.": "Os assuntos que você domina, com 66% ou mais pelas questões e revisões, a partir de 5 questões; os mais fortes primeiro. Um assunto forte ainda precisa das revisões em dia para continuar assim. Clique numa disciplina para ver os assuntos; um assunto abre a sua página.",
   "The two plans will share what you know of each topic.": "Os dois planos vão compartilhar o que você sabe de cada assunto.",
   "The usual values are a good start.": "Os valores de costume são um bom começo.",
   "The whole exam": "A prova inteira",

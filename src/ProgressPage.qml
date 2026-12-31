@@ -740,6 +740,132 @@ Item {
                         }
                     }
                 }
+                // The mastered topics, the other way round: the strongest first.
+                Card {
+                    visible: (backend.progress.strongSubjects || []).length > 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: Ui.px(14)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Ui.px(8)
+                        AppText { text: qsTr("Strongest topics"); font.weight: Font.DemiBold; font.pixelSize: Ui.base + 1 }
+                        HelpTip { body: qsTr("The topics you master, 66% or more from their questions and reviews, once they have at least 5 questions; the strongest first. A strong topic still needs its reviews on time to stay so. Click a subject to see its topics; a topic opens its page.") }
+                        Item { Layout.fillWidth: true }
+                    }
+                    Repeater {
+                        model: backend.progress.strongSubjects || []
+                        delegate: ColumnLayout {
+                            id: strongRow
+                            required property var modelData
+                            property bool open: false
+                            Layout.fillWidth: true
+                            spacing: Ui.px(6)
+                            Item {
+                                Layout.fillWidth: true
+                                implicitHeight: strongLine.implicitHeight + Ui.px(8)
+                                RowGround { anchors.margins: -Ui.px(6); onClicked: strongRow.open = !strongRow.open }
+                                ColumnLayout {
+                                    id: strongLine
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: Ui.px(6)
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Ui.px(8)
+                                        Icon {
+                                            glyph: G.chevronRight
+                                            size: Ui.base
+                                            color: roles.textMuted
+                                            rotation: strongRow.open ? 90 : 0
+                                            Behavior on rotation { NumberAnimation { duration: Ui.fast; easing.type: Easing.OutCubic } }
+                                        }
+                                        AppText { Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.maximumWidth: markstrongRow.visible ? implicitWidth : -1; text: strongRow.modelData.name; elide: Text.ElideRight; small: true; font.weight: strongRow.open ? Font.DemiBold : Font.Normal }
+                                        GuessMark { id: markstrongRow; kind: backend.outsideOf(strongRow.modelData.name); compact: true }
+                                        Item { visible: markstrongRow.visible; Layout.fillWidth: true }
+                                        AppText { text: strongRow.modelData.text; small: true; color: roles.success }
+                                    }
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: Ui.px(22)
+                                        implicitHeight: Ui.px(6)
+                                        radius: height / 2
+                                        color: Qt.alpha(roles.text, .08)
+                                        Rectangle {
+                                            width: Math.max(parent.height, parent.width * Math.min(1, strongRow.modelData.share))
+                                            height: parent.height
+                                            radius: height / 2
+                                            color: roles.success
+                                        }
+                                    }
+                                }
+                            }
+                            Item {
+                                visible: strongRow.open
+                                Layout.fillWidth: true
+                                Layout.leftMargin: Ui.px(6)
+                                implicitHeight: strongTopics.implicitHeight
+                                Rectangle { width: 2; height: parent.height; radius: 1; color: Qt.alpha(roles.kindQuestions, .3) }
+                                ColumnLayout {
+                                    id: strongTopics
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Ui.px(14)
+                                    anchors.right: parent.right
+                                    spacing: 0
+                                    Repeater {
+                                        model: strongRow.modelData.topics
+                                        delegate: Item {
+                                            id: strongTopic
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: Ui.px(38)
+                                            RowGround { onClicked: page.app.openTopic(strongTopic.modelData.topic) }
+                                            AppText {
+                                                anchors.left: parent.left
+                                                anchors.leftMargin: Ui.px(8)
+                                                anchors.right: strongBar.left
+                                                anchors.rightMargin: Ui.px(12)
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: strongTopic.modelData.name
+                                                small: true
+                                                elide: Text.ElideRight
+                                            }
+                                            Rectangle {
+                                                id: strongBar
+                                                anchors.right: strongPercent.left
+                                                anchors.rightMargin: Ui.px(10)
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: Ui.px(70)
+                                                height: Ui.px(5)
+                                                radius: height / 2
+                                                color: Qt.alpha(roles.text, .08)
+                                                Rectangle {
+                                                    width: Math.max(parent.height, parent.width * strongTopic.modelData.share)
+                                                    height: parent.height
+                                                    radius: height / 2
+                                                    color: strongTopic.modelData.weak ? roles.warning : strongTopic.modelData.share >= .85 ? roles.success : roles.kindQuestions
+                                                }
+                                            }
+                                            AppText {
+                                                id: strongPercent
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: Ui.px(8)
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: Ui.px(44)
+                                                horizontalAlignment: Text.AlignRight
+                                                text: strongTopic.modelData.percent
+                                                muted: true
+                                                small: true
+                                                font.features: { "tnum": 1 }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 // Right answers by the board that set the questions, from the
                 // exams imported with one.
                 Card {

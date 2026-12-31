@@ -912,6 +912,34 @@ void Backend::buildProgress() {
         for (const auto &row : rows)
             weakSubjects << row.second;
     }
+    // The other way round: the topics mastered, the strongest first, and the
+    // subjects with the strongest topic first.
+    QVariantList strongSubjects;
+    {
+        QMap<int, QList<int>> bySubject;
+        for (int t = 0; t < m_loaded.state.topics.size(); ++t)
+            if (const Topic &topic = m_loaded.state.topics[t]; topic.weight > 0 && topic.realQuestions >= 5 && topic.mastery() >= .66)
+                bySubject[topic.subject] << t;
+        QList<QPair<double, QVariantMap>> rows;
+        for (auto it = bySubject.begin(); it != bySubject.end(); ++it) {
+            QList<int> &list = it.value();
+            std::stable_sort(list.begin(), list.end(), [&](int x, int y) { return m_loaded.state.topics[x].mastery() > m_loaded.state.topics[y].mastery(); });
+            QVariantList topics;
+            double sum = 0;
+            for (int t : list) {
+                const double m = m_loaded.state.topics[t].mastery();
+                sum += m;
+                topics << QVariantMap{{"topic", m_loaded.state.topics[t].id}, {"name", m_loaded.topics[t].name}, {"share", m}, {"weak", false},
+                                      {"percent", QString::number(qRound(100 * m)) + "%"}};
+            }
+            rows << qMakePair(m_loaded.state.topics[list.first()].mastery(),
+                              QVariantMap{{"subject", it.key()}, {"name", subjectName(it.key())}, {"share", sum / list.size()}, {"weak", 0},
+                                          {"text", tr("%Ln strong", "", int(list.size()))}, {"topics", topics}});
+        }
+        std::stable_sort(rows.begin(), rows.end(), [](const auto &x, const auto &y) { return x.first > y.first; });
+        for (const auto &row : rows)
+            strongSubjects << row.second;
+    }
     for (const Row &row : m_db->rows("SELECT * FROM mock_exams WHERE plan_id = ? AND taken_on IS NOT NULL ORDER BY taken_on DESC, id DESC LIMIT 10", {m_plan}))
         mocks << QVariantMap{{"mock", row["id"]}, {"date", QLocale().toString(QDate::fromString(row["taken_on"].toString(), Qt::ISODate), tr("MMM d")).remove('.')},
                              {"size", tr("%Ln questions", "", row["question_count"].toInt())},
@@ -1180,7 +1208,7 @@ void Backend::buildProgress() {
                       {"streak", tr("%Ln days", "", current)}, {"best", tr("%Ln days", "", best)}, {"streakDays", current}, {"bestDays", best},
                       {"freezes", freezes}, {"mostFreezes", MostFreezes}, {"week", week}, {"nextMilestone", next}, {"todayMinutes", todayMinutes},
                       {"streakGoal", StreakMinutes}, {"litToday", todayMinutes >= StreakMinutes}, {"estimate", estimate}, {"subjects", subjects}, {"empty", minutes.isEmpty()},
-                      {"right", right}, {"boards", boards}, {"weak", weak}, {"weakSubjects", weakSubjects}, {"mocks", mocks}, {"mockText", mockText}, {"reviewed", mostReviewed}, {"achievements", achievements}, {"achieved", tr("%1 of %2").arg(earnedCount).arg(achievements.size())}, {"achievedShort", QString("%1/%2").arg(earnedCount).arg(achievements.size())}, {"reviewTotal", reviewTotal ? tr("%Ln reviews done", "", reviewTotal) : QString()}};
+                      {"right", right}, {"boards", boards}, {"weak", weak}, {"weakSubjects", weakSubjects}, {"strongSubjects", strongSubjects}, {"mocks", mocks}, {"mockText", mockText}, {"reviewed", mostReviewed}, {"achievements", achievements}, {"achieved", tr("%1 of %2").arg(earnedCount).arg(achievements.size())}, {"achievedShort", QString("%1/%2").arg(earnedCount).arg(achievements.size())}, {"reviewTotal", reviewTotal ? tr("%Ln reviews done", "", reviewTotal) : QString()}};
 }
 
 QVariantMap Backend::activityOn(const QString &date) const {

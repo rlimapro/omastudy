@@ -197,39 +197,54 @@ Panel {
         Layout.row: panel.kind === "review" ? 1 : 0
         visible: panel.kind === "questions" || panel.kind === "review" || panel.kind === "theory" && panel.askQuestions
         label: panel.kind === "questions" ? qsTr("New questions") : panel.kind === "review" ? qsTr("New questions, if there was time") : qsTr("Questions, if any")
-        AppField { id: correct; objectName: "correct"; implicitWidth: Ui.px(96); placeholderText: qsTr("right"); validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: wrong; objectName: "wrong"; implicitWidth: Ui.px(96); placeholderText: qsTr("wrong"); validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: blank; objectName: "blank"; implicitWidth: Ui.px(96); placeholderText: qsTr("blank"); validator: IntValidator { bottom: 0; top: 999 } }
-        AppText { visible: panel.total > 0; text: qsTr("%1 of %2").arg(panel.right).arg(panel.total); muted: true }
+        AppField { id: correct; objectName: "correct"; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: qsTr("right"); validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: wrong; objectName: "wrong"; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: qsTr("wrong"); validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: blank; objectName: "blank"; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: qsTr("blank"); validator: IntValidator { bottom: 0; top: 999 } }
+        // Keeps the columns under the notebook's, which has a "?".
+        Item { visible: panel.practising; implicitWidth: notebookHelp.implicitWidth; implicitHeight: 1 }
     }
     FormRow {
         Layout.row: panel.kind === "review" ? 0 : 1
         visible: panel.practising
         label: panel.kind === "review" ? qsTr("Mistakes notebook") : qsTr("Redone from the notebook, if any")
-        AppField { id: redone; objectName: "redone"; implicitWidth: Ui.px(104); placeholderText: qsTr("redone"); validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: redoneWrong; objectName: "redoneWrong"; implicitWidth: Ui.px(148); placeholderText: qsTr("wrong again"); enabled: (Number(redone.text) || 0) > 0; validator: IntValidator { bottom: 0; top: 999 } }
-        AppField { id: newErrors; objectName: "newErrors"; implicitWidth: Ui.px(112); placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
-        HelpTip { title: qsTr("Mistakes notebook"); body: qsTr("Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question; they are counted apart from the new questions, so write each one once. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.") }
+        AppField { id: redone; objectName: "redone"; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: qsTr("redone"); validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: redoneWrong; objectName: "redoneWrong"; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: qsTr("wrong again"); enabled: (Number(redone.text) || 0) > 0; validator: IntValidator { bottom: 0; top: 999 } }
+        AppField { id: newErrors; objectName: "newErrors"; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: qsTr("new ones"); validator: IntValidator { bottom: 0; top: 999 } }
+        HelpTip { id: notebookHelp; title: qsTr("Mistakes notebook"); body: qsTr("Counts of your own mistakes notebook, such as the one in your question bank; only the numbers are kept here. Redone: the ones you did again, before any new question; they are counted apart from the new questions, so write each one once. Wrong again: those you missed once more; Save offers a card for each. New ones: new questions you got wrong today. Take one out of your notebook only when you got it right and can say why; a lucky or remembered answer stays for the next review. To keep a question here, so it comes back in reviews and Claude can use it, use Save and attach mistakes instead: then no cards are offered, make them later in the Notebook.") }
     }
     }
     // A second review the same day is likely questions done apart: say so,
     // and offer them as extra questions, which make no review of their own.
-    RowLayout {
+    Rectangle {
         objectName: "reviewedToday"
         visible: panel.own && panel.kind === "review" && panel.opened && backend.reviewedOn(panel.form.topic || 0, panel.date)
         Layout.fillWidth: true
-        spacing: Ui.px(10)
-        Icon { glyph: G.alert; size: Ui.base; color: roles.warning }
-        AppText { Layout.fillWidth: true; text: qsTr("This topic was already reviewed on this day. Questions done apart go in as extra questions, without another review."); small: true; wrapMode: Text.Wrap }
-        AppButton {
-            objectName: "asExtra"
-            text: qsTr("Log as extra questions")
-            onClicked: {
-                const values = backend.logFormForExtra(panel.form.topic)
-                values.correct = panel.right
-                values.wrong = panel.wrongs
-                values.blank = panel.blanks
-                panel.openFor(values, false)
+        implicitHeight: notice.implicitHeight + Ui.px(24)
+        radius: Ui.radius
+        color: Qt.alpha(roles.warning, .08)
+        border.width: 1
+        border.color: Qt.alpha(roles.warning, .3)
+        RowLayout {
+            id: notice
+            anchors.fill: parent
+            anchors.margins: Ui.px(12)
+            spacing: Ui.px(10)
+            Icon { glyph: G.alert; size: Ui.base; color: roles.warning; Layout.alignment: Qt.AlignTop }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Ui.px(8)
+                AppText { Layout.fillWidth: true; text: qsTr("This topic was already reviewed on this day. Questions done apart go in as extra questions, without another review."); small: true; wrapMode: Text.Wrap }
+                AppButton {
+                    objectName: "asExtra"
+                    text: qsTr("Log as extra questions")
+                    onClicked: {
+                        const values = backend.logFormForExtra(panel.form.topic)
+                        values.correct = panel.right
+                        values.wrong = panel.wrongs
+                        values.blank = panel.blanks
+                        panel.openFor(values, false)
+                    }
+                }
             }
         }
     }

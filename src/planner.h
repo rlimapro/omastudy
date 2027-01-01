@@ -232,6 +232,9 @@ bool isWeak(const State &state, int subject);
 bool isFree(const State &state, const Topic &topic); // T41
 Fit fit(const State &state, Day day);                // T52
 QList<Turn> newCycle(State &state, Day day);         // T50; appends to the queue and returns the new turns
+// Rebuilt within a lap: a whole cycle by the new priorities, less what each
+// subject (by index) already had of this lap, never below none.
+QList<Turn> newCycle(State &state, Day day, const QHash<int, int> &had);
 // Drops turns with nothing to study and starts a cycle when the queue runs
 // low. Returns the dropped turn ids; added is true when a cycle began.
 QList<int> refill(State &state, Day day, bool *added);

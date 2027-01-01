@@ -1039,6 +1039,28 @@ private slots:
         QCOMPARE(app->cycle()["done"].toInt(), done);  // what was done stays in the lap
     }
 
+    // Levels changed again and again within a lap: it keeps its size, the
+    // new priorities sharing what is left, and no subject goes below none.
+    void aLapKeepsItsSizeThroughChanges() {
+        withPlan();
+        const int size = app->cycle()["total"].toInt();
+        QVERIFY(logIt(firstOpen()["task"].toInt()));
+        QVERIFY(logIt(firstOpen()["task"].toInt()));
+        const int done = app->cycle()["done"].toInt();
+        QVERIFY(done >= 2);
+        const int subject = app->database()->value("SELECT id FROM plan_subjects ORDER BY position LIMIT 1").toInt();
+        for (int i = 0; i < 4; ++i) {
+            app->setVisiting(true);
+            QVERIFY(app->changeSubjectLevel(subject, i % 2 ? -1 : 1));
+            app->setVisiting(false);
+        }
+        QVERIFY(app->database()->value("SELECT COUNT(*) FROM cycles WHERE reason_code = 'level_changed'").toInt() >= 1);
+        QCOMPARE(app->cycle()["number"].toInt(), 1);
+        QCOMPARE(app->cycle()["done"].toInt(), done);
+        QVERIFY2(app->cycle()["total"].toInt() <= size + 2, qPrintable(QString("%1 > %2").arg(app->cycle()["total"].toInt()).arg(size)));
+        QCOMPARE(app->database()->value("SELECT COUNT(*) FROM cycle_turns WHERE focus_count < 1").toInt(), 0);
+    }
+
     void anAchievementShowsOnce() {
         withPlan();
         QVERIFY(app->newAchievements().isEmpty());

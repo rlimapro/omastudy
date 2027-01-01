@@ -532,7 +532,19 @@ void Store::restartCycle(int plan, Loaded &loaded, Day day, const QString &reaso
     // Only the cycle in progress ends early; those before it ran their course.
     m_db.run("UPDATE cycles SET closed_on = ? WHERE id = (SELECT MAX(id) FROM cycles WHERE plan_id = ?) AND closed_on IS NULL", {iso(day), plan});
     const bool first = state.cycle == 0;
-    const QList<Turn> turns = newCycle(state, day);
+    // Within a lap, what it already had stays counted: the lap keeps its
+    // size and the new priorities share what is left. Dates and the final
+    // stretch change the whole plan, so those start a whole cycle.
+    QHash<int, int> had;
+    if (!first && reason != "exam_changed" && reason != "phase_changed" && reason != "plan_changed") {
+        const int lapStart = m_db.value("SELECT COALESCE(MAX(number), 0) FROM cycles WHERE plan_id = ? AND reason_code NOT LIKE '%\\_changed' ESCAPE '\\'", {plan}).toInt();
+        for (const Row &row : m_db.rows("SELECT t.subject_id, SUM(CASE WHEN t.status = 'waiting' THEN t.focus_count ELSE t.done_count END) AS n "
+                                        "FROM cycle_turns t JOIN cycles c ON c.id = t.cycle_id WHERE c.plan_id = ? AND c.number >= ? "
+                                        "AND (t.status = 'waiting' OR t.done_count > 0) GROUP BY t.subject_id", {plan, lapStart}))
+            if (const int x = loaded.subjectIndex.value(row["subject_id"].toInt(), -1); x >= 0)
+                had[x] = row["n"].toInt();
+    }
+    const QList<Turn> turns = newCycle(state, day, had);
     state.lastPhase = phase(state, day);
     if (!turns.isEmpty())
         saveCycle(plan, state, turns, day, first ? "first" : reason);

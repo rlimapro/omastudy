@@ -468,7 +468,9 @@ Task activity(const State &state, Day day, int subject, const QSet<int> &used, P
     return best >= 0 ? task(Activity::Questions, best, limit) : Task{};
 }
 
-QList<Turn> newCycle(State &state, Day day) {
+QList<Turn> newCycle(State &state, Day day) { return newCycle(state, day, {}); }
+
+QList<Turn> newCycle(State &state, Day day, const QHash<int, int> &had) {
     state.depth = fit(state, day).depth;
     const Phase now = phase(state, day);
     QList<int> alive;
@@ -535,6 +537,11 @@ QList<Turn> newCycle(State &state, Day day) {
     for (int x : alive)
         if (state.subjects[x].probable)
             count[x] = std::min(count[x], 2);
+    for (int x : alive)
+        if (const int before = had.value(x); before > 0) {
+            count[x] = std::max(0, count[x] - before);
+            minimum[x] = std::min(minimum[x], count[x]);
+        }
 
     struct Slot {
         double place;
@@ -542,7 +549,9 @@ QList<Turn> newCycle(State &state, Day day) {
     };
     QList<Slot> slots_;
     for (int x : alive) {
-        const int turns = state.subjects[x].probable ? 1 : std::max(minimum[x], (count[x] + 1) / 2);
+        if (count[x] <= 0)
+            continue;
+        const int turns = state.subjects[x].probable ? 1 : std::max(std::max(1, minimum[x]), (count[x] + 1) / 2);
         for (int j = 0; j < turns; ++j)
             slots_ << Slot{(j + .5) / turns, x, count[x] / turns + (j < count[x] % turns ? 1 : 0)};
     }
